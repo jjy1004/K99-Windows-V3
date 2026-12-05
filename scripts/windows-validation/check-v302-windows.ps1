@@ -52,6 +52,8 @@ try{
     & powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File (Join-Path $repair 'repair-v301-update.ps1') -AppFolder $old -NonInteractive
     Verify ($LASTEXITCODE -eq 0) '실제 v3.0.1 폴더의 업데이트 연결만 복구'
     Verify ((Get-Content -LiteralPath $config -Raw -Encoding UTF8|ConvertFrom-Json).feedUrl -eq 'https://github.com/jjy1004/K99-Windows-V3/releases/latest') '기존 버튼용 GitHub 최신 릴리스 주소 저장'
+    $backups=@(Get-ChildItem -LiteralPath $old -Filter 'K99-업데이트-연결.json.before-repair-*.bak')
+    Verify ($backups.Count -eq 1 -and [string]::IsNullOrWhiteSpace((Get-Content -LiteralPath $backups[0].FullName -Raw -Encoding UTF8|ConvertFrom-Json).feedUrl)) '기존 업데이트 주소 원본을 별도 파일로 백업'
     Verify ((Get-FileHash -LiteralPath $exe).Hash -eq $hash) '기존 실행 파일 원본 보존'
     $utf8=New-Object Text.UTF8Encoding($false)
     [IO.File]::WriteAllText($config,'{"feedUrl":"https://custom.example.com/latest.json"}',$utf8)
