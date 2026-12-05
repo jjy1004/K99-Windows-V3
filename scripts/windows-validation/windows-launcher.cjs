@@ -25,11 +25,12 @@ function handleGuiLaunch(args = process.argv.slice(2), onCheck) {
   const check = args.includes("--verify-launcher") || process.env.K99_VERIFY_LAUNCHER_WITHOUT_DB === "1";
   if (!args.includes(workerFlag)) { startHidden(check ? ["--verify-launcher"] : []); return true; }
   if (check) {
-    if (onCheck) onCheck();
+    let desktopSetup;
+    try { desktopSetup = onCheck?.(); } catch (error) { desktopSetup = { ok: false, error: String(error.message || error) }; }
     // 격리 Windows 검사 전용. 서버·인증·DB 모듈을 불러오기 전에 종료한다.
     fs.writeFileSync(path.join(path.dirname(process.execPath), "launcher-check.json"), JSON.stringify({
       executable: process.execPath, workingDirectory: process.cwd(), pid: process.pid,
-      databaseOpened: false, windowsHide: true, stdio: "ignore",
+      databaseOpened: false, windowsHide: true, stdio: "ignore", desktopSetup,
     }, null, 2), { flag: "wx" });
     setTimeout(() => process.exit(0), 4000);
     return true;

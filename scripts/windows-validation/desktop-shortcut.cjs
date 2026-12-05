@@ -1,7 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { createHash } = require("node:crypto");
-const { spawn } = require("node:child_process");
+const { spawnSync } = require("node:child_process");
 /** 생성 파일은 런처 전용 하위 폴더에만 둔다. 업무 DB·사진·설정은 열지 않는다. */
 function ensureDesktopShortcut(root, getAsset, desktop) {
   const script = Buffer.from(getAsset("desktop-shortcut-script"));
@@ -23,7 +23,11 @@ function ensureDesktopShortcut(root, getAsset, desktop) {
   const args = ["-NoLogo", "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-ExecutionPolicy", "Bypass",
     "-File", file, "-NonInteractive", "-ExecutablePath", process.execPath, "-IconPath", ico];
   if (desktop) args.push("-DesktopDirectory", desktop);
-  const child = spawn("powershell.exe", args, { windowsHide: true, stdio: "ignore", detached: true, cwd: path.dirname(process.execPath) });
-  child.on("error", () => {}); child.unref();
+  // 단발성 도우미는 분리하지 않는다. GUI 부모에서도 표준 핸들이 있는 숨김 파이프로 완료를 확인한다.
+  const result = spawnSync("powershell.exe", args, { windowsHide: true, stdio: ["ignore", "pipe", "pipe"],
+    cwd: path.dirname(process.execPath), encoding: "utf8", timeout: 20000, maxBuffer: 65536 });
+  return { ok: !result.error && result.status === 0, status: result.status,
+    error: result.error ? String(result.error.code || "실행 오류") : undefined,
+    output: desktop ? String(result.stdout || "") + String(result.stderr || "") : undefined };
 }
 module.exports = { ensureDesktopShortcut };

@@ -24,7 +24,7 @@ async function main() {
   if (!sea.isSea()) throw new Error("패키징된 실행 파일로 실행해 주세요.");
   if (handleGuiLaunch(process.argv.slice(2), () => {
     if (process.env.K99_VERIFY_SHORTCUT_DESKTOP)
-      ensureDesktopShortcut(path.dirname(process.execPath), name => sea.getAsset(name), process.env.K99_VERIFY_SHORTCUT_DESKTOP);
+      return ensureDesktopShortcut(path.dirname(process.execPath), name => sea.getAsset(name), process.env.K99_VERIFY_SHORTCUT_DESKTOP);
   })) return;
   const smoke = process.argv.slice(2).includes("--smoke");
   if (!smoke && (process.platform !== "win32" || process.arch !== "x64")) throw new Error("Windows 10/11 64비트 검증용 프로그램입니다.");

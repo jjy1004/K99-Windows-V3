@@ -41,6 +41,8 @@ function Wait-LauncherReport([string]$folder) {
     Verify ($report.executable -ieq (Join-Path $folder 'K99-V3-Verification.exe')) '실제로 실행된 파일이 최신 폴더와 일치함'
     Verify ($report.workingDirectory -ieq $folder) '숨김 서버의 작업 폴더가 실행 파일 폴더와 일치함'
     Verify ($report.databaseOpened -eq $false) '실행 검사에서 서버·업무 DB를 열지 않음'
+    if($report.desktopSetup -and !$report.desktopSetup.ok){Write-Host ('바로가기 도우미 검사 결과: '+($report.desktopSetup|ConvertTo-Json -Compress -Depth 4))}
+    Verify $report.desktopSetup.ok '실행 파일 내장 바로가기 도우미가 숨김 파이프로 정상 종료함'
     $nativeError = [K99ConsoleCheck]::Probe([uint32]$report.pid)
     Verify ($nativeError -eq 6) "실행 중인 GUI 서버에 Windows 콘솔이 할당되지 않음 (판독값: $nativeError)"
     Wait-Process -Id $report.pid -Timeout 15 -ErrorAction SilentlyContinue

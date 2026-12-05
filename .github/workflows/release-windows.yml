@@ -63,6 +63,7 @@ jobs:
         shell: pwsh
         run: ./scripts/windows-validation/check-windows-launcher.ps1
       - name: "문자·Iriun 스크립트와 기존 업데이트 연결 복구 확인"
+        if: always()
         shell: pwsh
         run: ./scripts/windows-validation/check-v302-windows.ps1
       - name: "검증된 실행 파일·ZIP·명세 첨부 후 정식 릴리스 게시"
