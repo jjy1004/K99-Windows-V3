@@ -28,6 +28,9 @@ fs.writeFileSync(path.join(release, "K99-auto-update.json"), JSON.stringify(auto
 fs.writeFileSync(path.join(release, "latest.yml"), `version: ${auto.version}\nfiles:\n  - url: K99-V3-Verification.exe\n    sha512: ${sha512}\n    size: ${exe.length}\npath: K99-V3-Verification.exe\nsha512: ${sha512}\nreleaseDate: '${auto.releasedAt}'\n`);
 fs.writeFileSync(path.join(release, "build-info.json"), JSON.stringify({ ...info, version: tag.slice(1), automaticUpdateProtocol: 1,
   fixedProgramPath: "%LocalAppData%\\Programs\\K99-Smart-Reception", externalDataPreserved: true }, null, 2) + "\n");
+fs.writeFileSync(path.join(release, "SHA256SUMS.txt"), ["K99-V3-Verification.exe", info.portable, "K99-update.json",
+  "K99-auto-update.json", "latest.yml", "build-info.json"].map(name =>
+  createHash("sha256").update(fs.readFileSync(path.join(release, name))).digest("hex") + "  " + name).join("\n") + "\n");
 fs.writeFileSync(path.join(release, "릴리스-안내.md"), `# K99 스마트 접수 V3 · Windows x64 검정판
 
 - GUI 실행 형식과 숨김 백그라운드 서버로 검은 로그 콘솔 창 제거

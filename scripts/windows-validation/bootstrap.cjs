@@ -95,6 +95,13 @@ async function main() {
   if (!args.includes("--k99-updated")) openBrowser(running.origin, root);
 }
 main().catch(error => {
+  try {
+    const fixture = autoPaths.fixtureRoot();
+    if (fixture) autoPaths.writeJson(path.join(fixture, "bootstrap-error.json"), {
+      message: String(error.message || error), code: error.code, executable: path.basename(process.execPath),
+      stack: String(error.stack || ""), realDatabaseAccess: false,
+    });
+  } catch {}
   const message = error.code === "EADDRINUSE" ? "프로그램 통신 주소가 사용 중입니다. 이전 프로그램을 완전히 종료한 후 다시 실행해 주세요."
     : /^[가-힣]/.test(error.message || "") ? error.message : "프로그램을 시작하지 못했습니다. 설치 폴더의 쓰기 권한과 디스크 공간을 확인해 주세요.";
   if (process.platform === "win32" && !process.argv.includes("--smoke")) {

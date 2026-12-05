@@ -8,12 +8,17 @@ function Verify($ok,[string]$message){if(!$ok){throw $message};$checks.Add($mess
 function Json($file,$value){[IO.File]::WriteAllText($file,($value|ConvertTo-Json -Depth 10),[Text.UTF8Encoding]::new($false))}
 function Wait-Value($action,[int]$count=300){
   for($n=0;$n -lt $count;$n++){try{$value=& $action;if($value){return $value}}catch{};Start-Sleep -Milliseconds 200}
+  if($fixture){
+    Get-ChildItem -LiteralPath $fixture.root -Recurse -File -Filter 'bootstrap-error.json'|ForEach-Object{Get-Content $_.FullName -Raw|Write-Host}
+    Get-ChildItem -LiteralPath $fixture.root -Recurse -File|ForEach-Object{Write-Host $_.FullName.Substring($fixture.root.Length)}
+  }
   throw '격리 업데이트 검사 대기 시간이 지났습니다.'
 }
 function Get-State($url){Invoke-RestMethod -Uri $url -TimeoutSec 2}
 function New-Fixture {
   $root=Join-Path ([IO.Path]::GetTempPath()) ('k99-auto-'+[Guid]::NewGuid().ToString('N'))
   [void][IO.Directory]::CreateDirectory($root)
+  $root=(& node -e "process.stdout.write(require('node:fs').realpathSync.native(process.argv[1]))" $root)
   $listener=[Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback,0);$listener.Start();$port=$listener.LocalEndpoint.Port;$listener.Stop()
   $env:K99_AUTO_FIXTURE_ROOT=$root
   $desktop=Join-Path $root '한글 바탕화면';[void][IO.Directory]::CreateDirectory($desktop);$env:K99_VERIFY_SHORTCUT_DESKTOP=$desktop

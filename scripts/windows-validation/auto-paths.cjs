@@ -24,10 +24,13 @@ function ancestry(file) {
   }
 }
 function fixtureRoot() {
-  const root = process.env.K99_AUTO_FIXTURE_ROOT;
-  if (!root) return null;
+  const supplied = process.env.K99_AUTO_FIXTURE_ROOT;
+  if (!supplied) return null;
   const os = require("node:os");
-  if (process.env.GITHUB_ACTIONS !== "true" || !inside(os.tmpdir(), root)
+  if (process.env.GITHUB_ACTIONS !== "true") throw Error("격리 검사 경로가 올바르지 않습니다.");
+  ancestry(supplied);
+  const root = fs.realpathSync.native(supplied);
+  if (!inside(fs.realpathSync.native(os.tmpdir()), root)
     || !/^k99-auto-[a-f0-9]{32}$/.test(path.basename(root))) throw Error("격리 검사 경로가 올바르지 않습니다.");
   ancestry(root); plain(path.join(root, "fixture.marker"));
   return root;
@@ -37,7 +40,8 @@ function installRoot() {
   if (fixture) return path.join(fixture, "program");
   if (!process.env.LOCALAPPDATA || !path.isAbsolute(process.env.LOCALAPPDATA))
     throw Error("Windows 프로그램 설치 경로를 확인하지 못했습니다.");
-  return path.join(process.env.LOCALAPPDATA, "Programs", "K99-Smart-Reception");
+  ancestry(process.env.LOCALAPPDATA);
+  return path.join(fs.realpathSync.native(process.env.LOCALAPPDATA), "Programs", "K99-Smart-Reception");
 }
 function ownRoot(root = installRoot(), create = false) {
   if (path.resolve(root).toLowerCase() !== path.resolve(installRoot()).toLowerCase())
