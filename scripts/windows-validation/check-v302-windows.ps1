@@ -66,3 +66,6 @@ try{
 }finally{
     if(Test-Path -LiteralPath $testRoot){Remove-Item -LiteralPath $testRoot -Recurse -Force}
 }
+# 사용자 지정 주소 보존 검사는 의도적으로 자식 종료 코드 1을 확인한다.
+# 모든 검증과 정리가 완료된 경우에만 검사 프로세스를 성공으로 마친다.
+exit 0
