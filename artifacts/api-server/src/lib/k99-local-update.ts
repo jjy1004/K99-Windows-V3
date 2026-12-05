@@ -5,12 +5,13 @@ import os from "node:os";
 import { createHash, randomUUID } from "node:crypto";
 import { spawn } from "node:child_process";
 import type { LocalUpdateProgress } from "@workspace/api-zod";
+import { GITHUB_RELEASES_URL, readGithubRelease, fetchGithubAsset } from "./k99-github-release";
 
 export const UPDATE_CONNECTION_ERROR = "지금은 업데이트 서버에 연결할 수 없습니다. 잠시 후 다시 눌러 주세요.";
 const LIMIT = 512 * 1024 * 1024;
 type Options = {
   buildId: string; builtAt?: string; configFile?: string; platform?: string;
-  home?: string; fetcher?: typeof fetch; spawnProcess?: typeof spawn;
+  home?: string; fetcher?: typeof fetch; spawnProcess?: typeof spawn; defaultFeedUrl?: string;
 };
 type Feed = { product: string; platform: string; buildId: string; releasedAt: string; url: string; bytes: number; sha256: string };
 const steps = (): LocalUpdateProgress["steps"] => [
@@ -100,13 +101,21 @@ export class LocalUpdateService {
         if (fs.statSync(this.options.configFile).size > 8192) throw Error(UPDATE_CONNECTION_ERROR);
         source = JSON.parse(fs.readFileSync(this.options.configFile, "utf8")).feedUrl;
       }
+      if (source === undefined) source = this.options.defaultFeedUrl;
       if (source === undefined || source === "") {
         this.finish("unconfigured", "업데이트 주소 연결이 필요합니다. 아직 최신 버전 여부를 확인하거나 파일을 다운로드하지 않았습니다.");
         return;
       }
       const url = httpsUrl(source), fetcher = this.options.fetcher ?? fetch;
-      const response = await fetcher(url, { signal: AbortSignal.timeout(15000), redirect: "error", cache: "no-store" });
-      const feed = validateUpdateFeed(JSON.parse((await limitedBytes(response, 65536)).toString("utf8")), url);
+      const github = url.href === GITHUB_RELEASES_URL;
+      let feed: Feed;
+      if (github) {
+        const release = await readGithubRelease(fetcher);
+        feed = validateUpdateFeed(release.feed, release.source);
+      } else {
+        const response = await fetcher(url, { signal: AbortSignal.timeout(15000), redirect: "error", cache: "no-store" });
+        feed = validateUpdateFeed(JSON.parse((await limitedBytes(response, 65536)).toString("utf8")), url);
+      }
       this.result.availableBuild = feed.buildId;
       if (feed.buildId === this.options.buildId || (this.options.builtAt && Date.parse(feed.releasedAt) <= Date.parse(this.options.builtAt))) {
         this.result.steps[0]!.state = "done";
@@ -125,7 +134,9 @@ export class LocalUpdateService {
       const folder = this.newFolder(), file = path.join(folder, "K99-V3-win-x64.zip");
       temporary = path.join(folder, "K99-V3-win-x64.zip.part");
       this.result.totalBytes = feed.bytes;
-      const download = await fetcher(httpsUrl(feed.url), { signal: AbortSignal.timeout(600000), redirect: "error", cache: "no-store" });
+      const download = github
+        ? await fetchGithubAsset(fetcher, feed.url, AbortSignal.timeout(600000))
+        : await fetcher(httpsUrl(feed.url), { signal: AbortSignal.timeout(600000), redirect: "error", cache: "no-store" });
       if (!download.ok || !download.body) throw Error(UPDATE_CONNECTION_ERROR);
       const handle = await open(temporary, "wx", 0o600), hash = createHash("sha256");
       let header = Buffer.alloc(0);
@@ -176,7 +187,8 @@ export function configureLocalUpdates(buildId: string, webRoot: string) {
     const meta = JSON.parse(fs.readFileSync(path.join(webRoot, "update-build.json"), "utf8"));
     if (meta.buildId === buildId && typeof meta.builtAt === "string") builtAt = meta.builtAt;
   } catch { /* 업데이트 기능만 안전하게 제한한다. 기존 앱 실행은 막지 않는다. */ }
-  service = new LocalUpdateService({ buildId, builtAt, configFile: path.join(path.dirname(process.execPath), "K99-업데이트-연결.json") });
+  service = new LocalUpdateService({ buildId, builtAt, defaultFeedUrl: GITHUB_RELEASES_URL,
+    configFile: path.join(path.dirname(process.execPath), "K99-업데이트-연결.json") });
 }
 export const startLocalUpdate = () => service.start();
 export const localUpdateProgress = () => service.snapshot();

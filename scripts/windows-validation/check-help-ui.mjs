@@ -41,6 +41,7 @@ window.helpCheck={passed:false,realDatabaseAccess:false};
 try{
  await until(()=>el("status-help-empty"));check(el("text-help-folder-path").textContent.includes("public/help"),"실제 프로젝트 폴더 표시");
  await load("ready");await ready();check(el("text-help-position").textContent==="1 / 3"&&el("button-help-prev").disabled,"첫 페이지 경계");
+ check(el("button-help-image-0").textContent.trim()==="접수"&&!document.querySelector('[data-testid="list-help-images"]').textContent.includes("01_"),"도움말 제목 숫자 접두어 제거");
  click("button-help-next");await until(()=>el("text-help-position").textContent==="2 / 3");await ready();check(true,"다음 페이지");
  click("button-help-prev");await until(()=>el("text-help-position").textContent==="1 / 3");await ready();check(true,"이전 페이지");
  click("button-help-image-2");await until(()=>el("text-help-position").textContent==="3 / 3");await ready();check(el("button-help-next").disabled&&el("button-help-image-2").getAttribute("aria-current")==="page","목록 직접 선택·마지막 페이지");

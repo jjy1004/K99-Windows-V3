@@ -64,13 +64,18 @@ export function MessageActions({ recipient, text, image, disabled = false, hideC
         await navigator.clipboard.write([new ClipboardItem({ "image/png": image() })]);
         await openCopiedImage("문서 이미지를 복사했습니다.");
       } else if (action === "sms") {
+        // 사용자 클릭 안에서 문구 전체를 먼저 복사한다. 실제 전송 버튼은 누르지 않는다.
+        let copied = false;
+        try { await navigator.clipboard.writeText(text); copied = true; }
+        catch { /* 로컬 작성 준비는 계속 시도하고 복사 미확인을 별도로 안내한다. */ }
+        const prefix = copied ? "안내 문구 전체를 복사했습니다. " : "브라우저 문구 복사를 확인하지 못했습니다. ";
         if (cardMms && image) {
-          setStatus(await prepareCardMms(recipient, text, image));
+          setStatus(prefix + await prepareCardMms(recipient, text, image));
           return;
         }
         const imageDataUrl = image ? await blobDataUrl(await image()) : undefined;
         const r = await prepare.mutateAsync({ data: { recipient: recipient.trim(), text, imageDataUrl } });
-        showLocalResult(r);
+        showLocalResult(r, prefix);
       }
     } catch (e) { setStatusKind("error"); setStatus(errMsg(e)); } finally { setWorking(false); }
   };

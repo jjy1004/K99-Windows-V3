@@ -60,7 +60,8 @@ async function main() {
   check(!sms().disabled && !copy().disabled && !kakao().disabled, "직원 입력란이 남은 검수 문구의 세 버튼 활성화");
   window.__messageRecoveryCalls = [];
   await click(sms());
-  const sent = window.__messageRecoveryCalls[0] as { kind: string; data: { text: string; recipient: string } };
+  check(window.__messageRecoveryCalls[0]?.kind === "copy" && window.__messageRecoveryCalls[0].data === body.value, "문자 보내기 클릭 즉시 전체 안내 문구 복사");
+  const sent = window.__messageRecoveryCalls[1] as { kind: string; data: { text: string; recipient: string } };
   check(sent.kind === "sms" && sent.data.text === body.value && sent.data.recipient === props.recipient, "검수 본문·번호를 그대로 문자 작성 API에 전달");
   window.__messageRecoveryCalls = [];
   await click(kakao());
@@ -79,6 +80,12 @@ async function main() {
   check(window.__messageRecoveryCalls.length === 0 && !kakao().disabled, "복사 실패 시 앱 미호출·처리 상태 복구");
   window.__messageRecoveryCopyFails = false;
   window.__messageRecoveryResult = "opened";
+  window.__messageRecoveryCalls = [];
+  window.__messageRecoveryCopyFails = true;
+  await click(sms());
+  check(window.__messageRecoveryCalls[0]?.kind === "sms", "브라우저 복사 권한 실패 시에도 로컬 본문 준비 시도");
+  check(document.querySelector('[data-testid="text-message-action-result"]')?.textContent?.includes("복사를 확인하지 못했습니다"), "복사 미확인과 로컬 결과 구분 안내");
+  window.__messageRecoveryCopyFails = false;
   await render(<MessageActions draftActions recipient="" text="{매장전화} (직원 입력란)" />);
   check(sms().disabled && !copy().disabled && !kakao().disabled, "번호 없는 미치환 문구도 복사·카카오톡 허용");
   await click(copy());

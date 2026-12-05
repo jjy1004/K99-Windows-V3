@@ -4,7 +4,8 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 
 // check-korean-input.mjs로 만든 격리 페이지만 연다. 실제 업무 API 요청은 별도로 차단한다.
-const folder = path.resolve("generated-artifacts/korean-input-check");
+const messageCheck = process.argv.includes("--message");
+const folder = path.resolve(messageCheck ? "generated-artifacts/release-changes-check" : "generated-artifacts/korean-input-check");
 const chrome = spawn("chromium", ["--headless", "--no-sandbox", "--disable-dev-shm-usage",
   "--remote-debugging-port=0", "--user-data-dir=" + folder + "/chrome", "about:blank"],
 { stdio: ["ignore", "ignore", "pipe"] });
@@ -49,7 +50,9 @@ try {
   let result;
   for (let index = 0; index < 200; index++) {
     const response = await call("Runtime.evaluate", {
-      expression: "window.__koreanInputTest?.state", returnByValue: true,
+      expression: messageCheck
+        ? '({ready:document.documentElement.dataset.testResult==="passed",error:document.documentElement.dataset.testResult==="failed"?document.getElementById("result")?.textContent:"",passed:[...document.querySelectorAll("#checks li")].map(x=>x.textContent),saves:0})'
+        : "window.__koreanInputTest?.state", returnByValue: true,
     }, session);
     result = response.result.value;
     if (result?.error || result?.ready) break;

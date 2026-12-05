@@ -194,7 +194,8 @@ fs.writeFileSync(path.join(release, "build-info.json"), JSON.stringify({
   target: "win-x64", packagedAtKorea, portable: portableName, sourceArchive: sourceName, officialNodeSha256: expected,
   executableSha256: sha(binary), payloadId: manifest.payloadId, payloadFiles: files.length,
   payloadBytes: files.reduce((n, f) => n + f.bytes, 0), sourceFiles: Object.keys(sourceEntries).length,
-  updateBuiltAt, updateFeedConfigured: false, windowsExecutionVerifiedHere: false, originalV2Connected: false,
+  updateBuiltAt, updateFeedConfigured: true, updateReleaseUrl: "https://github.com/jjy1004/K99-Windows-V3/releases/latest",
+  windowsExecutionVerifiedHere: false, originalV2Connected: false,
 }, null, 2));
 console.log("Windows x64 검증용 파일 생성: " + portableName);
 console.log("실제 Windows 실행·카메라·프린터 검증은 별도 결과와 구분해야 합니다.");

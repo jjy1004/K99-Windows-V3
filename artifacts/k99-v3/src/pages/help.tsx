@@ -10,6 +10,10 @@ const TIMEOUT_MS = 10000;
 const ZOOMS = [0.5, 0.75, 1, 1.25, 1.5, 2, 3];
 const MODE_LABEL: Record<HelpIndex["mode"], string> = { project: "프로젝트 폴더", local: "매장 컴퓨터 폴더", bundled: "기본 제공" };
 
+function helpTitle(value: string) {
+  return value.replace(/\.png$/i, "").replace(/^(?:\d+_)+/, "").replace(/_/g, " ").trim();
+}
+
 function base() {
   const b = import.meta.env.BASE_URL || "/";
   return b.endsWith("/") ? b : b + "/";
@@ -35,7 +39,7 @@ function parse(data: unknown): HelpIndex {
     const url = safeUrl((it as HelpImage).url);
     if (!url) continue;
     const name = String((it as HelpImage).name ?? "");
-    images.push({ name, title: String((it as HelpImage).title || name), url });
+    images.push({ name, title: helpTitle(String((it as HelpImage).title || name)), url });
   }
   const mode = d.mode === "project" || d.mode === "local" || d.mode === "bundled" ? d.mode : "project";
   return { folder: typeof d.folder === "string" ? d.folder : "", mode, images };
@@ -155,12 +159,11 @@ export default function HelpPage() {
                   <button
                     type="button"
                     aria-current={i === sel ? "page" : undefined}
-                    aria-label={`${i + 1}번 설명서: ${im.title}`}
+                    aria-label={`설명서: ${im.title}`}
                     onClick={() => go(i)}
                     className={"w-full text-left flex items-center gap-3 min-h-14 px-3 py-2 rounded-md text-[16px] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/40 " + (i === sel ? "bg-primary text-primary-foreground font-semibold" : "hover:bg-muted")}
                     data-testid={`button-help-image-${i}`}
                   >
-                    <span className="num text-[14px] opacity-80 w-7 shrink-0">{i + 1}</span>
                     <span className="break-all">{im.title}</span>
                   </button>
                 </li>
