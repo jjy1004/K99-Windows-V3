@@ -3,6 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 import { createHash } from "node:crypto";
+import { managedPackage } from "./managed-package.mjs";
 import { execFileSync } from "node:child_process";
 import { pipeline } from "node:stream/promises";
 import { Readable } from "node:stream";
@@ -102,7 +103,7 @@ const files = walk(payload).map(relative => {
 if (!files.some(file => file.path === "server/windows-validation.mjs")) throw new Error("검정판 서버 실행 코드가 누락되어 패키징을 중지합니다.");
 if (files.reduce((n, f) => n + f.bytes, 0) > 64 * 1024 * 1024) throw new Error("실행 코드가 64MB를 초과했습니다. 영상 등 불필요한 파일을 확인해 주세요.");
 const description = { sourceCommit: commit, nodeVersion: version, files };
-const manifest = { format: 1, ...description, payloadId: sha(JSON.stringify(description)) };
+const manifest = { format: 1, version: "3.1.0", ...description, payloadId: sha(JSON.stringify(description)) };
 const manifestFile = path.join(output, "manifest.json");
 fs.writeFileSync(manifestFile, JSON.stringify(manifest, null, 2));
 const bootstrap = path.join(output, "bootstrap.cjs");
@@ -116,6 +117,7 @@ fs.writeFileSync(config, JSON.stringify({ main: bootstrap, output: blob, disable
   useCodeCache: false, useSnapshot: false, execArgvExtension: "none",
   assets: { manifest: manifestFile, "desktop-shortcut-script": shortcutScript,
     "desktop-shortcut-icon": path.join(root, "artifacts/k99-v3/public/icons/setakbaksa.ico"),
+    "desktop-shortcut-cmd": path.join(root, "scripts/windows-validation/create-desktop-shortcut.cmd"),
     ...Object.fromEntries(files.map(f => [f.path, path.join(payload, f.path)])) } }));
 run(process.execPath, ["--experimental-sea-config", config]);
 const exe = path.join(release, "K99-V3-Verification.exe");
@@ -154,7 +156,7 @@ const packagedStamp = packagedAtKorea.replace(/\D/g, "");
 const portableName = snapshot
   ? `K99-V3-Verification-win-x64-${packagedStamp.slice(0, 8)}-${packagedStamp.slice(8)}-${snapshot.sha256.slice(0, 8)}.zip`
   : `K99-V3-Verification-win-x64-${buildLabel}.zip`;
-fs.writeFileSync(path.join(release, portableName), zipSync({
+fs.writeFileSync(path.join(release, portableName), zipSync(snapshot ? {
   ...collectHelpZipEntries("artifacts/k99-v3/public/help"),
   "도움말-PNG-안내.md": new Uint8Array(fs.readFileSync("docs/도움말-PNG-검정판-안내.md")),
   "최종-한글입력-카카오톡-안내.md": new Uint8Array(fs.readFileSync("docs/최종-Windows-한글입력-카카오톡-안내.md")),
@@ -196,7 +198,7 @@ fs.writeFileSync(path.join(release, portableName), zipSync({
   "업데이트-연결-안내.md": new Uint8Array(fs.readFileSync("docs/업데이트-연결-준비.md")),
   "NOTICE.txt": new Uint8Array(fs.readFileSync(path.join(payload, "NOTICE.txt"))),
   "SHA256SUMS.txt": new TextEncoder().encode(exeSum),
-}, { level: 6 }));
+} : managedPackage(binary), { level: 6 }));
 fs.writeFileSync(path.join(release, "SHA256SUMS.txt"), exeSum + [portableName, sourceName]
   .map(name => `${sha(fs.readFileSync(path.join(release, name)))}  ${name}\n`).join(""));
 fs.writeFileSync(path.join(release, "K99-v3.0.1-update-repair.zip"), zipSync({
@@ -207,7 +209,7 @@ fs.appendFileSync(path.join(release, "SHA256SUMS.txt"), `${sha(fs.readFileSync(p
 fs.writeFileSync(path.join(release, "build-info.json"), JSON.stringify({
   repositoryName: "K99-Smart-Laundry-V3", sourceCommit: commit, baseCommit, uncommittedVerification: workingVerification,
   sourceTreeSha256: snapshot?.sha256, nodeVersion: version,
-  target: "win-x64", packagedAtKorea, portable: portableName, sourceArchive: sourceName, officialNodeSha256: expected,
+  target: "win-x64", version: manifest.version, packagedAtKorea, portable: portableName, sourceArchive: sourceName, officialNodeSha256: expected,
   executableSha256: sha(binary), payloadId: manifest.payloadId, payloadFiles: files.length,
   payloadBytes: files.reduce((n, f) => n + f.bytes, 0), sourceFiles: Object.keys(sourceEntries).length,
   updateBuiltAt, updateFeedConfigured: true, updateReleaseUrl: "https://github.com/jjy1004/K99-Windows-V3/releases/latest",

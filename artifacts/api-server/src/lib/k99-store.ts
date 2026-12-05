@@ -83,7 +83,7 @@ export function workspace() {
   const commonNotes = customerCommonNotes(state.customers, state.orders);
   const today = state.orders.filter(o => !o.historyImport && (o.salesDate ?? financeDay(o.createdAt)) === financeDay(new Date().toISOString()) && o.status !== "draft");
   return {
-    version: "3.0.2", mode: "development-preview",
+    version: "3.1.0", mode: "development-preview",
     customers: state.customers.map(c => ({ ...c, note: commonNotes.get(c.id) ?? c.note, voucherMember: c.balance > 0 || state.voucherLedger.some(e => e.customerId === c.id) })), orders: state.orders, settings: state.settings, catalog: effectiveCatalog(state),
     summary: {
       todayOrders: today.length,

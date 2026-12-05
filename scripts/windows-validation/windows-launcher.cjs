@@ -23,7 +23,7 @@ function startHidden(extra = []) {
 function handleGuiLaunch(args = process.argv.slice(2), onCheck) {
   if (process.platform !== "win32" || args.includes("--smoke")) return false;
   const check = args.includes("--verify-launcher") || process.env.K99_VERIFY_LAUNCHER_WITHOUT_DB === "1";
-  if (!args.includes(workerFlag)) { startHidden(check ? ["--verify-launcher"] : []); return true; }
+  if (!args.includes(workerFlag)) { startHidden(check ? ["--verify-launcher"] : args); return true; }
   if (check) {
     let desktopSetup;
     try { desktopSetup = onCheck?.(); } catch (error) { desktopSetup = { ok: false, error: String(error.message || error) }; }

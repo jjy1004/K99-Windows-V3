@@ -17,4 +17,6 @@ export const LocalUpdateProgressState = {
   ready: 'ready',
   error: 'error',
   'local-required': 'local-required',
+  handoff: 'handoff',
+  complete: 'complete',
 } as const;

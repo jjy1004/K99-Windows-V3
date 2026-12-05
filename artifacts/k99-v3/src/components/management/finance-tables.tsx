@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { Fragment as FragmentRows, useState, type ReactNode } from "react";
 import type { FinanceAnalysis, FinanceFilterInputMode, FinanceMetricChange } from "@workspace/api-client-react";
 import { won } from "@/lib/k99";
 
@@ -34,10 +34,18 @@ export function FinanceSummaryTable({ a, label }: { a: FinanceAnalysis; label: s
     ["재방문율", rate(c.revisitRate), "이용 고객 중 재방문 고객 비율"],
     ["평균 재방문 간격", days(c.averageRevisitDays), "재방문 기록이 없으면 기록 없음"],
   ];
+  const split: [string, number | undefined, string][] = [
+    ["내점 접수", c.walkInTotal, "매장에서 직접 맡긴 금액"], ["수거·배달", c.deliveryTotal, "수거·배달 접수 금액"],
+    ["정액권 결제", c.voucherTotal, "정액권에서 차감된 금액"], ["그 외 결제", c.nonVoucherTotal, "카드·현금·이체·미수 등"],
+  ];
+  const hasSplit = split.some(([, v]) => fin(v));
   return <Shell step="1" title="핵심 지표 요약" desc={`${label} 기간의 요약입니다. 값이 0이면 실제로 0인 것입니다.`} testId="table-finance-summary">
     <div className="overflow-x-auto"><table className="w-full text-base min-w-[480px]"><caption className="sr-only">{label} 핵심 지표 요약표</caption>
       <thead><tr className="border-b"><th scope="col" className={th}>항목</th><th scope="col" className={`${th} text-right`}>값</th><th scope="col" className={th}>설명</th></tr></thead>
-      <tbody>{rows.map(([k, v, d]) => <tr key={k} className="border-t"><th scope="row" className={th}>{k}</th><td className={`${td} text-right num text-lg font-bold`}>{v}</td><td className={`${td} text-sm text-muted-foreground`}>{d}</td></tr>)}</tbody></table></div>
+      <tbody>{rows.map(([k, v, d], i) => <FragmentRows key={k}><tr className="border-t"><th scope="row" className={th}>{k}</th><td className={`${td} text-right num text-lg font-bold`}>{v}</td><td className={`${td} text-sm text-muted-foreground`}>{d}</td></tr>
+        {i === 0 && hasSplit && split.map(([sk, sv, sd], j) => <tr key={sk} className={j === 2 ? "border-t-2 border-dashed" : ""} style={{ background: j < 2 ? "hsl(224 40% 96%)" : "hsl(36 58% 93%)" }} data-testid={`row-finance-split-${j}`}>
+          <th scope="row" className={`${th} pl-6`}><span aria-hidden="true">└ </span>{sk}</th><td className={`${td} text-right num text-lg font-bold`}>{fin(sv) ? won(sv as number) : "기록 없음"}</td><td className={`${td} text-sm text-muted-foreground`}>{sd}</td></tr>)}</FragmentRows>)}</tbody></table></div>
+    {hasSplit && <p className="rounded border-2 p-2 text-base font-bold" style={{ borderColor: "hsl(var(--brass))", background: "hsl(var(--accent))", color: "hsl(30 60% 22%)" }} data-testid="text-finance-split-note">내점/수거·배달과 정액권/그 외 결제는 같은 총액을 다른 기준으로 나눈 것입니다. 두 분류를 서로 더하지 마세요.</p>}
   </Shell>;
 }
 
@@ -69,7 +77,7 @@ export function FinanceTopCustomersTable({ a, mode }: { a: FinanceAnalysis; mode
   const [limit, setLimit] = useState(10);
   const n = mode === "year" ? 10 : limit, list = a.topCustomers.slice(0, n);
   return <Shell step="3" title="상위 고객" desc="선택 기간 누적 금액이 많은 순서입니다. 다른 기간 금액은 합치지 않습니다." testId="table-finance-top">
-    {mode !== "year" ? <div className="flex gap-2 items-center" role="group" aria-label="상위 고객 표시 인원"><span className="text-sm">표시 인원</span>{[3, 5, 10].map(k => <button key={k} className="chip" data-testid={`button-top-${k}`} data-on={limit === k} aria-pressed={limit === k} onClick={() => setLimit(k)}>{k}명</button>)}</div> : <p className="text-sm">연간은 상위 10명을 표시합니다.</p>}
+    {mode !== "year" ? <div className="flex gap-2 items-center" role="group" aria-label="상위 고객 표시 인원"><span className="text-sm">표시 인원</span>{[3, 4, 5, 6, 7, 8, 9, 10].map(k => <button key={k} className="chip" data-testid={`button-top-${k}`} data-on={limit === k} aria-pressed={limit === k} onClick={() => setLimit(k)}>{k}명</button>)}</div> : <p className="text-sm">연간은 상위 10명을 표시합니다.</p>}
     <div className="overflow-x-auto"><table className="w-full text-base min-w-[760px]"><caption className="sr-only">상위 고객 표</caption>
       <thead><tr className="border-b"><th scope="col" className={th}>순위</th><th scope="col" className={th}>고객</th><th scope="col" className={th}>전화</th><th scope="col" className={`${th} text-right`}>누적 금액</th><th scope="col" className={`${th} text-right`}>방문 / 점수</th><th scope="col" className={th}>재방문</th><th scope="col" className={`${th} text-right`}>평균 간격</th></tr></thead>
       <tbody>{list.length ? list.map((c, i) => <tr key={c.customerId} className="border-t" data-testid={`row-top-${i + 1}`}>

@@ -18,4 +18,8 @@ export interface FinanceMetrics {
   averageRevisitDays: number | null;
   averageItemPrice: number;
   averageCustomerSpend: number;
+  walkInTotal?: number;
+  deliveryTotal?: number;
+  voucherTotal?: number;
+  nonVoucherTotal?: number;
 }

@@ -1165,6 +1165,10 @@ components:
         averageRevisitDays: { type: [number, "null"] }
         averageItemPrice: { type: number }
         averageCustomerSpend: { type: number }
+        walkInTotal: { type: number }
+        deliveryTotal: { type: number }
+        voucherTotal: { type: number }
+        nonVoucherTotal: { type: number }
     FinanceMetricChange:
       type: object
       required: [key, label, unit, current, previous, amount, percent]
@@ -1308,7 +1312,7 @@ components:
       type: object
       required: [state, message, steps, currentBuild, downloadedBytes]
       properties:
-        state: { type: string, enum: [idle, running, unconfigured, current, ready, error, local-required] }
+        state: { type: string, enum: [idle, running, unconfigured, current, ready, error, local-required, handoff, complete] }
         message: { type: string }
         steps:
           type: array
@@ -1319,6 +1323,7 @@ components:
         totalBytes: { type: integer, minimum: 1 }
         filePath: { type: string }
         folderOpened: { type: boolean }
+        handoffUrl: { type: string }
     ContactVcfResult:
       type: object
       required: [state, message, count, opened]

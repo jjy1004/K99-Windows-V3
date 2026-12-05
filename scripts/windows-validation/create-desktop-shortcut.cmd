@@ -1,3 +1,3 @@
 @echo off
-start "" powershell.exe -NoLogo -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "%~dp0create-desktop-shortcut.ps1" -NonInteractive -ShowMessageBox
+start "" "%~dp0K99-V3-Verification.exe" --k99-shortcut-only
 exit /b 0

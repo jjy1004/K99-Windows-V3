@@ -101,7 +101,7 @@ export function Shell({ children }: { children: ReactNode }) {
           <Link href="/" className="flex min-w-0 max-w-full flex-wrap items-baseline gap-x-2 gap-y-1" data-testid="link-home">
             <span className="num font-semibold text-[17px] tracking-tight text-primary">K99</span>
             <span className="text-[15px] font-semibold break-words [overflow-wrap:anywhere]">{s?.storeName ?? "과천 명품 세탁"}</span>
-            <span className="num text-[11px] text-muted-foreground">스마트 접수 {data?.version ?? "3.0.2"}</span>
+            <span className="num text-[11px] text-muted-foreground">스마트 접수 {data?.version ?? "3.1.0"}</span>
           </Link>
           <div className="ml-auto min-w-0 flex flex-wrap items-center gap-3">
             <ContactVcfButton compact />
@@ -148,7 +148,7 @@ export function Shell({ children }: { children: ReactNode }) {
             <div className="k99-intake-brand-title flex shrink-0 items-baseline gap-2 mr-auto min-w-0">
               <span className="num font-semibold text-[20px] tracking-tight text-primary">K99</span>
               <span className="text-[18px] font-semibold tracking-tight truncate">스마트 접수 시스템</span>
-              <span className="hidden xl:inline text-[11px] text-muted-foreground whitespace-nowrap">{data?.version ?? "3.0.2"} · {preview ? "시험 데이터 · 매장 DB 미연결" : s?.storeName}</span>
+              <span className="hidden xl:inline text-[11px] text-muted-foreground whitespace-nowrap">{data?.version ?? "3.1.0"} · {preview ? "시험 데이터 · 매장 DB 미연결" : s?.storeName}</span>
             </div>
             <div className="k99-intake-tools flex shrink-0 items-center gap-2">
               <ContactVcfButton compact />

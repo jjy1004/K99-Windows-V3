@@ -59,7 +59,11 @@ export function financeAnalysis(state: PreviewState, filter: FinanceFilterInput,
       newCustomerCount: rows.length - returning, returningCustomerCount: returning,
       revisitRate: rows.length ? round(returning / rows.length * 100) : 0,
       averageRevisitDays: gaps.length ? round(sum(gaps) / gaps.length) : null,
-      averageItemPrice: itemCount ? round(total / itemCount) : 0, averageCustomerSpend: rows.length ? round(total / rows.length) : 0 };
+      averageItemPrice: itemCount ? round(total / itemCount) : 0, averageCustomerSpend: rows.length ? round(total / rows.length) : 0,
+      walkInTotal: sum(orders.filter(o => !o.delivery).map(o => o.total)),
+      deliveryTotal: sum(orders.filter(o => o.delivery).map(o => o.total)),
+      voucherTotal: sum(orders.filter(o => o.paymentMethod === "voucher").map(o => o.total)),
+      nonVoucherTotal: sum(orders.filter(o => o.paymentMethod !== "voucher").map(o => o.total)) };
   };
   const now = metrics(current);
   const definitions = [
@@ -85,5 +89,6 @@ export function financeAnalysis(state: PreviewState, filter: FinanceFilterInput,
       "재방문은 저장된 확정 접수 이력의 이전 한국 날짜 이용이 확인된 고객입니다. 기간 내 신규 방문 후 다시 온 고객도 재방문으로 구분하며 신규·재방문 고객은 중복 없이 합계합니다.",
       "이용 횟수는 한국 날짜별 방문 수입니다. 평균 재방문 간격은 선택 기간 방문과 그 직전 방문 사이의 일수 평균이며 같은 날 여러 접수는 한 번으로 계산합니다.",
       "순위의 누적 금액·이용 횟수·점수는 선택 기간 기준입니다. 비교 기준이 0이거나 간격 이력이 없으면 증감률·간격을 계산 불가로 표시합니다.",
+      "내점·수거배달은 접수 방식별 구분이고 정액권·그 외 결제는 결제 방식별 구분입니다. 두 구분을 서로 더하지 않으며 정액권 충전액을 세탁 금액에 다시 합산하지 않습니다.",
     ] };
 }

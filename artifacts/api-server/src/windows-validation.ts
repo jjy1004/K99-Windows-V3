@@ -13,9 +13,10 @@ import { configureLocalUpdates } from "./lib/k99-local-update";
 import { createHelpImageMiddleware, HELP_DIRECTORY_NAME } from "@workspace/k99-core/help-images";
 import { ensureIriun } from "./lib/k99-iriun";
 
-interface Options { profileRoot: string; webRoot: string; sourceCommit: string; payloadId: string; smoke: boolean; firstLaunch: boolean }
+interface Options { profileRoot: string; webRoot: string; sourceCommit: string; payloadId: string; smoke: boolean; firstLaunch: boolean;
+  automatic?: Parameters<typeof configureLocalUpdates>[2] & { middleware(req: express.Request, res: express.Response, next: express.NextFunction): void } }
 export async function startVerificationServer(options: Options) {
-  configureLocalUpdates(options.sourceCommit, options.webRoot);
+  configureLocalUpdates(options.sourceCommit, options.webRoot, options.automatic);
   configureAccessRuntime({ mode: "desktop", profileRoot: options.profileRoot });
   if (!options.smoke) configureGoogleContacts(options.profileRoot, () => readState().customers.map(({ name, phone }) => ({ name, phone })));
   const expectedDataRoot = path.join(options.profileRoot, "local-data", "k99-v3-preview");
@@ -34,15 +35,17 @@ export async function startVerificationServer(options: Options) {
   });
   const app = express();
   let origin = "";
+  let ready = false;
   app.use((req, res, next) => {
     if (req.headers.host !== new URL(origin).host || (req.headers.origin && req.headers.origin !== origin)) {
       res.status(403).json({ error: "검증 프로그램에 표시된 로컬 주소에서만 접근할 수 있습니다." }); return;
     }
     next();
   });
+  if (options.automatic) app.use(options.automatic.middleware);
   app.get("/__k99_validation/health", (_req, res) => res.json({
     application: "K99-Smart-Laundry-V3-Verification", payloadId: options.payloadId,
-    sourceCommit: options.sourceCommit, originalV2Connected: false,
+    sourceCommit: options.sourceCommit, originalV2Connected: false, ready, pid: process.pid,
   }));
   app.use(api);
   app.use((req, res, next) => {
@@ -67,6 +70,7 @@ export async function startVerificationServer(options: Options) {
   const closeMobile = !options.smoke && process.platform === "win32" ? await startMobileCaptureGateway() : async () => {};
   if (!options.smoke) startAutomaticBackups();
   if (!options.smoke && process.platform === "win32") void ensureIriun();
+  ready = true;
   return {
     origin,
     close: async () => { await closeMobile(); await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve())); },

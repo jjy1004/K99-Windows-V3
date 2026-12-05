@@ -1001,7 +1001,11 @@ export const QueryFinanceResponse = zod.object({
   "revisitRate": zod.number(),
   "averageRevisitDays": zod.number().nullable(),
   "averageItemPrice": zod.number(),
-  "averageCustomerSpend": zod.number()
+  "averageCustomerSpend": zod.number(),
+  "walkInTotal": zod.number().optional(),
+  "deliveryTotal": zod.number().optional(),
+  "voucherTotal": zod.number().optional(),
+  "nonVoucherTotal": zod.number().optional()
 }),
   "comparisons": zod.array(zod.object({
   "label": zod.string(),
@@ -1016,7 +1020,11 @@ export const QueryFinanceResponse = zod.object({
   "revisitRate": zod.number(),
   "averageRevisitDays": zod.number().nullable(),
   "averageItemPrice": zod.number(),
-  "averageCustomerSpend": zod.number()
+  "averageCustomerSpend": zod.number(),
+  "walkInTotal": zod.number().optional(),
+  "deliveryTotal": zod.number().optional(),
+  "voucherTotal": zod.number().optional(),
+  "nonVoucherTotal": zod.number().optional()
 }),
   "changes": zod.array(zod.object({
   "key": zod.string(),
@@ -3862,7 +3870,7 @@ export const startLocalUpdateResponseDownloadedBytesMin = 0;
 
 
 export const StartLocalUpdateResponse = zod.object({
-  "state": zod.enum(['idle', 'running', 'unconfigured', 'current', 'ready', 'error', 'local-required']),
+  "state": zod.enum(['idle', 'running', 'unconfigured', 'current', 'ready', 'error', 'local-required', 'handoff', 'complete']),
   "message": zod.string(),
   "steps": zod.array(zod.object({
   "number": zod.int().min(1).max(startLocalUpdateResponseStepsItemNumberMax),
@@ -3874,7 +3882,8 @@ export const StartLocalUpdateResponse = zod.object({
   "downloadedBytes": zod.int().min(startLocalUpdateResponseDownloadedBytesMin),
   "totalBytes": zod.int().min(1).optional(),
   "filePath": zod.string().optional(),
-  "folderOpened": zod.boolean().optional()
+  "folderOpened": zod.boolean().optional(),
+  "handoffUrl": zod.string().optional()
 })
 
 
@@ -3886,7 +3895,7 @@ export const getLocalUpdateProgressResponseDownloadedBytesMin = 0;
 
 
 export const GetLocalUpdateProgressResponse = zod.object({
-  "state": zod.enum(['idle', 'running', 'unconfigured', 'current', 'ready', 'error', 'local-required']),
+  "state": zod.enum(['idle', 'running', 'unconfigured', 'current', 'ready', 'error', 'local-required', 'handoff', 'complete']),
   "message": zod.string(),
   "steps": zod.array(zod.object({
   "number": zod.int().min(1).max(getLocalUpdateProgressResponseStepsItemNumberMax),
@@ -3898,7 +3907,8 @@ export const GetLocalUpdateProgressResponse = zod.object({
   "downloadedBytes": zod.int().min(getLocalUpdateProgressResponseDownloadedBytesMin),
   "totalBytes": zod.int().min(1).optional(),
   "filePath": zod.string().optional(),
-  "folderOpened": zod.boolean().optional()
+  "folderOpened": zod.boolean().optional(),
+  "handoffUrl": zod.string().optional()
 })
 
 

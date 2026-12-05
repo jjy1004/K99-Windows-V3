@@ -6,6 +6,9 @@ const sea = require("node:sea");
 const { application, extract } = require("./safe-files.cjs");
 const { handleGuiLaunch, notify } = require("./windows-launcher.cjs");
 const { ensureDesktopShortcut } = require("./desktop-shortcut.cjs");
+const { installIfNeeded } = require("./auto-install.cjs");
+const { createAutoController } = require("./auto-control.cjs");
+const autoPaths = require("./auto-paths.cjs");
 function openBrowser(url, root) {
   const choices = [
     [process.env["ProgramFiles(x86)"], "Microsoft/Edge/Application/msedge.exe"],
@@ -22,13 +25,31 @@ function openBrowser(url, root) {
 }
 async function main() {
   if (!sea.isSea()) throw new Error("패키징된 실행 파일로 실행해 주세요.");
+  const args = process.argv.slice(2);
+  const manifest = JSON.parse(sea.getAsset("manifest", "utf8"));
+  if (args[0] === "--k99-apply-update") { await require("./auto-helper.cjs").applyJob(args[1]); return; }
+  if (args[0] === "--k99-fixture-server") { await require("./auto-fixture.cjs").startFixture(args.slice(1), manifest); return; }
+  if (args[0] === "--k99-check-candidate") {
+    const folder = path.dirname(args[1]);
+    autoPaths.stagePath(autoPaths.installRoot(), folder);
+    if (path.basename(args[1]) !== "candidate-check.json" || process.execPath !== path.join(folder, "candidate.exe"))
+      throw Error("새 실행 파일 검사 경로가 다릅니다.");
+    fs.writeFileSync(args[1], JSON.stringify({ product: autoPaths.PRODUCT, buildId: manifest.sourceCommit, version: manifest.version, databaseOpened: false }), { flag: "wx" });
+    return;
+  }
   if (handleGuiLaunch(process.argv.slice(2), () => {
     if (process.env.K99_VERIFY_SHORTCUT_DESKTOP)
       return ensureDesktopShortcut(path.dirname(process.execPath), name => sea.getAsset(name), process.env.K99_VERIFY_SHORTCUT_DESKTOP);
   })) return;
   const smoke = process.argv.slice(2).includes("--smoke");
   if (!smoke && (process.platform !== "win32" || process.arch !== "x64")) throw new Error("Windows 10/11 64비트 검증용 프로그램입니다.");
-  const manifest = JSON.parse(sea.getAsset("manifest", "utf8"));
+  if (process.platform === "win32" && !smoke && await installIfNeeded(manifest, name => sea.getAsset(name), args)) return;
+  if (args.includes("--k99-shortcut-only")) {
+    const result = ensureDesktopShortcut(autoPaths.installRoot(), name => sea.getAsset(name), process.env.K99_VERIFY_SHORTCUT_DESKTOP);
+    if (!result.ok) throw Error("바탕화면 바로가기를 만들지 못했습니다. 바탕화면 쓰기 권한을 확인해 주세요.");
+    return;
+  }
+  if (autoPaths.fixtureRoot()) throw Error("격리 검사에서는 업무 서버를 실행하지 않습니다.");
   if (manifest.nodeVersion !== process.versions.node) throw new Error("내장 런타임 버전이 빌드 버전과 다릅니다.");
   if (!smoke && !process.env.LOCALAPPDATA) throw new Error("Windows 사용자 저장 폴더를 찾지 못했습니다.");
   const root = smoke ? path.join(path.dirname(process.execPath), "smoke-data")
@@ -55,8 +76,11 @@ async function main() {
   delete process.env.K99_TEST_DATA_DIR;
   const firstLaunch = !fs.existsSync(path.join(root, "local-data", "k99-v3-preview", "preview.sqlite"));
   const entry = await import(pathToFileURL(path.join(release, "server", "windows-validation.mjs")).href);
-  const running = await entry.startVerificationServer({ profileRoot: root, webRoot: path.join(release, "public"),
-    sourceCommit: manifest.sourceCommit, payloadId: manifest.payloadId, smoke, firstLaunch });
+  let running;
+  const automatic = !smoke && process.platform === "win32" ? createAutoController({ profileRoot: root, manifest,
+    stop: async () => { if (!running) throw Error("프로그램 초기화가 아직 끝나지 않았습니다."); await running.close(); } }) : undefined;
+  running = await entry.startVerificationServer({ profileRoot: root, webRoot: path.join(release, "public"),
+    sourceCommit: manifest.sourceCommit, payloadId: manifest.payloadId, smoke, firstLaunch, automatic });
   if (smoke) {
     try {
       const report = { ...(await running.verify()), bundledRuntime: sea.isSea(), payloadId: manifest.payloadId };
@@ -68,10 +92,11 @@ async function main() {
   console.log("접속 주소: " + running.origin);
   const stop = async () => { await running.close(); process.exit(0); };
   process.once("SIGINT", stop); process.once("SIGTERM", stop);
-  openBrowser(running.origin, root);
+  if (!args.includes("--k99-updated")) openBrowser(running.origin, root);
 }
 main().catch(error => {
-  const message = error.code === "EADDRINUSE" ? "검증 포트(47993)가 사용 중입니다. 이전 검정판을 완전히 종료한 후 다시 실행해 주세요." : error.message;
+  const message = error.code === "EADDRINUSE" ? "프로그램 통신 주소가 사용 중입니다. 이전 프로그램을 완전히 종료한 후 다시 실행해 주세요."
+    : /^[가-힣]/.test(error.message || "") ? error.message : "프로그램을 시작하지 못했습니다. 설치 폴더의 쓰기 권한과 디스크 공간을 확인해 주세요.";
   if (process.platform === "win32" && !process.argv.includes("--smoke")) {
     notify("검증 프로그램을 시작하지 못했습니다: " + message + "\n기존 고객 DB·사진 폴더는 삭제하지 마세요.");
     process.exitCode = 1;

@@ -5,13 +5,18 @@ import os from "node:os";
 import { createHash, randomUUID } from "node:crypto";
 import { spawn } from "node:child_process";
 import type { LocalUpdateProgress } from "@workspace/api-zod";
-import { GITHUB_RELEASES_URL, readGithubRelease, fetchGithubAsset } from "./k99-github-release";
+import { GITHUB_RELEASES_URL, readGithubRelease, readGithubAutomaticRelease, fetchGithubAsset } from "./k99-github-release";
 
 export const UPDATE_CONNECTION_ERROR = "지금은 업데이트 서버에 연결할 수 없습니다. 잠시 후 다시 눌러 주세요.";
 const LIMIT = 512 * 1024 * 1024;
 type Options = {
   buildId: string; builtAt?: string; configFile?: string; platform?: string;
   home?: string; fetcher?: typeof fetch; spawnProcess?: typeof spawn; defaultFeedUrl?: string;
+  automatic?: {
+    downloadFolder(): string;
+    prepare(file: string, feed: object): Promise<{ handoffUrl: string }>;
+    receipt(): { state: string; buildId: string; message?: string } | null;
+  };
 };
 type Feed = { product: string; platform: string; buildId: string; releasedAt: string; url: string; bytes: number; sha256: string };
 const steps = (): LocalUpdateProgress["steps"] => [
@@ -50,18 +55,27 @@ async function limitedBytes(response: Response, limit: number) {
   }
   return Buffer.concat(pieces);
 }
-/** DB·설정 저장소·사진·기존 실행 파일을 import하거나 열지 않는다. ZIP 자동 해제·실행도 하지 않는다. */
+/** 업무 DB·사진 모듈은 가져오지 않는다. 관리형 설치에서만 독립된 교체 도우미에 검증 파일을 인계한다. */
 export class LocalUpdateService {
   private result: LocalUpdateProgress;
   constructor(private readonly options: Options) {
     this.result = this.initial();
   }
   private initial(): LocalUpdateProgress {
+    if (this.options.automatic?.receipt()?.state === "complete" && this.options.automatic.receipt()?.buildId === this.options.buildId)
+      return { state: "complete", message: "업데이트 완료 · 새 버전으로 다시 시작했습니다.", steps: steps().map(s => ({ ...s, state: "done" })),
+        currentBuild: this.options.buildId, downloadedBytes: 0 };
     return { state: "idle", message: "업데이트 확인을 준비합니다.", steps: steps(), currentBuild: this.options.buildId, downloadedBytes: 0 };
   }
-  snapshot() { return structuredClone(this.result); }
+  snapshot() {
+    const receipt = this.options.automatic?.receipt();
+    if (this.result.state === "handoff" && receipt?.state === "error") this.finish("error", receipt.message ?? "업데이트를 적용하지 못했습니다. 다시 시도해 주세요.");
+    if (this.result.state === "idle" && this.options.automatic?.receipt()) this.result = this.initial();
+    return structuredClone(this.result);
+  }
   start() {
-    if (this.result.state === "running") return this.snapshot();
+    this.snapshot();
+    if (this.result.state === "running" || this.result.state === "handoff") return this.snapshot();
     this.result = this.initial(); this.result.state = "running";
     this.stage(1, "최신 버전 정보 확인 중...");
     // 요청 응답을 먼저 돌려준다. 다운로드 동안 다른 접수 작업과 상태 조회를 막지 않는다.
@@ -109,9 +123,15 @@ export class LocalUpdateService {
       const url = httpsUrl(source), fetcher = this.options.fetcher ?? fetch;
       const github = url.href === GITHUB_RELEASES_URL;
       let feed: Feed;
+      let automaticFeed: Awaited<ReturnType<typeof readGithubAutomaticRelease>> | undefined;
       if (github) {
-        const release = await readGithubRelease(fetcher);
-        feed = validateUpdateFeed(release.feed, release.source);
+        if (this.options.automatic) {
+          automaticFeed = await readGithubAutomaticRelease(fetcher);
+          feed = automaticFeed;
+        } else {
+          const release = await readGithubRelease(fetcher);
+          feed = validateUpdateFeed(release.feed, release.source);
+        }
       } else {
         const response = await fetcher(url, { signal: AbortSignal.timeout(15000), redirect: "error", cache: "no-store" });
         feed = validateUpdateFeed(JSON.parse((await limitedBytes(response, 65536)).toString("utf8")), url);
@@ -131,8 +151,16 @@ export class LocalUpdateService {
         this.finish("local-required", "새 업데이트가 있습니다. 다운로드·탐색기 열기는 Windows 매장 PC의 로컬 검정판에서 사용해 주세요.");
         return;
       }
-      const folder = this.newFolder(), file = path.join(folder, "K99-V3-win-x64.zip");
-      temporary = path.join(folder, "K99-V3-win-x64.zip.part");
+      if (this.options.automatic && !automaticFeed) throw Error("별도로 지정한 주소는 자동 교체를 지원하지 않습니다. 기존 주소와 자료를 변경하지 않았습니다.");
+      const folder = automaticFeed ? this.options.automatic!.downloadFolder() : this.newFolder();
+      if (automaticFeed) {
+        const disk = fs.statfsSync(folder);
+        if (disk.bavail * disk.bsize < automaticFeed.bytes * 3)
+          throw Error("업데이트를 안전하게 준비할 디스크 공간이 부족합니다. 기존 자료는 변경하지 않았습니다.");
+      }
+      const filename = automaticFeed ? "candidate.exe" : "K99-V3-win-x64.zip";
+      const file = path.join(folder, filename);
+      temporary = path.join(folder, filename + ".part");
       this.result.totalBytes = feed.bytes;
       const download = github
         ? await fetchGithubAsset(fetcher, feed.url, AbortSignal.timeout(600000))
@@ -152,12 +180,19 @@ export class LocalUpdateService {
       } finally { await handle.close(); }
       this.stage(3, "새 다운로드 전용 폴더와 파일 무결성을 확인합니다. DB·사진에는 접근하지 않습니다.");
       if (this.result.downloadedBytes !== feed.bytes || hash.digest("hex") !== feed.sha256.toLowerCase()
-        || !header.equals(Buffer.from([0x50, 0x4b, 0x03, 0x04])))
+        || (automaticFeed ? header.subarray(0, 2).toString() !== "MZ" : !header.equals(Buffer.from([0x50, 0x4b, 0x03, 0x04]))))
         throw Error("업데이트 파일의 크기·SHA-256·ZIP 형식이 맞지 않아 적용을 중단했습니다. 기존 자료는 변경하지 않았습니다.");
       const relative = path.relative(fs.realpathSync(folder), fs.realpathSync(temporary));
-      if (relative !== "K99-V3-win-x64.zip.part" || fs.lstatSync(temporary).isSymbolicLink() || fs.existsSync(file))
+      if (relative !== filename + ".part" || fs.lstatSync(temporary).isSymbolicLink() || fs.existsSync(file))
         throw Error("새 폴더의 안전 조건이 맞지 않아 중단했습니다. 기존 자료는 변경하지 않았습니다.");
       fs.renameSync(temporary, file); temporary = undefined; this.result.filePath = file;
+      if (automaticFeed) {
+        this.stage(4, "새 버전을 적용하고 프로그램을 다시 시작하는 중입니다...");
+        const handoff = await this.options.automatic!.prepare(file, automaticFeed);
+        this.result.handoffUrl = handoff.handoffUrl;
+        this.result.state = "handoff";
+        return;
+      }
       this.stage(4, "다운로드·검증을 마쳤습니다. 탐색기에 새 ZIP을 표시하도록 요청합니다.");
       let opened = false;
       try {
@@ -181,13 +216,13 @@ export class LocalUpdateService {
   }
 }
 let service = new LocalUpdateService({ buildId: "개발 미리보기" });
-export function configureLocalUpdates(buildId: string, webRoot: string) {
+export function configureLocalUpdates(buildId: string, webRoot: string, automatic?: Options["automatic"]) {
   let builtAt: string | undefined;
   try {
     const meta = JSON.parse(fs.readFileSync(path.join(webRoot, "update-build.json"), "utf8"));
     if (meta.buildId === buildId && typeof meta.builtAt === "string") builtAt = meta.builtAt;
   } catch { /* 업데이트 기능만 안전하게 제한한다. 기존 앱 실행은 막지 않는다. */ }
-  service = new LocalUpdateService({ buildId, builtAt, defaultFeedUrl: GITHUB_RELEASES_URL,
+  service = new LocalUpdateService({ buildId, builtAt, automatic, defaultFeedUrl: GITHUB_RELEASES_URL,
     configFile: path.join(path.dirname(process.execPath), "K99-업데이트-연결.json") });
 }
 export const startLocalUpdate = () => service.start();

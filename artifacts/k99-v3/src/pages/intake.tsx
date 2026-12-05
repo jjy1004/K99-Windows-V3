@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { useLocation } from "wouter";
+import { useUpdateSafety } from "@/lib/update-safety";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   Search, MessageSquareText, Plus, Copy as CopyIcon, Trash2, Shirt, Footprints, PenLine,
@@ -190,6 +191,7 @@ function Intake({ ws, unavailable = false }: { ws: Workspace; unavailable?: bool
   const dirty = (snapshot() !== baseline.current && (items.length > 0 || note.trim() !== "" || editingId !== null || pay !== "card" || delivery))
     || address !== (customer?.address ?? "") || !!free.name || !!free.price || free.qty !== "1"
     || free.cls !== "general" || !!shoe.id || shoe.qty !== "1" || !!voucherAmt || commonNoteState.dirty;
+  useUpdateSafety(dirty || busy, "작성 중이거나 저장 중인 접수가 있습니다. 먼저 저장한 뒤 업데이트해 주세요. 입력 내용은 그대로 유지됩니다.");
 
   useEffect(() => { setAddress(customer?.address ?? ""); }, [customer?.id, customer?.address]);
 

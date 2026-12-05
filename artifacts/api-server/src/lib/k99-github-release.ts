@@ -64,5 +64,23 @@ export async function readGithubRelease(fetcher: typeof fetch) {
     || (packages[0].digest && packages[0].digest !== "sha256:" + feed.sha256))
     throw Error("릴리스 패키지 정보가 일치하지 않습니다.");
   assetUrl(feed.url);
-  return { feed, source };
+  return { feed, source, release };
+}
+
+export async function readGithubAutomaticRelease(fetcher: typeof fetch) {
+  const { feed, release } = await readGithubRelease(fetcher);
+  const prefix = DOWNLOAD + release.tag_name + "/";
+  const asset = release.assets.filter((a: { name?: string }) => a.name === "K99-auto-update.json");
+  if (asset.length !== 1 || asset[0].browser_download_url !== prefix + "K99-auto-update.json" || asset[0].size > 65536)
+    throw Error("자동 업데이트 명세를 확인하지 못했습니다.");
+  const value = await readJson(await fetchGithubAsset(fetcher, asset[0].browser_download_url, AbortSignal.timeout(15000)), 65536);
+  const files = release.assets.filter((a: { browser_download_url?: string }) => a.browser_download_url === value.url);
+  if (value.protocol !== 1 || value.product !== "K99-Smart-Reception-Code" || value.platform !== "win-x64"
+    || "v" + value.version !== release.tag_name || value.buildId !== feed.buildId || value.releasedAt !== feed.releasedAt
+    || value.url !== prefix + "K99-V3-Verification.exe" || !/^[a-f0-9]{64}$/.test(value.sha256)
+    || !Number.isSafeInteger(value.bytes) || value.bytes < 1024 || value.bytes > 512 * 1024 * 1024
+    || files.length !== 1 || files[0].size !== value.bytes
+    || (files[0].digest && files[0].digest !== "sha256:" + value.sha256))
+    throw Error("자동 업데이트 실행 파일의 정보가 일치하지 않습니다.");
+  return value as { protocol: number; product: string; platform: string; version: string; buildId: string; releasedAt: string; url: string; sha256: string; bytes: number };
 }

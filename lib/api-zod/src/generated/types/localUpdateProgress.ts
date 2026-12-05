@@ -20,4 +20,5 @@ export interface LocalUpdateProgress {
   totalBytes?: number;
   filePath?: string;
   folderOpened?: boolean;
+  handoffUrl?: string;
 }

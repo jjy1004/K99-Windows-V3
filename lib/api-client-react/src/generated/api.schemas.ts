@@ -802,6 +802,10 @@ export interface FinanceMetrics {
   averageRevisitDays: number | null;
   averageItemPrice: number;
   averageCustomerSpend: number;
+  walkInTotal?: number;
+  deliveryTotal?: number;
+  voucherTotal?: number;
+  nonVoucherTotal?: number;
 }
 
 export interface FinanceMetricChange {
@@ -1025,6 +1029,8 @@ export const LocalUpdateProgressState = {
   ready: 'ready',
   error: 'error',
   'local-required': 'local-required',
+  handoff: 'handoff',
+  complete: 'complete',
 } as const;
 
 export interface LocalUpdateProgress {
@@ -1039,6 +1045,7 @@ export interface LocalUpdateProgress {
   totalBytes?: number;
   filePath?: string;
   folderOpened?: boolean;
+  handoffUrl?: string;
 }
 
 export type ContactVcfResultState = typeof ContactVcfResultState[keyof typeof ContactVcfResultState];
