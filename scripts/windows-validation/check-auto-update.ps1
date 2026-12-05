@@ -3,6 +3,7 @@ if($env:GITHUB_ACTIONS -ne 'true'){throw '업무 PC에서 실행할 수 없는 �
 $source=[IO.Path]::GetFullPath('generated-artifacts/windows-validation/release/K99-V3-Verification.exe')
 $beforeFixture=$env:K99_AUTO_FIXTURE_ROOT
 $beforeDesktop=$env:K99_VERIFY_SHORTCUT_DESKTOP
+$beforeLauncher=$env:K99_VERIFY_LAUNCHER_WITHOUT_DB
 $checks=[Collections.Generic.List[string]]::new()
 function Verify($ok,[string]$message){if(!$ok){throw $message};$checks.Add($message);Write-Host "통과: $message"}
 function Json($file,$value){[IO.File]::WriteAllText($file,($value|ConvertTo-Json -Depth 10),[Text.UTF8Encoding]::new($false))}
@@ -46,9 +47,23 @@ try{
   Wait-Value {Test-Path -LiteralPath $link}|Out-Null
   $target=Join-Path $fixture.program 'K99-V3-Verification.exe'
   Verify ((Get-FileHash -LiteralPath $target).Hash -eq (Get-FileHash -LiteralPath $source).Hash) '최초 실행에서 사용자 프로그램 고정 경로에 설치'
-  $shell=New-Object -ComObject WScript.Shell;$shortcut=$shell.CreateShortcut($link)
+  $helperSource=Get-Content -LiteralPath (Join-Path $fixture.program 'create-desktop-shortcut.ps1') -Raw
+  $nativeMatch=[regex]::Match($helperSource,"(?s)\`$nativeSource = @'\r?\n(.*?)\r?\n'@")
+  Verify $nativeMatch.Success '실제 설치된 Windows 기본 바로가기 API 확인'
+  Add-Type -TypeDefinition $nativeMatch.Groups[1].Value
+  $shell=New-Object K99Shortcut.Factory
+  $shortcut=Wait-Value {$s=$shell.CreateShortcut($link);if($s.TargetPath -and $s.WorkingDirectory){$s}}
+  if($shortcut.TargetPath -ne $target -or $shortcut.WorkingDirectory -ne $fixture.program){
+    Write-Host ('연결 대상: '+$shortcut.TargetPath+' / 예상: '+$target)
+    Write-Host ('시작 위치: '+$shortcut.WorkingDirectory+' / 예상: '+$fixture.program)
+  }
   Verify ($shortcut.TargetPath -eq $target -and $shortcut.WorkingDirectory -eq $fixture.program) '고정 실행 파일과 작업 폴더의 바탕화면 바로가기'
   Verify ($shortcut.IconLocation -like '*세탁박사.ico*') '세탁박사 옷걸이 아이콘 자동 연결'
+  $env:K99_VERIFY_LAUNCHER_WITHOUT_DB='1'
+  Start-Process -FilePath $link -WindowStyle Hidden|Out-Null
+  $launched=Wait-Value {$file=Join-Path $fixture.program 'launcher-check.json';if(Test-Path -LiteralPath $file){Get-Content $file -Raw|ConvertFrom-Json}}
+  Verify ($launched.executable -eq $target -and $launched.databaseOpened -eq $false) '바탕화면 바로가기로 실제 고정 실행 파일 진입 (업무 DB 없음)'
+  $env:K99_VERIFY_LAUNCHER_WITHOUT_DB=$beforeLauncher
   Verify ((Get-ChildItem $fixture.root -Recurse -File -Filter '*.sqlite').Count -eq 0) '최초 설치·바로가기 검사에서 업무 DB 미생성'
   Stop-Fixture $fixture;$fixture=$null
   foreach($mode in @('success','corrupt','busy','rollback')){
@@ -104,5 +119,6 @@ try{
 }finally{
   if($fixture){Stop-Fixture $fixture}
   $env:K99_AUTO_FIXTURE_ROOT=$beforeFixture;$env:K99_VERIFY_SHORTCUT_DESKTOP=$beforeDesktop
+  $env:K99_VERIFY_LAUNCHER_WITHOUT_DB=$beforeLauncher
 }
 exit 0
