@@ -5,6 +5,7 @@
  * K99 스마트 접수 V3 독립 개발 API
  * OpenAPI spec version: 3.0.0
  */
+import type { FinanceAnalysis } from './financeAnalysis';
 import type { FinanceOrder } from './financeOrder';
 
 export interface FinanceReport {
@@ -21,4 +22,5 @@ export interface FinanceReport {
   ledgerDebits: number;
   unknownCredits: number;
   historyComplete: boolean;
+  analysis?: FinanceAnalysis;
 }

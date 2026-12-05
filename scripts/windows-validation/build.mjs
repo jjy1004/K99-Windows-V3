@@ -110,9 +110,13 @@ await build({ entryPoints: [path.join(root, "scripts/windows-validation/bootstra
   bundle: true, platform: "node", format: "cjs", target: "node24", logLevel: "info" });
 const blob = path.join(output, "sea-prep.blob");
 const config = path.join(output, "sea-config.json");
+const shortcutScript = path.join(output, "desktop-shortcut.ps1");
+fs.writeFileSync(shortcutScript, "\uFEFF" + fs.readFileSync("scripts/windows-validation/create-desktop-shortcut.ps1", "utf8").replace(/^\uFEFF/, "").replace(/\r?\n/g, "\r\n"));
 fs.writeFileSync(config, JSON.stringify({ main: bootstrap, output: blob, disableExperimentalSEAWarning: true,
   useCodeCache: false, useSnapshot: false, execArgvExtension: "none",
-  assets: { manifest: manifestFile, ...Object.fromEntries(files.map(f => [f.path, path.join(payload, f.path)])) } }));
+  assets: { manifest: manifestFile, "desktop-shortcut-script": shortcutScript,
+    "desktop-shortcut-icon": path.join(root, "artifacts/k99-v3/public/icons/setakbaksa.ico"),
+    ...Object.fromEntries(files.map(f => [f.path, path.join(payload, f.path)])) } }));
 run(process.execPath, ["--experimental-sea-config", config]);
 const exe = path.join(release, "K99-V3-Verification.exe");
 fs.copyFileSync(runtime, exe);
@@ -188,13 +192,18 @@ fs.writeFileSync(path.join(release, portableName), zipSync({
     + "완성 출고 카드의 안내 아이콘만 제거하고 안내 기능은 유지했으며 기존 줄에 총 세탁비를 표시했습니다. 내부 노란 카카오톡 보조 버튼을 제거하고 일반 이미지 복사 후 카카오톡 실행을 연결했습니다. 자동 전송하지 않습니다.\n"
     + "코드 서명 없는 Windows x64 검정판입니다. SHA256SUMS.txt를 확인하고 백신을 끄지 마세요. 이 환경에서 실제 Windows 장비 실행은 검증하지 않았습니다.\n"
   ) } : {}),
-  "K99-업데이트-연결.json": new TextEncoder().encode(JSON.stringify({ feedUrl: "" }, null, 2)),
+  "K99-업데이트-연결.json": new TextEncoder().encode(JSON.stringify({ feedUrl: "https://github.com/jjy1004/K99-Windows-V3/releases/latest" }, null, 2)),
   "업데이트-연결-안내.md": new Uint8Array(fs.readFileSync("docs/업데이트-연결-준비.md")),
   "NOTICE.txt": new Uint8Array(fs.readFileSync(path.join(payload, "NOTICE.txt"))),
   "SHA256SUMS.txt": new TextEncoder().encode(exeSum),
 }, { level: 6 }));
 fs.writeFileSync(path.join(release, "SHA256SUMS.txt"), exeSum + [portableName, sourceName]
   .map(name => `${sha(fs.readFileSync(path.join(release, name)))}  ${name}\n`).join(""));
+fs.writeFileSync(path.join(release, "K99-v3.0.1-update-repair.zip"), zipSync({
+  "v3.0.1-업데이트-연결-복구.cmd": new TextEncoder().encode(fs.readFileSync("scripts/windows-validation/repair-v301-update.cmd", "utf8").replace(/\r?\n/g, "\r\n")),
+  "repair-v301-update.ps1": new TextEncoder().encode("\uFEFF" + fs.readFileSync("scripts/windows-validation/repair-v301-update.ps1", "utf8").replace(/^\uFEFF/, "").replace(/\r?\n/g, "\r\n")),
+}, { level: 6 }));
+fs.appendFileSync(path.join(release, "SHA256SUMS.txt"), `${sha(fs.readFileSync(path.join(release, "K99-v3.0.1-update-repair.zip")))}  K99-v3.0.1-update-repair.zip\n`);
 fs.writeFileSync(path.join(release, "build-info.json"), JSON.stringify({
   repositoryName: "K99-Smart-Laundry-V3", sourceCommit: commit, baseCommit, uncommittedVerification: workingVerification,
   sourceTreeSha256: snapshot?.sha256, nodeVersion: version,

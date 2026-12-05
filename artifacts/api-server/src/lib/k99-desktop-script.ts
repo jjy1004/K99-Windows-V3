@@ -1,15 +1,37 @@
 import { MESSAGE_FOREGROUND_CS } from "./k99-message-foreground-script";
 
+// GUI 실행에서는 콘솔 코드 페이지 설정에 의존하지 않고 파이프를 UTF-8로 직접 읽고 쓴다.
+const DESKTOP_UTF8_IO = String.raw`
+$reader=[IO.StreamReader]::new([Console]::OpenStandardInput(),[Text.UTF8Encoding]::new($false))
+$p=$reader.ReadToEnd()|ConvertFrom-Json
+$reader.Dispose()
+function OutputResult($value) {
+  $writer=[IO.StreamWriter]::new([Console]::OpenStandardOutput(),[Text.UTF8Encoding]::new($false))
+  $writer.WriteLine(($value|ConvertTo-Json -Compress -Depth 6))
+  $writer.Flush()
+}
+`;
 /** 사용자 클릭 후 대화창을 준비할 뿐, 전송 버튼을 찾거나 누르는 경로는 없다.
  * 입력은 표준입력 JSON이며 PowerShell 코드/명령행에 고객 정보를 삽입하지 않는다. */
 export const PHONE_LINK_SCRIPT = String.raw`
 $ErrorActionPreference = "Stop"
-[Console]::OutputEncoding = [Text.Encoding]::UTF8
-$p = [Console]::In.ReadToEnd() | ConvertFrom-Json
+${DESKTOP_UTF8_IO}
 $recipientOK = $false; $textOK = $false; $imageOK = $false
+function Phone($v) {
+  $n=[string]$v -replace "\D",""
+  if($n.StartsWith("0082")){$n="0"+$n.Substring(4)}
+  elseif($n.StartsWith("82") -and $n.Length -ge 11){$n="0"+$n.Substring(2)}
+  return $n
+}
+$target=Phone $p.recipient
+function CopyText {
+  for($copyTry=0;$copyTry -lt 5;$copyTry++){
+    try{if($p.text){[Windows.Forms.Clipboard]::SetText([string]$p.text)};return}catch{Start-Sleep -Milliseconds 120}
+  }
+}
 function Result($state,$message) {
-  try { if($p.text){[Windows.Forms.Clipboard]::SetText([string]$p.text)} } catch {}
-  @{state=$state;message=$message;recipientVerified=$script:recipientOK;textVerified=$script:textOK;attachmentVerified=$script:imageOK} | ConvertTo-Json -Compress
+  try { CopyText } catch {}
+  OutputResult @{state=$state;message=$message;recipientVerified=$script:recipientOK;textVerified=$script:textOK;attachmentVerified=$script:imageOK}
 }
 try {
   if ([Diagnostics.Process]::GetCurrentProcess().SessionId -eq 0) {
@@ -18,7 +40,9 @@ try {
   Add-Type -AssemblyName UIAutomationClient
   Add-Type -AssemblyName UIAutomationTypes
   Add-Type -AssemblyName System.Windows.Forms
-  if($p.text){[Windows.Forms.Clipboard]::SetText([string]$p.text)}
+  CopyText
+  # 본문은 주소에 넣지 않는다. 전화번호만으로 대화를 요청한 뒤 해당 앱 안에서만 입력한다.
+  try { Start-Process -FilePath ("sms:" + $target) -ErrorAction Stop | Out-Null } catch {}
   Add-Type @"
 using System;
 using System.Runtime.InteropServices;
@@ -29,16 +53,23 @@ public class K99Window {
  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
 }
 "@
-  $app = Get-StartApps | Where-Object { $_.AppID -like "Microsoft.YourPhone_*!*" } | Select-Object -First 1
-  if (!$app) { Result "not-installed" "휴대폰과 연결이 설치되어 있지 않습니다. 매장 전용 휴대폰 안내에서 먼저 연결해 주세요."; exit }
-  Start-Process explorer.exe -ArgumentList ("shell:AppsFolder\" + $app.AppID) | Out-Null
+  $app = Get-StartApps -ErrorAction SilentlyContinue | Where-Object { $_.AppID -like "Microsoft.YourPhone_*!*" } | Select-Object -First 1
+  if ($app) { Start-Process explorer.exe -ArgumentList ("shell:AppsFolder\" + $app.AppID) | Out-Null }
   function Window {
     $session=[Diagnostics.Process]::GetCurrentProcess().SessionId
     $ids = @(Get-Process PhoneExperienceHost,YourPhone -ErrorAction SilentlyContinue | Where-Object {$_.SessionId -eq $session} | ForEach-Object {$_.Id})
+    $frameIds = @(Get-Process ApplicationFrameHost -ErrorAction SilentlyContinue | Where-Object {$_.SessionId -eq $session} | ForEach-Object Id)
     $all = [Windows.Automation.AutomationElement]::RootElement.FindAll([Windows.Automation.TreeScope]::Children,[Windows.Automation.Condition]::TrueCondition)
     $hidden=$null
     foreach ($candidate in $all) {
-      if (($ids -contains $candidate.Current.ProcessId) -and $candidate.Current.NativeWindowHandle) {
+      $belongs = $ids -contains $candidate.Current.ProcessId
+      if(!$belongs -and $candidate.Current.ProcessId -in $frameIds){
+        foreach($id in $ids){
+          $condition=[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ProcessIdProperty,[int]$id)
+          if($candidate.FindFirst([Windows.Automation.TreeScope]::Descendants,$condition)){$belongs=$true;break}
+        }
+      }
+      if ($belongs -and $candidate.Current.NativeWindowHandle) {
         if (!$candidate.Current.IsOffscreen) { return $candidate }
         if (!$hidden) {$hidden=$candidate}
       }
@@ -47,7 +78,7 @@ public class K99Window {
   }
   $w = $null
   for ($j=0;$j -lt 50 -and !$w;$j++) { Start-Sleep -Milliseconds 200; $w=Window }
-  if (!$w) { Result "failed" "휴대폰과 연결 창을 찾지 못했습니다. 휴대폰 연결·메시지 권한을 확인해 주세요."; exit }
+  if (!$w) { Result "partial" "문구를 복사하고 문자 대화 열기를 요청했습니다. 휴대폰과 연결 창이 보이지 않으면 휴대폰 연결·메시지 권한을 확인해 주세요. 발송하지 않았습니다."; exit }
   function Foreground {
     for($attempt=0;$attempt -lt 3;$attempt++){
       if([K99MessageForeground]::Activate([IntPtr]$script:w.Current.NativeWindowHandle)){return $true}
@@ -60,6 +91,15 @@ public class K99Window {
   function Find($name,$type) {
     foreach ($e in (Elements)) {
       if ($e.Current.Name -match $name -and $e.Current.IsEnabled -and !$e.Current.IsOffscreen -and (!$type -or $e.Current.ControlType -eq $type)) { return $e }
+    }
+    return $null
+  }
+  function FindAction($name) {
+    foreach($e in (Elements)){
+      if($e.Current.Name -match $name -and $e.Current.IsEnabled -and !$e.Current.IsOffscreen){
+        $pattern=$null
+        if($e.TryGetCurrentPattern([Windows.Automation.InvokePattern]::Pattern,[ref]$pattern) -or $e.TryGetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern,[ref]$pattern)){return $e}
+      }
     }
     return $null
   }
@@ -87,15 +127,8 @@ public class K99Window {
     [Windows.Forms.Clipboard]::SetText($value)
     [Windows.Forms.SendKeys]::SendWait("^v")
   }
-  function Phone($v) {
-    $n=$v -replace "\D",""
-    if($n.StartsWith("0082")){$n="0"+$n.Substring(4)}
-    elseif ($n.StartsWith("82") -and $n.Length -ge 11) {$n="0"+$n.Substring(2)}
-    return $n
-  }
-  $target=Phone $p.recipient
   function MatchesPhone($e) {
-    foreach($value in @($e.Current.Name,$e.Current.HelpText)){
+    foreach($value in @($e.Current.Name,$e.Current.HelpText,(Value $e))){
       if((Phone $value) -eq $script:target){return $true}
     }
     return $false
@@ -107,9 +140,22 @@ public class K99Window {
     }
     return $false
   }
+  function IsRecipientHeader($e) {
+    return !$e.Current.IsOffscreen -and !(IsListEntry $e) -and
+      $e.Current.ControlType -notin @([Windows.Automation.ControlType]::Edit,[Windows.Automation.ControlType]::Document,[Windows.Automation.ControlType]::ComboBox)
+  }
+  function RecipientStillMatches {
+    foreach($e in (Elements)){if((IsRecipientHeader $e) -and (MatchesPhone $e)){return $true}}
+    return $false
+  }
   # 정확한 번호가 표시된 저장 대화부터 찾는다. 이름만 같은 대화는 선택하지 않는다.
-  $messages=Find "^(메시지|Messages)$" $null
-  if ($messages) { Invoke $messages; Start-Sleep -Milliseconds 350 }
+  $messages=FindAction "^(메시지|Messages)(\s|$)"
+  if ($messages) { Invoke $messages; Start-Sleep -Milliseconds 800 }
+  # 문자 주소로 이미 정확한 대화가 열린 경우 새 대화로 다시 나가지 않는다.
+  $uriConversation=$false
+  foreach($e in (Elements)){
+    if((IsRecipientHeader $e) -and (MatchesPhone $e)){$uriConversation=$true;break}
+  }
   $existing=$null
   foreach($e in (Elements)){
     if($e.Current.IsEnabled -and !$e.Current.IsOffscreen -and (MatchesPhone $e) -and
@@ -119,9 +165,11 @@ public class K99Window {
     }
   }
   $to=$null
-  if($existing){Invoke $existing;Start-Sleep -Milliseconds 400}
+  if($uriConversation){Start-Sleep -Milliseconds 500}
+  elseif($existing){Invoke $existing;Start-Sleep -Milliseconds 700}
   else {
-  $new=Find "^(새 메시지|새 대화|New message|New conversation)$" $null
+  $new=FindAction "(새 메시지|새 대화|메시지 작성|New message|New conversation)"
+  if(!$new){Result "partial" "문자 창을 열고 문구를 복사했습니다. 새 메시지 버튼을 확인하지 못해 임의의 대화에 입력하지 않았습니다.";exit}
   Invoke $new
   Start-Sleep -Milliseconds 400
   $to=Find "(받는 사람|받는사람|이름 또는|번호 또는|^To$|name or number|name or phone)" ([Windows.Automation.ControlType]::Edit)
@@ -143,18 +191,32 @@ public class K99Window {
   }
   $found=$false
   foreach ($e in (Elements)) {
-    if (!$e.Equals($to) -and !$e.Current.IsOffscreen -and !(IsListEntry $e) -and (MatchesPhone $e)) {$found=$true;break}
+    if (!$e.Equals($to) -and (IsRecipientHeader $e) -and (MatchesPhone $e)) {$found=$true;break}
   }
   if (!$found) { Result "partial" "선택한 대화의 전화번호를 다시 확인하지 못했습니다. 잘못된 고객에게 입력하지 않도록 중단했습니다."; exit }
   $script:recipientOK=$true
-  $body=Find "(메시지 입력|메시지 작성|^메시지$|Type a message|Message input|^Text message$)" ([Windows.Automation.ControlType]::Edit)
+  $body=$null
+  for($bodyTry=0;$bodyTry -lt 20 -and !$body;$bodyTry++){
+    foreach($e in (Elements)){
+      if(!$e.Current.IsEnabled -or $e.Current.IsOffscreen -or $e.Equals($to)){continue}
+      $control=$e.Current.ControlType
+      if(($control -eq [Windows.Automation.ControlType]::Edit -or $control -eq [Windows.Automation.ControlType]::Document) -and
+        ($e.Current.Name -match "(메시지 입력|메시지 작성|문자 메시지|^메시지$|Type a message|Type your message|Enter.*message|Message input|^Text message$)" -or
+        $e.Current.AutomationId -match "(message.*(input|text|edit|compose)|(input|compose).*message)")){
+        $body=$e;break
+      }
+    }
+    if(!$body){Start-Sleep -Milliseconds 250}
+  }
   if (!$body -or $body.Equals($to)) { Result "partial" "수신자는 확인했지만 이 버전의 메시지 입력칸을 확인하지 못했습니다. 문구를 직접 붙여넣어 주세요."; exit }
+  if(!(RecipientStillMatches)){Result "partial" "대기 중 고객 대화가 바뀌어 입력하지 않았습니다. 고객 번호를 확인해 주세요. 새 문구는 복사해 두었습니다.";exit}
   $current=((Value $body) -replace "\r","")
   $expected=($p.text -replace "\r","")
   if ($current.Trim() -and $current.TrimEnd() -ne $expected.TrimEnd()) { Result "partial" "기존 작성 중인 메시지를 보호하기 위해 중단했습니다. 대화창의 기존 초안을 먼저 확인해 주세요. 새 안내 문구는 복사해 두었습니다."; exit }
   if(!$current.Trim()){SetValue $body $p.text}
   Start-Sleep -Milliseconds 300
   if (((Value $body) -replace "\r","").TrimEnd() -ne ($p.text -replace "\r","").TrimEnd()) { Result "partial" "본문 입력 결과를 검증하지 못했습니다. 대화창을 직접 확인해 주세요."; exit }
+  if(!(RecipientStillMatches)){Result "partial" "고객 대화가 바뀌어 작성 완료로 처리하지 않았습니다. 고객 번호와 본문을 직접 확인해 주세요. 발송하지 않았습니다.";exit}
   $script:textOK=$true
   if ($p.imagePath) {
     $attach=Find "(사진 추가|이미지 추가|그림 삽입|사진 삽입|Add photo|Add picture|Insert picture|Insert image|^이미지$|^Image$)" $null
@@ -186,4 +248,18 @@ public class K99Window {
 } catch {
   Result "partial" "이 Windows·휴대폰과 연결 버전에서 자동 입력을 끝내지 못했습니다. 열린 창을 확인해 주세요. 자동 전송은 하지 않았습니다."
 }
+`;
+
+/** UI 자동화가 지원되지 않아도 복사·문자 주소 열기는 독립적으로 다시 시도한다. 전송·임의 붙여넣기는 없다. */
+export const PHONE_LINK_FALLBACK_SCRIPT = String.raw`
+$ErrorActionPreference='Stop'
+${DESKTOP_UTF8_IO}
+$copied=$false;$opened=$false
+try{Add-Type -AssemblyName System.Windows.Forms
+  for($i=0;$i -lt 5 -and !$copied;$i++){try{[Windows.Forms.Clipboard]::SetText([string]$p.text);$copied=$true}catch{Start-Sleep -Milliseconds 120}}
+}catch{}
+try{Start-Process -FilePath ('sms:'+([string]$p.recipient -replace '\D','')) -ErrorAction Stop|Out-Null;$opened=$true}catch{}
+OutputResult @{state=$(if($copied -or $opened){'partial'}else{'failed'});
+message=$(if($copied -and $opened){'문구를 복사하고 문자 대화 열기를 요청했습니다. 자동 입력은 확인하지 못했으니 고객 번호를 확인한 뒤 직접 붙여넣어 주세요. 자동 발송하지 않았습니다.'}elseif($copied){'문구를 복사했습니다. 휴대폰과 연결을 열어 고객 번호 확인 후 붙여넣어 주세요. Windows 문자 앱 연결 설정을 확인해 주세요.'}else{'문자 연결 상태를 확인하지 못했습니다. 휴대폰과 연결의 설치·메시지 권한을 확인해 주세요. 자동 발송하지 않았습니다.'});
+recipientVerified=$false;textVerified=$false;attachmentVerified=$false}
 `;

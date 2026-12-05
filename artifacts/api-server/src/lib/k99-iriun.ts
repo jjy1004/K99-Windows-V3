@@ -15,6 +15,10 @@ if (-not $app) {
   $roots = @([Environment]::GetFolderPath('ProgramFiles'), [Environment]::GetFolderPath('ProgramFilesX86'))
   $candidates = @($roots | Where-Object { $_ } | ForEach-Object { Join-Path $_ 'Iriun Webcam\IriunWebcam.exe' })
   $candidates += Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Programs\Iriun Webcam\IriunWebcam.exe'
+  foreach($key in @('HKCU:\Software\Microsoft\Windows\CurrentVersion\App Paths\IriunWebcam.exe','HKLM:\Software\Microsoft\Windows\CurrentVersion\App Paths\IriunWebcam.exe','HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\App Paths\IriunWebcam.exe')) {
+    $entry = Get-ItemProperty -LiteralPath $key -ErrorAction SilentlyContinue
+    if($entry -and $entry.'(default)') { $candidate = ([string]$entry.'(default)').Trim('"'); if([IO.Path]::GetFileName($candidate) -ieq 'IriunWebcam.exe'){$candidates += $candidate} }
+  }
   $exe = $candidates | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
   if (-not $exe) {
     [pscustomobject]@{state='not-installed';positioned=$false} | ConvertTo-Json -Compress
@@ -49,6 +53,16 @@ public static extern bool IsIconic(System.IntPtr h);
     [void][K99.IriunWindow]::ShowWindowAsync($app.MainWindowHandle, 7)
     Start-Sleep -Milliseconds 200
     $positioned = $moved -and [K99.IriunWindow]::IsIconic($app.MainWindowHandle)
+    # 시작 화면 뒤에 실제 창이 새로 나타나는 버전도 Iriun 프로세스의 창만 다시 최소화한다.
+    for($retry=0;$retry -lt 6;$retry++) {
+      Start-Sleep -Milliseconds 250
+      $app.Refresh()
+      if($app.HasExited){break}
+      if($app.MainWindowHandle -ne [IntPtr]::Zero) {
+        [void][K99.IriunWindow]::ShowWindowAsync($app.MainWindowHandle,7)
+        $positioned = [K99.IriunWindow]::IsIconic($app.MainWindowHandle)
+      }
+    }
   }
 } catch { $positioned = $false }
 if ($app.HasExited) { $state = 'failed' }

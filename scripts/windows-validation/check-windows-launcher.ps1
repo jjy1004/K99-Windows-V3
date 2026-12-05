@@ -9,6 +9,7 @@ $oldFolder = Join-Path $testRoot '이전 폴더'
 $newFolder = Join-Path $testRoot '새 폴더 한글 공백'
 $checks = [Collections.Generic.List[string]]::new()
 $before = $env:K99_VERIFY_LAUNCHER_WITHOUT_DB
+$shortcutBefore = $env:K99_VERIFY_SHORTCUT_DESKTOP
 Add-Type -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
@@ -47,6 +48,7 @@ function Wait-LauncherReport([string]$folder) {
 }
 try {
     [void](New-Item -ItemType Directory -Path $desktop)
+    $env:K99_VERIFY_SHORTCUT_DESKTOP = $desktop
     Expand-Archive -LiteralPath (Join-Path $release $info.portable) -DestinationPath $oldFolder
     $exe = Join-Path $oldFolder 'K99-V3-Verification.exe'
     $bytes = [IO.File]::ReadAllBytes($exe)
@@ -55,6 +57,9 @@ try {
     Verify ([BitConverter]::ToUInt16($bytes, $pe + 24 + 68) -eq 2) '배포 실행 파일이 GUI 서브시스템임'
     [void](Start-Process -FilePath $exe -ArgumentList '--verify-launcher' -WorkingDirectory $testRoot -PassThru)
     [void](Wait-LauncherReport $oldFolder)
+    $autoLink = Join-Path $desktop 'K99 스마트 접수 V3.lnk'
+    for($i=0;$i -lt 200 -and -not (Test-Path -LiteralPath $autoLink);$i++){Start-Sleep -Milliseconds 100}
+    Verify (Test-Path -LiteralPath $autoLink) '실행 파일 내장 리소스로 바로가기를 질문 없이 자동 생성함'
     Remove-Item -LiteralPath (Join-Path $oldFolder 'launcher-check.json')
     & powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path $oldFolder 'create-desktop-shortcut.ps1') -NonInteractive -DesktopDirectory $desktop
     Verify ($LASTEXITCODE -eq 0) 'Windows PowerShell 5에서 패키지 도우미가 성공함'
@@ -68,6 +73,15 @@ try {
     Verify $nativeMatch.Success '실제 패키지의 Windows 기본 바로가기 API를 읽음'
     Add-Type -TypeDefinition $nativeMatch.Groups[1].Value
     $shell = New-Object K99Shortcut.Factory
+    $legacyPath=Join-Path $desktop '세탁박사.lnk'
+    $legacyLink=$shell.CreateShortcut($legacyPath)
+    $legacyLink.TargetPath=Join-Path $oldFolder 'K99-V3-Verification.exe'
+    $legacyLink.WorkingDirectory=$oldFolder
+    $legacyLink.Description='세탁박사 스마트 접수 시스템'
+    $legacyLink.Save()
+    & powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path $newFolder 'create-desktop-shortcut.ps1') -NonInteractive -DesktopDirectory $desktop
+    $legacyLink=$shell.CreateShortcut($legacyPath)
+    Verify ($LASTEXITCODE -eq 0 -and $legacyLink.TargetPath -ieq (Join-Path $newFolder 'K99-V3-Verification.exe') -and $legacyLink.WorkingDirectory -ieq $newFolder) '이전 이름의 V3 검정판 링크도 현재 실행 폴더로 갱신함'
     $link = $shell.CreateShortcut($links[0].FullName)
     Verify ($link.TargetPath -ieq (Join-Path $newFolder 'K99-V3-Verification.exe') -and $link.WorkingDirectory -ieq $newFolder -and $link.Arguments -eq '') '저장된 바로가기의 대상·작업 폴더·빈 인수가 정확함'
     $env:K99_VERIFY_LAUNCHER_WITHOUT_DB = '1'
@@ -81,13 +95,14 @@ try {
     Verify ($LASTEXITCODE -eq 0 -and (Get-FileHash -LiteralPath $links[0].FullName).Hash -eq $preserved) '다른 프로그램 바로가기는 덮어쓰지 않음'
     Verify (-not (Get-ChildItem -LiteralPath $testRoot -Recurse -File | Where-Object Extension -in '.db','.sqlite','.sqlite3')) '격리 검사 중 DB 파일이 생성되지 않음'
     $result = @{ passed = $true; checks = @($checks); windowsLauncherVerified = $true; windowsShortcutVerified = $true; realDatabaseAccess = $false; sourceCommit = $info.sourceCommit }
-    $result | ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8 -LiteralPath (Join-Path $release 'Windows-실행-바로가기-검사.json')
+    $result | ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8 -LiteralPath (Join-Path $release 'Windows-launcher-check.json')
     Write-Host ($result | ConvertTo-Json -Depth 4)
 } catch {
     Write-Host ("Windows 실행 검사 실패: " + $_.Exception.Message)
     throw
 } finally {
     $env:K99_VERIFY_LAUNCHER_WITHOUT_DB = $before
+    $env:K99_VERIFY_SHORTCUT_DESKTOP = $shortcutBefore
     # 살아 있는 격리 검사 프로세스만 정리한다. 임시 루트 밖의 프로세스는 건드리지 않는다.
     Get-CimInstance Win32_Process -Filter "Name='K99-V3-Verification.exe'" -ErrorAction SilentlyContinue |
         Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($testRoot + '\', [StringComparison]::OrdinalIgnoreCase) } |

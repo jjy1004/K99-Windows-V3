@@ -1150,6 +1150,60 @@ components:
         ledgerDebits: { type: integer }
         unknownCredits: { type: integer }
         historyComplete: { type: boolean }
+        analysis: { $ref: "#/components/schemas/FinanceAnalysis" }
+    FinanceMetrics:
+      type: object
+      required: [total, customerCount, itemCount, orderCount, newCustomerCount, returningCustomerCount, revisitRate, averageRevisitDays, averageItemPrice, averageCustomerSpend]
+      properties:
+        total: { type: number }
+        customerCount: { type: integer }
+        itemCount: { type: integer }
+        orderCount: { type: integer }
+        newCustomerCount: { type: integer }
+        returningCustomerCount: { type: integer }
+        revisitRate: { type: number }
+        averageRevisitDays: { type: [number, "null"] }
+        averageItemPrice: { type: number }
+        averageCustomerSpend: { type: number }
+    FinanceMetricChange:
+      type: object
+      required: [key, label, unit, current, previous, amount, percent]
+      properties:
+        key: { type: string }
+        label: { type: string }
+        unit: { type: string }
+        current: { type: [number, "null"] }
+        previous: { type: [number, "null"] }
+        amount: { type: [number, "null"] }
+        percent: { type: [number, "null"] }
+    FinanceComparison:
+      type: object
+      required: [label, period, metrics, changes]
+      properties:
+        label: { type: string }
+        period: { type: string }
+        metrics: { $ref: "#/components/schemas/FinanceMetrics" }
+        changes: { type: array, items: { $ref: "#/components/schemas/FinanceMetricChange" } }
+    FinanceRankedCustomer:
+      type: object
+      required: [customerId, name, phone, total, visits, itemCount, returning, averageRevisitDays]
+      properties:
+        customerId: { type: string }
+        name: { type: string }
+        phone: { type: string }
+        total: { type: number }
+        visits: { type: integer }
+        itemCount: { type: integer }
+        returning: { type: boolean }
+        averageRevisitDays: { type: [number, "null"] }
+    FinanceAnalysis:
+      type: object
+      required: [current, comparisons, topCustomers, notes]
+      properties:
+        current: { $ref: "#/components/schemas/FinanceMetrics" }
+        comparisons: { type: array, items: { $ref: "#/components/schemas/FinanceComparison" } }
+        topCustomers: { type: array, items: { $ref: "#/components/schemas/FinanceRankedCustomer" } }
+        notes: { type: array, items: { type: string } }
     FinanceOrder:
       allOf:
         - { $ref: "#/components/schemas/Order" }

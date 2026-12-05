@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { PHONE_LINK_SCRIPT } from "./k99-desktop-script";
+import { PHONE_LINK_SCRIPT, PHONE_LINK_FALLBACK_SCRIPT } from "./k99-desktop-script";
 import { KAKAO_DISCOVER_SCRIPT, isKakaoExecutablePath } from "./k99-kakao-path";
 import { findNativeKakao, nativeKakaoFile, spawnNativeKakao, type KakaoNativeOptions } from "./k99-kakao-native";
 import { KAKAO_ACTIVATE_SCRIPT, tryActivateKakao } from "./k99-kakao-activate";
@@ -31,8 +31,8 @@ export function runDesktopScript(script: string, input: unknown): Promise<string
 }
 function runDesktopScriptWithTimeout(script: string, input: unknown, timeoutMs: number): Promise<string> {
   return new Promise((resolve, reject) => {
-    const code = '[Console]::InputEncoding=[Text.Encoding]::UTF8;' + script;
-    const child = spawn("powershell.exe", ["-NoProfile", "-STA", "-NonInteractive", "-EncodedCommand", Buffer.from(code, "utf16le").toString("base64")], { windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
+    const code = 'try{[Console]::InputEncoding=[Text.Encoding]::UTF8}catch{};' + script;
+    const child = spawn("powershell.exe", ["-NoProfile", "-STA", "-NonInteractive", "-WindowStyle", "Hidden", "-EncodedCommand", Buffer.from(code, "utf16le").toString("base64")], { windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
     let out = ""; let settled = false;
     const done = (error?: Error) => { if (settled) return; settled = true; clearTimeout(timer); if (error) reject(error); else resolve(out.replace(/^\uFEFF/, "").trim()); };
     const timer = setTimeout(() => { child.kill(); done(new Error("실행 시간이 초과되었습니다.")); }, timeoutMs);
@@ -55,6 +55,9 @@ export async function prepareMessage(input: Input, options: { platform?: string;
   if ((options.platform ?? process.platform) !== "win32") return localRequired();
   // 직원 작성 표시·미치환 문구는 전송 전 화면 경고로 안내한다. 이 API는 작성창만 준비하며 전송하지 않는다.
   if (!/^\+?[0-9 -]{9,20}$/.test(input.recipient) || input.text.length > 5000 || !input.text.trim()) throw fail("고객 전화번호 형식과 1~5,000자의 보낼 문구를 확인해 주세요.");
+  let recipient = input.recipient.replace(/\D/g, "");
+  if (recipient.startsWith("0082")) recipient = "0" + recipient.slice(4);
+  else if (recipient.startsWith("82") && recipient.length >= 11) recipient = "0" + recipient.slice(2);
   return exclusive(async () => {
     let imagePath: string | undefined;
     if (input.imageDataUrl) {
@@ -69,12 +72,18 @@ export async function prepareMessage(input: Input, options: { platform?: string;
       fs.writeFileSync(imagePath, bytes, { flag: "wx", mode: 0o600 });
     }
     try {
-      const raw = JSON.parse(await (options.run ?? runDesktopScript)(PHONE_LINK_SCRIPT, { ...input, imageDataUrl: undefined, imagePath })) as DesktopResult;
+      const raw = JSON.parse(await (options.run ?? runDesktopScript)(PHONE_LINK_SCRIPT, { ...input, recipient, imageDataUrl: undefined, imagePath })) as DesktopResult;
       if (!["prepared", "partial", "failed", "not-installed"].includes(raw.state)) throw new Error();
       if (raw.state === "prepared" && !(raw.recipientVerified && raw.textVerified && raw.attachmentVerified))
         return { state: "partial", message: "대화창 입력 결과를 모두 검증하지 못했습니다. 번호·본문·첨부를 직접 확인해 주세요. 아직 발송하지 않았습니다." };
       return raw;
-    } catch { return { state: "failed", message: "로컬 문자 입력 결과를 확인하지 못했습니다. 대화창을 확인한 뒤 다시 시도해 주세요. 발송 완료로 처리하지 않았습니다." }; }
+    } catch {
+      try {
+        const fallback = JSON.parse(await (options.run ?? runDesktopScript)(PHONE_LINK_FALLBACK_SCRIPT, { recipient, text: input.text })) as DesktopResult;
+        if (fallback.state === "partial" || fallback.state === "failed") return { ...fallback, recipientVerified: false, textVerified: false, attachmentVerified: false };
+      } catch { /* 로컬 실행 자체가 차단된 경우만 명시적으로 실패를 안내한다. */ }
+      return { state: "failed", message: "Windows에서 문자 연결을 실행하지 못했습니다. 복사한 문구는 보존되며 휴대폰과 연결의 메시지 권한을 확인해 주세요. 발송하지 않았습니다." };
+    }
   });
 }
 function rememberKakaoPath(expected: string, detected: unknown) {

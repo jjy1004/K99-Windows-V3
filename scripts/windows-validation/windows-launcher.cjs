@@ -20,11 +20,12 @@ function startHidden(extra = []) {
   child.on("error", () => notify("프로그램을 시작하지 못했습니다. 압축을 푼 폴더에서 실행 파일을 다시 확인해 주세요."));
   child.unref();
 }
-function handleGuiLaunch(args = process.argv.slice(2)) {
+function handleGuiLaunch(args = process.argv.slice(2), onCheck) {
   if (process.platform !== "win32" || args.includes("--smoke")) return false;
   const check = args.includes("--verify-launcher") || process.env.K99_VERIFY_LAUNCHER_WITHOUT_DB === "1";
   if (!args.includes(workerFlag)) { startHidden(check ? ["--verify-launcher"] : []); return true; }
   if (check) {
+    if (onCheck) onCheck();
     // 격리 Windows 검사 전용. 서버·인증·DB 모듈을 불러오기 전에 종료한다.
     fs.writeFileSync(path.join(path.dirname(process.execPath), "launcher-check.json"), JSON.stringify({
       executable: process.execPath, workingDirectory: process.cwd(), pid: process.pid,

@@ -989,7 +989,57 @@ export const QueryFinanceResponse = zod.object({
   "bonusAmount": zod.int(),
   "ledgerDebits": zod.int(),
   "unknownCredits": zod.int(),
-  "historyComplete": zod.boolean()
+  "historyComplete": zod.boolean(),
+  "analysis": zod.object({
+  "current": zod.object({
+  "total": zod.number(),
+  "customerCount": zod.int(),
+  "itemCount": zod.int(),
+  "orderCount": zod.int(),
+  "newCustomerCount": zod.int(),
+  "returningCustomerCount": zod.int(),
+  "revisitRate": zod.number(),
+  "averageRevisitDays": zod.number().nullable(),
+  "averageItemPrice": zod.number(),
+  "averageCustomerSpend": zod.number()
+}),
+  "comparisons": zod.array(zod.object({
+  "label": zod.string(),
+  "period": zod.string(),
+  "metrics": zod.object({
+  "total": zod.number(),
+  "customerCount": zod.int(),
+  "itemCount": zod.int(),
+  "orderCount": zod.int(),
+  "newCustomerCount": zod.int(),
+  "returningCustomerCount": zod.int(),
+  "revisitRate": zod.number(),
+  "averageRevisitDays": zod.number().nullable(),
+  "averageItemPrice": zod.number(),
+  "averageCustomerSpend": zod.number()
+}),
+  "changes": zod.array(zod.object({
+  "key": zod.string(),
+  "label": zod.string(),
+  "unit": zod.string(),
+  "current": zod.number().nullable(),
+  "previous": zod.number().nullable(),
+  "amount": zod.number().nullable(),
+  "percent": zod.number().nullable()
+}))
+})),
+  "topCustomers": zod.array(zod.object({
+  "customerId": zod.string(),
+  "name": zod.string(),
+  "phone": zod.string(),
+  "total": zod.number(),
+  "visits": zod.int(),
+  "itemCount": zod.int(),
+  "returning": zod.boolean(),
+  "averageRevisitDays": zod.number().nullable()
+})),
+  "notes": zod.array(zod.string())
+}).optional()
 })
 
 

@@ -1,5 +1,6 @@
 import type { FinanceFilterInput } from "@workspace/api-zod";
 import { fail, type PreviewState } from "./k99-types";
+import { financeAnalysis } from "./k99-finance-analysis";
 
 export function financeDay(s: string) {
   return Number.isFinite(Date.parse(s)) ? new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul" }).format(new Date(s)) : "";
@@ -13,14 +14,16 @@ export function financeReport(state: PreviewState, filter: FinanceFilterInput) {
   const inPeriod = (at: string) => { const day = financeDay(at); return !!day && day.startsWith(period); };
   const query = filter.customer.normalize("NFC").trim().toLowerCase(), numeric = query.replace(/[\s()-]/g, "");
   const matchesCustomer = (name: string, phone: string) => !query || name.normalize("NFC").toLowerCase().includes(query) || phone.includes(query) || (!!numeric && phone.replace(/\D/g, "").includes(numeric));
-  const orders = state.orders.filter(o => !o.historyImport && o.status !== "draft" && (o.salesDate ? o.salesDate.startsWith(period) : inPeriod(o.createdAt))
+  const base = state.orders.filter(o => !o.historyImport && o.status !== "draft"
     && (!filter.status || o.status === filter.status) && (!filter.payment || o.paymentMethod === filter.payment)
-    && o.number.toLowerCase().includes(filter.number.trim().toLowerCase()) && matchesCustomer(o.customerName, o.customerPhone))
+    && o.number.toLowerCase().includes(filter.number.trim().toLowerCase()) && matchesCustomer(o.customerName, o.customerPhone));
+  const orders = base.filter(o => o.salesDate ? o.salesDate.startsWith(period) : inPeriod(o.createdAt))
     .sort((a, b) => (b.confirmedAt ?? b.createdAt).localeCompare(a.confirmedAt ?? a.createdAt) || a.number.localeCompare(b.number));
   const customers = state.customers.filter(c => matchesCustomer(c.name, c.phone)), ids = new Set(customers.map(c => c.id));
   const ledger = state.voucherLedger.filter(e => ids.has(e.customerId) && inPeriod(e.at));
   const sum = (fn: (o: (typeof orders)[number]) => number) => orders.reduce((n, o) => n + fn(o), 0);
   return {
+    analysis: financeAnalysis(state, filter, orders, base, o => o.salesDate || financeDay(o.createdAt)),
     orders, customerCount: new Set(orders.map(o => o.customerId)).size,
     itemCount: sum(o => o.items.reduce((n, i) => n + i.quantity, 0)),
     total: sum(o => o.total), unpaid: sum(o => o.paymentMethod === "unpaid" ? o.total : 0),

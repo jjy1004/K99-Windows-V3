@@ -101,7 +101,7 @@ export class LocalUpdateService {
         if (fs.statSync(this.options.configFile).size > 8192) throw Error(UPDATE_CONNECTION_ERROR);
         source = JSON.parse(fs.readFileSync(this.options.configFile, "utf8")).feedUrl;
       }
-      if (source === undefined) source = this.options.defaultFeedUrl;
+      if (source === undefined || (typeof source === "string" && !source.trim())) source = this.options.defaultFeedUrl;
       if (source === undefined || source === "") {
         this.finish("unconfigured", "업데이트 주소 연결이 필요합니다. 아직 최신 버전 여부를 확인하거나 파일을 다운로드하지 않았습니다.");
         return;

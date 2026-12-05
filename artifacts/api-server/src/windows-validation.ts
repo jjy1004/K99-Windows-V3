@@ -11,6 +11,7 @@ import { configureAccessRuntime } from "./lib/access-local";
 import { configureGoogleContacts } from "./routes/google-contacts";
 import { configureLocalUpdates } from "./lib/k99-local-update";
 import { createHelpImageMiddleware, HELP_DIRECTORY_NAME } from "@workspace/k99-core/help-images";
+import { ensureIriun } from "./lib/k99-iriun";
 
 interface Options { profileRoot: string; webRoot: string; sourceCommit: string; payloadId: string; smoke: boolean; firstLaunch: boolean }
 export async function startVerificationServer(options: Options) {
@@ -65,6 +66,7 @@ export async function startVerificationServer(options: Options) {
   // 업무 서버는 계속 루프백 전용. 휴대폰에는 토큰 촬영 경로만 별도 제공한다.
   const closeMobile = !options.smoke && process.platform === "win32" ? await startMobileCaptureGateway() : async () => {};
   if (!options.smoke) startAutomaticBackups();
+  if (!options.smoke && process.platform === "win32") void ensureIriun();
   return {
     origin,
     close: async () => { await closeMobile(); await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve())); },

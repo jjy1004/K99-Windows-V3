@@ -790,6 +790,60 @@ export type FinanceOrder = Order & {
   voucherCharged: number;
 };
 
+export interface FinanceMetrics {
+  total: number;
+  customerCount: number;
+  itemCount: number;
+  orderCount: number;
+  newCustomerCount: number;
+  returningCustomerCount: number;
+  revisitRate: number;
+  /** @nullable */
+  averageRevisitDays: number | null;
+  averageItemPrice: number;
+  averageCustomerSpend: number;
+}
+
+export interface FinanceMetricChange {
+  key: string;
+  label: string;
+  unit: string;
+  /** @nullable */
+  current: number | null;
+  /** @nullable */
+  previous: number | null;
+  /** @nullable */
+  amount: number | null;
+  /** @nullable */
+  percent: number | null;
+}
+
+export interface FinanceComparison {
+  label: string;
+  period: string;
+  metrics: FinanceMetrics;
+  changes: FinanceMetricChange[];
+}
+
+export interface FinanceRankedCustomer {
+  customerId: string;
+  name: string;
+  phone: string;
+  total: number;
+  visits: number;
+  itemCount: number;
+  returning: boolean;
+  /** @nullable */
+  averageRevisitDays: number | null;
+}
+
+export interface FinanceAnalysis {
+  current: FinanceMetrics;
+  comparisons: FinanceComparison[];
+  topCustomers: FinanceRankedCustomer[];
+  notes: string[];
+}
+
 export interface FinanceReport {
   orders: FinanceOrder[];
   customerCount: number;
@@ -804,6 +858,7 @@ export interface FinanceReport {
   ledgerDebits: number;
   unknownCredits: number;
   historyComplete: boolean;
+  analysis?: FinanceAnalysis;
 }
 
 export interface MonitorVideoFolderResult {

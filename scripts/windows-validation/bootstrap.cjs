@@ -5,6 +5,7 @@ const { spawn } = require("node:child_process");
 const sea = require("node:sea");
 const { application, extract } = require("./safe-files.cjs");
 const { handleGuiLaunch, notify } = require("./windows-launcher.cjs");
+const { ensureDesktopShortcut } = require("./desktop-shortcut.cjs");
 function openBrowser(url, root) {
   const choices = [
     [process.env["ProgramFiles(x86)"], "Microsoft/Edge/Application/msedge.exe"],
@@ -21,7 +22,10 @@ function openBrowser(url, root) {
 }
 async function main() {
   if (!sea.isSea()) throw new Error("패키징된 실행 파일로 실행해 주세요.");
-  if (handleGuiLaunch()) return;
+  if (handleGuiLaunch(process.argv.slice(2), () => {
+    if (process.env.K99_VERIFY_SHORTCUT_DESKTOP)
+      ensureDesktopShortcut(path.dirname(process.execPath), name => sea.getAsset(name), process.env.K99_VERIFY_SHORTCUT_DESKTOP);
+  })) return;
   const smoke = process.argv.slice(2).includes("--smoke");
   if (!smoke && (process.platform !== "win32" || process.arch !== "x64")) throw new Error("Windows 10/11 64비트 검증용 프로그램입니다.");
   const manifest = JSON.parse(sea.getAsset("manifest", "utf8"));
@@ -33,6 +37,9 @@ async function main() {
   console.log("원본 V2 DB는 연결하지 않습니다. 실제 업무용으로 전환하지 마세요.");
   console.log("검증 데이터 위치: " + root);
   const release = extract(root, manifest, name => sea.getAsset(name));
+  if (!smoke) {
+    try { ensureDesktopShortcut(root, name => sea.getAsset(name)); } catch { /* 바로가기 실패가 접수를 막지 않는다. */ }
+  }
   if (!smoke) {
     try {
       const response = await fetch("http://127.0.0.1:47993/__k99_validation/health", { signal: AbortSignal.timeout(1200) });
