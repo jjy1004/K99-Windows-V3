@@ -49,6 +49,7 @@ try {
 } catch {
     $message = "바로가기를 만들지 못했습니다: " + $_.Exception.Message
     Write-Host $message
+    if ($env:GITHUB_ACTIONS -eq 'true') { Write-Host $_.InvocationInfo.PositionMessage; Write-Host $_.ScriptStackTrace }
     $result = 1
 }
 if ($ShowMessageBox) {
