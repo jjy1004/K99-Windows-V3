@@ -1,0 +1,32 @@
+import fs from "node:fs";
+import path from "node:path";
+
+const dir = path.resolve("generated-artifacts/stage1");
+const verified = JSON.parse(fs.readFileSync(path.join(dir, "verification.json"), "utf8"));
+const excel = JSON.parse(fs.readFileSync(path.join(dir, "excel-verification.json"), "utf8"));
+const escape = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const shots = [
+  ["01-접수화면.jpg", "접수 작업대", "상단 생태계 툴바, 번호와 색띠로 구분한 3개 섹터, 3열·58px 높이 도구 버튼, 하단 가접수 선택 카드. 실제 렌더링 화면입니다."],
+  ["02-소재색상선택.jpg", "가접수의 촬영 제어", "시험 가접수를 선택한 촬영 준비 상태입니다. 품목·섬유 소재·흰색을 포함한 색상 선택과 촬영창 열기 버튼을 확인했습니다."],
+  ["03-촬영창.jpg", "큰 촬영창과 카메라 미연결 안내", "큰 미리보기, 확대·축소, 셔터, 다음 품목, 사진 업로드와 QR 진입 버튼입니다. 촬영 장치가 없는 환경이므로 카메라 미연결 상태를 그대로 캡처했습니다."],
+];
+const rows = [
+  ...verified.results.map(r => [r.item, "통과", "API·코어 검사"]),
+  ["전체 프로젝트 타입 검사", "통과", "공용 라이브러리·API·접수 화면"],
+  ["화면 세 상태 렌더링", "확인", "화면 상태 복원 URL을 이용한 정적 캡처·오류 로그 없음"],
+  ["고객 이력 엑셀", excel.result, excel.checks.join(" · ")],
+  ["제외 대상 통신 모듈", "미포함", "소스 내 장비 통신·외부 출력 호출 의존성 검색에서 미발견"],
+];
+const html = `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>K99 V3 1단계 구현·검증 보고서</title><style>
+*{box-sizing:border-box}html{background:#f0eee8}body{margin:0;font:15px/1.8 system-ui,-apple-system,"Malgun Gothic",sans-serif;color:#273447}main{max-width:1200px;margin:40px auto;padding:0 24px 60px}header{background:#22334e;color:white;padding:38px;border-radius:18px}header p{color:#d6deeb;margin:8px 0}h1{font-size:30px;line-height:1.5;margin:8px 0}h2{font-size:23px;margin:38px 0 14px}h3{margin-top:0}.label{font-size:13px;color:#edc47f}.warning{margin:22px 0;padding:23px 26px;border:1px solid #d3a459;border-left:5px solid #b47b2a;border-radius:10px;background:#fff6e7}section,figure{background:#fffdf8;border:1px solid #d7d4cc;border-radius:12px;padding:24px;margin:20px 0}p{margin:9px 0}ul,ol{padding-left:24px}li{margin:6px 0}table{width:100%;border-collapse:collapse;font-size:14px}td,th{text-align:left;padding:13px 12px;border-bottom:1px solid #e4e0d7;vertical-align:top}th{background:#ecefe9}td:nth-child(2){white-space:nowrap;color:#256047;font-weight:bold}figure{padding:15px}img{display:block;width:100%;height:auto;border:1px solid #d8d8d2;border-radius:8px}figcaption{padding:13px 8px 3px;color:#5b6470}.grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}.grid section{margin:0}code{background:#eeeae1;padding:2px 5px;border-radius:4px;overflow-wrap:anywhere}.muted{color:#687482}footer{margin-top:30px;border-top:1px solid #ccc;padding-top:18px;color:#647080;font-size:13px}@media(max-width:700px){main{padding:0 12px}header{padding:24px}h1{font-size:24px}.grid{grid-template-columns:1fr}section{padding:16px}table{font-size:12px}td,th{padding:8px}}@media print{html{background:white}main{margin:0;max-width:none}header{print-color-adjust:exact}figure{break-inside:avoid}.warning{print-color-adjust:exact}}
+</style></head><body><main><header><div class="label">K99 스마트 접수 시스템 · 3.0.0</div><h1>1단계 구현·검증 보고서</h1><p>독립 개발 미리보기 · 접수 화면과 촬영 진입 동선</p><p>작성 기준: ${escape(new Intl.DateTimeFormat("ko-KR", { dateStyle: "long", timeStyle: "short", timeZone: "Asia/Seoul" }).format(new Date()))}</p></header>
+<div class="warning"><strong>현재 판정: 화면·시험 데이터 기반 기능 구현. V2 실데이터 전체 호환 검증은 미완료입니다.</strong><p>실제 매장 V2 DB, 사진, 기존 프로젝트와 운영 배포는 변경하지 않았습니다. 이 결과를 Windows 설치본 또는 매장 장비 검증 완료로 볼 수 없습니다.</p></div>
+<h2>1. 구현된 화면과 동선</h2><section><ul><li>상단 툴바: AI 세탁 처방 · 명품 세탁비 계산 · 나의 세탁 일기 · 영상. 연결 주소는 설정에서 등록하며 미설정 상태를 표시합니다.</li><li>접수 작업대: 고객 검색 / 세탁물 품목 등록 / 결제·정액권·접수. 각 섹터에 번호 배지·색띠·카드 테두리를 적용했습니다.</li><li>도구 버튼: 각 섹터별 동일한 3열 격자와 58px 높이, 아이콘 18px, 한 줄 라벨 11.5px. 선택 목록인 검색 결과·가접수 카드는 예외입니다.</li><li>하단 가접수 카드 선택 → 촬영 → 품목·섬유 소재·색상 지정 → 촬영창 열기. 촬영창을 열기 전 선택값을 저장합니다.</li><li>큰 촬영창: 카메라 접근, 1~4배 확대·축소, 풋스위치 키, 다음 품목, 사진 업로드, QR 휴대폰 연결, 자동저장. 다른 품목으로 이동하면 그 품목의 소재·색상을 새로 확인합니다.</li><li>세탁/완성 검수, 출고, 집계, 고객 이력 XLSX·CSV, 연락처 vCard, 매장 설정, 30mm 태그 문서와 접수증 미리보기를 제공합니다.</li></ul></section>
+${shots.map(([file, title, caption], i) => `<figure><h3>${i + 1}. ${escape(title)}</h3><img src="data:image/jpeg;base64,${fs.readFileSync(path.join(dir, file)).toString("base64")}" alt="${escape(title)}"><figcaption>${escape(caption)}</figcaption></figure>`).join("")}
+<h2>2. 검증 결과</h2><section><p class="muted">시험 일시: ${escape(verified.checkedAt)}. 실제 고객이 아닌 검증용 데이터를 사용했습니다. 화면 내 클릭 전체를 자동 재현한 종단간 검사는 수행하지 않았습니다.</p><table><thead><tr><th>항목</th><th>결과</th><th>방법·범위</th></tr></thead><tbody>${rows.map(r => `<tr>${r.map(c => `<td>${escape(c)}</td>`).join("")}</tr>`).join("")}</tbody></table><p>정액권 가접수는 잔액을 차감하지 않습니다. 정식 접수에서 한 번 차감하며 재저장으로 중복 차감되지 않고, 결제 구분 변경 시 잔액을 재정산합니다.</p></section>
+<h2>3. V2 DB·사진 경로 연결 상태</h2><div class="grid"><section><h3>구현·확인된 범위</h3><ul><li>SQLite 유지. 기본 PostgreSQL로 이전하지 않았습니다.</li><li>합성 DB에서 <code>state</code>, <code>metadata</code>, <code>orders</code> 기본 구조와 JSON 원문 읽기를 확인했습니다.</li><li>업로드한 DB 사본은 읽기 전용 검사 후 즉시 삭제합니다.</li><li>합성 사본 검사 전후 SHA-256이 동일하며 미지 JSON 필드가 보존되었습니다.</li><li>사진 규칙: <code>D:\\K99과천매장\\01_고객세탁사진</code>, <code>02_세탁전후사진</code>, <code>YYYYMMDD_고객명_뒷4자리</code>.</li></ul></section><section><h3>아직 미완료인 범위</h3><ul><li>실제 V2 DB 고객·접수·정액권·통계 전체 구조 대조와 왕복 쓰기.</li><li>V2 촬영·메신저 코어의 원본 이전 및 동일 동작 검증.</li><li>Windows D드라이브 직접 저장과 기존 사진 실조회.</li><li>실제 카메라·풋스위치·휴대폰으로 수행하는 현장 검증.</li></ul><p><strong>미확인 구조에 추측으로 쓰지 않도록 실데이터 쓰기를 잠갔습니다.</strong></p></section></div>
+<h2>4. 제외 항목과 나머지 기능</h2><section><ul><li>POS·시리얼 COM·이지체크 연동, 감열식 영수증 프린터 드라이버 호출과 포트 점유 경고는 포함하지 않았습니다. 결제는 장부 기록입니다.</li><li>클레임 예방 사전 동의 체크와 자동 문구 삽입은 넣지 않았습니다.</li><li>30mm 태그는 사용/미사용 설정과 문서 생성까지입니다. 실제 태그 장비 출력은 미검증입니다.</li><li>문자·카카오톡은 수거/배달/7일/12일 문안 작성·복사까지이며 실제 발송 연결은 아직 없습니다.</li><li>업데이터는 중복 재실행 방지·저장 중 보호 기반을 작성했습니다. 실제 업데이트 다운로드·설치·Windows 재실행은 미연결입니다.</li></ul></section>
+<h2>5. 실데이터 호환 확정 전 필요한 검증</h2><section><ol><li>V2 전체 소스와 개인정보 제거 DB 사본으로 전체 테이블·중첩 JSON·원장·집계·사진 참조를 대조합니다.</li><li>사본에서 읽기/쓰기 후 V2로 다시 열어 고객 이력·잔액·매출과 미지 필드가 동일한지 확인합니다.</li><li>검증된 촬영·태그·메신저 코어에서 제외 대상 의존성을 분리해 연결합니다.</li><li>Windows 시험 PC에서 저장 경로·실촬영·풋스위치·30mm 태그·단일 재실행을 확인한 뒤 매장 적용 여부를 결정합니다.</li></ol></section>
+<footer>이 보고서의 이미지는 실제 개발 미리보기 캡처이며 재구성 이미지가 아닙니다. 카메라 장치 없음과 V2 미연결 상태를 숨기지 않았습니다. 이 파일은 이미지와 스타일이 포함된 독립 HTML 문서입니다.</footer></main></body></html>`;
+fs.writeFileSync(path.join(dir, "K99-V3-1단계-검증보고서.html"), html);
+console.log("스크린샷 3장을 포함한 검증 보고서를 작성했습니다.");

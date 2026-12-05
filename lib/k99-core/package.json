@@ -1,0 +1,19 @@
+{
+  "name": "@workspace/k99-core",
+  "version": "3.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./pricing": "./pricing.mjs",
+    "./single-relaunch": "./single-relaunch.mjs",
+    "./v2-database": "./v2-database.mjs",
+    "./tags": "./tags.mjs",
+    "./policies": "./policies.mjs",
+    "./import-values": "./import-values.mjs",
+    "./store-information": "./store-information.mjs",
+    "./help-images": "./help-images.mjs"
+  },
+  "dependencies": {
+    "qrcode": "^1.5.4"
+  }
+}

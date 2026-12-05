@@ -1,0 +1,44 @@
+import assert from "node:assert/strict";
+import { customerProfileFingerprint, parseCsv, readCustomerFile } from "./customer-workbook";
+import { DEFAULT_MESSAGES, renderMessage } from "@workspace/k99-core/policies";
+import type { Customer } from "@workspace/api-client-react";
+import ExcelJS from "exceljs";
+
+const customer: Customer = { id: "test", name: "검증고객", phone: "010-9999-8801", address: "기존 주소", note: "보존 메모", visits: 12, balance: 777000, lastVisit: "" };
+assert.deepEqual(parseCsv('이름,전화번호,주소,특이사항\r\n"검증,고객",01099998801,"주소\n두 줄","따옴표 ""포함"""'), [
+  ["이름", "전화번호", "주소", "특이사항"], ["검증,고객", "01099998801", "주소\n두 줄", '따옴표 "포함"'],
+]);
+assert.throws(() => parseCsv('"닫히지 않음'), /따옴표/);
+const result = await readCustomerFile(new File(["\uFEFF이름,전화번호,주소,특이사항,정액권잔액\n검증고객,01099998801,,,0\n신규검증,01099998802,신규 주소,새 메모,999999"], "명부.csv"), [customer]);
+assert.equal(result.errors.length, 0);
+assert.equal(result.rows[0]?.expectedId, customer.id);
+assert.equal(result.rows[0]?.expectedProfile, customerProfileFingerprint(customer));
+assert.equal(result.rows[1]?.expectedId, undefined);
+assert.equal("balance" in result.rows[0]!, false);
+const duplicate = await readCustomerFile(new File(["이름,전화번호\n검증1,01099998801\n검증2,01099998801"], "중복.csv"), []);
+assert.ok(duplicate.errors.some(e => e.includes("중복")));
+const legacy = await readCustomerFile(new File(["고객명,전화번호,방문 횟수,정액권 잔액,최근 방문,고객 메모\n검증고객,01099998801,99,999999,,기존 양식 메모"], "기존양식.csv"), [customer]);
+assert.equal(legacy.rows[0]?.note, "기존 양식 메모");
+assert.equal("balance" in legacy.rows[0]!, false);
+await assert.rejects(() => readCustomerFile(new File(["이름,전화번호,연락처\n검증,01099998801,01099998802"], "중복열.csv"), []), /열이 여러 개/);
+const invalid = await readCustomerFile(new File(["이름,전화번호\n검증,1099998801"], "앞자리.csv"), []);
+assert.ok(invalid.errors.some(e => e.includes("앞 0")));
+await assert.rejects(() => readCustomerFile(new File(["이름,전화번호\n"], "빈명부.csv"), []), /1~/);
+const values = { 고객명: "검증고객", 매장명: "검증매장", 매장전화: "02-000-0000", 접수번호: "검증번호", 금액: "48,000", 은행명: "검증은행", 계좌번호: "검증계좌", 예금주: "검증예금주", 휴대폰: customer.phone, 주소: "수거 주소 확인", 품목내역: "검증 품목 1점", 견적안내: "검증 품목 1점 · 예상 세탁 금액: 48,000원" };
+const transfer = renderMessage(DEFAULT_MESSAGES.bankTransfer, values);
+for (const value of ["검증은행", "검증계좌", "검증예금주", "48,000", customer.phone, "현금영수증"]) assert.ok(transfer.text.includes(value));
+assert.ok(!/\{[^{}]+\}/.test(transfer.text));
+assert.ok(renderMessage(DEFAULT_MESSAGES.pickupEstimate, values).text.includes("48,000"));
+const wb = new ExcelJS.Workbook(), sheet = wb.addWorksheet("고객 명부");
+sheet.addRows([["이름", "전화번호", "주소", "특이사항"], ["검증고객", "01099998801", "", ""], ["새엑셀검증", "01099998803", "새 주소", "새 메모"]]);
+const xlsx = await wb.xlsx.writeBuffer();
+const xlsxPreview = await readCustomerFile(new File([new Uint8Array(xlsx)], "표준명부.xlsx"), [customer]);
+assert.equal(xlsxPreview.errors.length, 0);
+assert.equal(xlsxPreview.rows.length, 2);
+assert.equal(xlsxPreview.rows[0]?.expectedId, customer.id);
+assert.equal(xlsxPreview.rows[0]?.expectedProfile, customerProfileFingerprint(customer));
+assert.equal(xlsxPreview.rows[1]?.phone, "01099998803");
+assert.equal(xlsxPreview.rows[1]?.note, "새 메모");
+sheet.getCell("A2").value = { formula: '"검증고객"', result: "검증고객" };
+await assert.rejects(async () => readCustomerFile(new File([new Uint8Array(await wb.xlsx.writeBuffer())], "수식명부.xlsx"), [customer]), /수식/);
+console.log("명부 XLSX/CSV·미리보기·수식/중복/오류·금융값 제외·계좌/견적 메시지 검증 통과");

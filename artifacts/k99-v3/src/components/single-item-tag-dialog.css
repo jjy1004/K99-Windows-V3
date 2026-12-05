@@ -1,0 +1,12 @@
+.k99-single-item-tags .k99-tag-item-card {
+  background:var(--tag-item-background) !important;
+  border:2px solid var(--tag-item-border) !important;
+  color:#0f172a !important;
+  transition:background-color 150ms ease;
+}
+.k99-single-item-tags .k99-tag-item-card[aria-pressed="true"] {
+  box-shadow:inset 0 0 0 2px #172554;
+}
+@media (prefers-reduced-motion: reduce) {
+  .k99-single-item-tags .k99-tag-item-card { transition:none; }
+}

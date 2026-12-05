@@ -1,0 +1,36 @@
+import assert from "node:assert/strict";
+import { allTagsConfirmed, readTagConfirmations, singleItemTagHtml, tagConfirmationKey, tagItemConfirmed, tagItemStamp, writeTagConfirmation } from "./single-item-tag";
+import type { Order, StoreSettings } from "@workspace/api-client-react";
+
+const one = { id: "one", name: "시험 셔츠", quantity: 3, material: "면", color: "파랑" };
+const two = { id: "two", name: "시험 코트", quantity: 2, material: "울", color: "빨강" };
+const order = { id: "synthetic-order", number: "시험-001", customerName: "가상고객", customerPhone: "01000000000", items: [one, two] } as Order;
+const settings = { storeName: "격리 검증", labelPrinter: "Xprinter XP-TT374B", tagMode: "print-dialog" } as StoreSettings;
+const original = JSON.stringify(order), html = singleItemTagHtml(order, "one", settings);
+assert.equal((html.match(/<section class="t">/g) ?? []).length, 1);
+assert.ok(html.includes("시험 셔츠") && !html.includes("시험 코트"));
+assert.ok(html.includes("소재 면") && html.includes("색상 파랑"));
+assert.ok(html.includes("@page{size:30mm 60mm;margin:0;page-orientation:upright}"));
+assert.ok(html.includes("height:60mm!important") && html.includes("page-break-after:auto!important"));
+assert.ok(!html.includes("<script") && !html.includes("window.print"));
+assert.equal(JSON.stringify(order), original, "실제 품목 수량을 수정하지 않는다");
+assert.throws(() => singleItemTagHtml(order, "missing", settings));
+assert.equal(allTagsConfirmed([], {}), false);
+const partial = { one: tagItemStamp(one) };
+assert.equal(tagItemConfirmed(one, partial), true);
+assert.equal(allTagsConfirmed(order.items, partial), false);
+const all = { ...partial, two: tagItemStamp(two) };
+assert.equal(allTagsConfirmed(order.items, all), true);
+for (const changed of [{ ...one, color: "검정" }, { ...one, material: "실크" }, { ...one, quantity: 4 }, { ...one, name: "다른 품목" }])
+  assert.equal(tagItemConfirmed(changed, all), false);
+assert.equal(allTagsConfirmed([...order.items, { ...one, id: "new" }], all), false);
+const memory = new Map<string, string>();
+const storage = { getItem: (key: string) => memory.get(key) ?? null, setItem: (key: string, value: string) => { memory.set(key, value); } };
+assert.deepEqual(readTagConfirmations(storage, order.id), {});
+writeTagConfirmation(storage, order.id, partial);
+assert.deepEqual(readTagConfirmations(storage, order.id), partial, "부분 발행 확인을 다시 읽을 수 있다");
+assert.deepEqual(readTagConfirmations(storage, "another-order"), {});
+storage.setItem(tagConfirmationKey(order.id), "[1]");
+assert.throws(() => readTagConfirmations(storage, order.id));
+assert.throws(() => writeTagConfirmation({ setItem: () => { throw new Error("저장 공간 부족"); } }, order.id, all));
+console.log("통과: 선택 1품목·수량 불변·30×60mm 세로 1장·소재/색상·부분 확인 복원·변경 무효화·오류 보존");

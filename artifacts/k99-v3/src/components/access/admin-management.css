@@ -1,0 +1,18 @@
+/* 관리자 접속·잠금 관리에만 적용한다. 로그인·세탁 업무 스타일은 변경하지 않는다. */
+.acx-admin .acx-open-intake { display:flex; align-items:center; justify-content:center; gap:12px; min-height:62px; max-width:100%; padding:12px 22px; border:3px solid #fff; border-radius:10px; background:#ffe087; color:#172438; font-size:23px; font-weight:850; line-height:1.35; cursor:pointer; }
+.acx-admin .acx-open-intake:hover { background:#ffedb3; }
+.acx-admin .acx-open-intake:focus-visible { outline:4px solid #fff; outline-offset:4px; }
+.acx-admin .acx-open-intake svg { width:30px; height:30px; flex-shrink:0; }
+.acx-admin .acx-intake-notice { display:grid; gap:4px; flex:1 1 340px; padding:10px 14px; border:2px solid #b8d8ff; border-radius:8px; background:#eaf2fa; color:#172438; font-size:17px; line-height:1.45; }
+.acx-admin .acx-intake-notice strong { font-size:21px; }
+@media(max-width:640px) { .acx-admin .acx-open-intake { flex:1 1 100%; order:3; font-size:21px; } }
+.acx-admin .acx-management-nav { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; margin-bottom:14px; }
+.acx-admin .acx-management-nav .acx-management-link { --management-color:#184d77; --management-bg:#eaf2fa; display:flex; align-items:center; justify-content:center; gap:12px; padding:16px; min-height:74px; border:3px solid var(--management-color); border-radius:10px; color:var(--management-color); background:var(--management-bg); font-size:21px; font-weight:800; line-height:1.4; white-space:normal; }
+.acx-admin .acx-management-nav .acx-management-link[data-section="members"] { --management-color:#155d44; --management-bg:#e9f6ee; }
+.acx-admin .acx-management-nav .acx-management-link[data-section="locked"] { --management-color:#8b2540; --management-bg:#fff0f2; }
+.acx-admin .acx-management-nav .acx-management-link[data-on="true"] { background:var(--management-color); color:white; box-shadow:inset 0 0 0 2px white; }
+.acx-admin .acx-management-link svg { width:28px; height:28px; flex-shrink:0; }
+.acx-admin .acx-management-note { margin:8px 0 16px; color:#35445b; font-size:16px; line-height:1.6; }
+.acx-admin .acx-member-name { color:#164f80; font:inherit; font-weight:750; text-decoration:underline; text-underline-offset:4px; cursor:pointer; }
+.acx-admin :is(.acx-management-link,.acx-member-name):focus-visible { outline:3px solid #d18b12; outline-offset:3px; }
+@media(max-width:760px) { .acx-admin .acx-management-nav { grid-template-columns:1fr; } }

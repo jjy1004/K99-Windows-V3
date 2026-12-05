@@ -1,0 +1,565 @@
+@layer k99-legibility;
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap');
+@import 'tailwindcss';
+@import 'tw-animate-css';
+@import './legibility.css';
+@import './design-hierarchy.css';
+@plugin "@tailwindcss/typography";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --color-background: hsl(var(--background));
+  --color-foreground: hsl(var(--foreground));
+  --color-border: hsl(var(--border));
+  --color-input: hsl(var(--input));
+  --color-ring: hsl(var(--ring));
+
+  --color-card: hsl(var(--card));
+  --color-card-foreground: hsl(var(--card-foreground));
+  --color-card-border: hsl(var(--card-border));
+
+  --color-popover: hsl(var(--popover));
+  --color-popover-foreground: hsl(var(--popover-foreground));
+  --color-popover-border: hsl(var(--popover-border));
+
+  --color-primary: hsl(var(--primary));
+  --color-primary-foreground: hsl(var(--primary-foreground));
+  --color-primary-border: var(--primary-border);
+
+  --color-secondary: hsl(var(--secondary));
+  --color-secondary-foreground: hsl(var(--secondary-foreground));
+  --color-secondary-border: var(--secondary-border);
+
+  --color-muted: hsl(var(--muted));
+  --color-muted-foreground: hsl(var(--muted-foreground));
+  --color-muted-border: var(--muted-border);
+
+  --color-accent: hsl(var(--accent));
+  --color-accent-foreground: hsl(var(--accent-foreground));
+  --color-accent-border: var(--accent-border);
+
+  --color-destructive: hsl(var(--destructive));
+  --color-destructive-foreground: hsl(var(--destructive-foreground));
+  --color-destructive-border: var(--destructive-border);
+
+  --color-chart-1: hsl(var(--chart-1));
+  --color-chart-2: hsl(var(--chart-2));
+  --color-chart-3: hsl(var(--chart-3));
+  --color-chart-4: hsl(var(--chart-4));
+  --color-chart-5: hsl(var(--chart-5));
+
+  --color-sidebar: hsl(var(--sidebar));
+  --color-sidebar-foreground: hsl(var(--sidebar-foreground));
+  --color-sidebar-border: hsl(var(--sidebar-border));
+  --color-sidebar-primary: hsl(var(--sidebar-primary));
+  --color-sidebar-primary-foreground: hsl(var(--sidebar-primary-foreground));
+  --color-sidebar-primary-border: var(--sidebar-primary-border);
+  --color-sidebar-accent: hsl(var(--sidebar-accent));
+  --color-sidebar-accent-foreground: hsl(var(--sidebar-accent-foreground));
+  --color-sidebar-accent-border: var(--sidebar-accent-border);
+  --color-sidebar-ring: hsl(var(--sidebar-ring));
+
+  --font-sans: var(--app-font-sans);
+  --font-serif: var(--app-font-serif);
+  --font-mono: var(--app-font-mono);
+
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+}
+
+/* LIGHT MODE */
+:root {
+  --button-outline: rgba(0, 0, 0, 0.1);
+  --badge-outline: rgba(0, 0, 0, 0.05);
+
+  /* Automatic computation of border around primary / danger buttons */
+  --opaque-button-border-intensity: -8; /* In terms of percentages */
+
+  /* Backgrounds applied on top of other backgrounds when hovered/active */
+  --elevate-1: rgba(0, 0, 0, 0.03);
+  --elevate-2: rgba(0, 0, 0, 0.08);
+
+  --background: 40 24% 94%;
+
+  --foreground: 222 32% 15%;
+
+  --border: 36 16% 82%;
+
+  --card: 42 33% 98%;
+
+  --card-foreground: 222 32% 15%;
+
+  --card-border: 36 16% 80%;
+
+  --sidebar: 222 34% 17%;
+
+  --sidebar-foreground: 40 24% 92%;
+
+  --sidebar-border: 222 25% 26%;
+
+  --sidebar-primary: 38 62% 52%;
+
+  --sidebar-primary-foreground: 222 34% 12%;
+
+  --sidebar-accent: 222 28% 24%;
+
+  --sidebar-accent-foreground: 40 24% 94%;
+
+  --sidebar-ring: 38 62% 52%;
+
+  --popover: 42 33% 98%;
+
+  --popover-foreground: 222 32% 15%;
+
+  --popover-border: 36 16% 80%;
+
+  --primary: 224 44% 24%;
+
+  --primary-foreground: 42 40% 96%;
+
+  --secondary: 38 26% 88%;
+
+  --secondary-foreground: 222 32% 18%;
+
+  --muted: 38 20% 90%;
+
+  --muted-foreground: 222 10% 42%;
+
+  --accent: 36 58% 88%;
+
+  --accent-foreground: 30 60% 26%;
+
+  --destructive: 356 58% 42%;
+
+  --destructive-foreground: 42 40% 96%;
+
+  --input: 36 14% 74%;
+  --ring: 38 62% 48%;
+  --chart-1: 224 44% 30%;
+  --chart-2: 38 62% 50%;
+  --chart-3: 168 32% 36%;
+  --chart-4: 356 48% 48%;
+  --chart-5: 222 10% 55%;
+
+  --app-font-sans: 'IBM Plex Sans KR', 'Apple SD Gothic Neo', sans-serif;
+  --app-font-serif: Georgia, serif;
+  --app-font-mono: 'IBM Plex Mono', monospace;
+  --radius: 0.375rem; /* 8px */
+  --shadow-2xs: 0px 2px 0px 0px hsl(202.8169 89.1213% 53.1373% / 0); /*replace with H S L */
+  --shadow-xs: 0px 2px 0px 0px hsl(202.8169 89.1213% 53.1373% / 0); /*replace with H S L */
+  --shadow-sm:
+    0px 2px 0px 0px hsl(202.8169 89.1213% 53.1373% / 0),
+    0px 1px 2px -1px hsl(202.8169 89.1213% 53.1373% / 0);
+  --shadow:
+    0px 2px 0px 0px hsl(202.8169 89.1213% 53.1373% / 0),
+    0px 1px 2px -1px hsl(202.8169 89.1213% 53.1373% / 0);
+  --shadow-md:
+    0px 2px 0px 0px hsl(202.8169 89.1213% 53.1373% / 0),
+    0px 2px 4px -1px hsl(202.8169 89.1213% 53.1373% / 0);
+  --shadow-lg:
+    0px 2px 0px 0px hsl(202.8169 89.1213% 53.1373% / 0),
+    0px 4px 6px -1px hsl(202.8169 89.1213% 53.1373% / 0);
+  --shadow-xl:
+    0px 2px 0px 0px hsl(202.8169 89.1213% 53.1373% / 0),
+    0px 8px 10px -1px hsl(202.8169 89.1213% 53.1373% / 0);
+  --shadow-2xl: 0px 2px 0px 0px hsl(202.8169 89.1213% 53.1373% / 0);
+  --tracking-normal: 0em;
+  --spacing: 0.25rem;
+
+  /* Automatically computed borders - intensity can be controlled by the user by the --opaque-button-border-intensity setting */
+
+  /* Fallback for older browsers */
+  --sidebar-primary-border: hsl(var(--sidebar-primary));
+  --sidebar-primary-border: hsl(
+    from hsl(var(--sidebar-primary)) h s
+      calc(l + var(--opaque-button-border-intensity)) / alpha
+  );
+
+  /* Fallback for older browsers */
+  --sidebar-accent-border: hsl(var(--sidebar-accent));
+  --sidebar-accent-border: hsl(
+    from hsl(var(--sidebar-accent)) h s
+      calc(l + var(--opaque-button-border-intensity)) / alpha
+  );
+
+  /* Fallback for older browsers */
+  --primary-border: hsl(var(--primary));
+  --primary-border: hsl(
+    from hsl(var(--primary)) h s
+      calc(l + var(--opaque-button-border-intensity)) / alpha
+  );
+
+  /* Fallback for older browsers */
+  --secondary-border: hsl(var(--secondary));
+  --secondary-border: hsl(
+    from hsl(var(--secondary)) h s
+      calc(l + var(--opaque-button-border-intensity)) / alpha
+  );
+
+  /* Fallback for older browsers */
+  --muted-border: hsl(var(--muted));
+  --muted-border: hsl(
+    from hsl(var(--muted)) h s calc(l + var(--opaque-button-border-intensity)) /
+      alpha
+  );
+
+  /* Fallback for older browsers */
+  --accent-border: hsl(var(--accent));
+  --accent-border: hsl(
+    from hsl(var(--accent)) h s
+      calc(l + var(--opaque-button-border-intensity)) / alpha
+  );
+
+  /* Fallback for older browsers */
+  --destructive-border: hsl(var(--destructive));
+  --destructive-border: hsl(
+    from hsl(var(--destructive)) h s
+      calc(l + var(--opaque-button-border-intensity)) / alpha
+  );
+}
+
+.dark {
+  --button-outline: rgba(255, 255, 255, 0.1);
+  --badge-outline: rgba(255, 255, 255, 0.05);
+
+  --opaque-button-border-intensity: 9; /* In terms of percentages */
+
+  /* Backgrounds applied on top of other backgrounds when hovered/active */
+  --elevate-1: rgba(255, 255, 255, 0.04);
+  --elevate-2: rgba(255, 255, 255, 0.09);
+
+  --background: 40 24% 94%;
+
+  --foreground: 222 32% 15%;
+
+  --border: 36 16% 82%;
+
+  --card: 42 33% 98%;
+
+  --card-foreground: 222 32% 15%;
+
+  --card-border: 36 16% 80%;
+
+  --sidebar: 222 34% 17%;
+
+  --sidebar-foreground: 40 24% 92%;
+
+  --sidebar-border: 222 25% 26%;
+
+  --sidebar-primary: 38 62% 52%;
+
+  --sidebar-primary-foreground: 222 34% 12%;
+
+  --sidebar-accent: 222 28% 24%;
+
+  --sidebar-accent-foreground: 40 24% 94%;
+
+  --sidebar-ring: 38 62% 52%;
+
+  --popover: 42 33% 98%;
+
+  --popover-foreground: 222 32% 15%;
+
+  --popover-border: 36 16% 80%;
+
+  --primary: 224 44% 24%;
+
+  --primary-foreground: 42 40% 96%;
+
+  --secondary: 38 26% 88%;
+
+  --secondary-foreground: 222 32% 18%;
+
+  --muted: 38 20% 90%;
+
+  --muted-foreground: 222 10% 42%;
+
+  --accent: 36 58% 88%;
+
+  --accent-foreground: 30 60% 26%;
+
+  --destructive: 356 58% 42%;
+
+  --destructive-foreground: 42 40% 96%;
+
+  /* Used as the border around inputs. Dark mode: Should be a border that is light enough to have high contrast when rendered on a --card background. More contrast than standard --border */
+  --input: 36 14% 74%;
+  --ring: 38 62% 48%;
+  --chart-1: 224 44% 30%;
+  --chart-2: 38 62% 50%;
+  --chart-3: 168 32% 36%;
+  --chart-4: 356 48% 48%;
+  --chart-5: 222 10% 55%;
+
+  --shadow-2xs: 0px 2px 0px 0px hsl(202.8169 89.1213% 53.1373% / 0);
+  --shadow-xs: 0px 2px 0px 0px hsl(202.8169 89.1213% 53.1373% / 0);
+  --shadow-sm:
+    0px 2px 0px 0px hsl(202.8169 89.1213% 53.1373% / 0),
+    0px 1px 2px -1px hsl(202.8169 89.1213% 53.1373% / 0);
+  --shadow:
+    0px 2px 0px 0px hsl(202.8169 89.1213% 53.1373% / 0),
+    0px 1px 2px -1px hsl(202.8169 89.1213% 53.1373% / 0);
+  --shadow-md:
+    0px 2px 0px 0px hsl(202.8169 89.1213% 53.1373% / 0),
+    0px 2px 4px -1px hsl(202.8169 89.1213% 53.1373% / 0);
+  --shadow-lg:
+    0px 2px 0px 0px hsl(202.8169 89.1213% 53.1373% / 0),
+    0px 4px 6px -1px hsl(202.8169 89.1213% 53.1373% / 0);
+  --shadow-xl:
+    0px 2px 0px 0px hsl(202.8169 89.1213% 53.1373% / 0),
+    0px 8px 10px -1px hsl(202.8169 89.1213% 53.1373% / 0);
+  --shadow-2xl: 0px 2px 0px 0px hsl(202.8169 89.1213% 53.1373% / 0);
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply font-sans antialiased bg-background text-foreground;
+  }
+}
+
+/**
+ * Using the elevate system.
+ * Automatic contrast adjustment.
+ *
+ * <element className="hover-elevate" />
+ * <element className="active-elevate-2" />
+ *
+ * // Using the tailwind utility when a data attribute is "on"
+ * <element className="toggle-elevate data-[state=on]:toggle-elevated" />
+ * // Or manually controlling the toggle state
+ * <element className="toggle-elevate toggle-elevated" />
+ *
+ * Elevation systems have to handle many states.
+ * - not-hovered, vs. hovered vs. active  (three mutually exclusive states)
+ * - toggled or not
+ * - focused or not (this is not handled with these utilities)
+ *
+ * Even without handling focused or not, this is six possible combinations that
+ * need to be distinguished from eachother visually.
+ */
+@layer utilities {
+  /* Hide ugly search cancel button in Chrome until we can style it properly */
+  input[type='search']::-webkit-search-cancel-button {
+    @apply hidden;
+  }
+
+  /* Placeholder styling for contentEditable div */
+  [contenteditable][data-placeholder]:empty::before {
+    content: attr(data-placeholder);
+    color: hsl(var(--muted-foreground));
+    pointer-events: none;
+  }
+
+  /* .no-default-hover-elevate/no-default-active-elevate is an escape hatch so consumers of
+   * buttons/badges can remove the automatic brightness adjustment on interactions
+   * and program their own. */
+  .no-default-hover-elevate {
+  }
+
+  .no-default-active-elevate {
+  }
+
+  /**
+   * Toggleable backgrounds go behind the content. Hoverable/active goes on top.
+   * This way they can stack/compound. Both will overlap the parent's borders!
+   * So borders will be automatically adjusted both on toggle, and hover/active,
+   * and they will be compounded.
+   */
+  .toggle-elevate::before,
+  .toggle-elevate-2::before {
+    content: '';
+    pointer-events: none;
+    position: absolute;
+    inset: 0px;
+    /*border-radius: inherit;   match rounded corners */
+    border-radius: inherit;
+    z-index: -1;
+    /* sits behind content but above backdrop */
+  }
+
+  .toggle-elevate.toggle-elevated::before {
+    background-color: var(--elevate-2);
+  }
+
+  /* If there's a 1px border, adjust the inset so that it covers that parent's border */
+  .border.toggle-elevate::before {
+    inset: -1px;
+  }
+
+  /* Does not work on elements with overflow:hidden! */
+  .hover-elevate:not(.no-default-hover-elevate),
+  .active-elevate:not(.no-default-active-elevate),
+  .hover-elevate-2:not(.no-default-hover-elevate),
+  .active-elevate-2:not(.no-default-active-elevate) {
+    position: relative;
+    z-index: 0;
+  }
+
+  .hover-elevate:not(.no-default-hover-elevate)::after,
+  .active-elevate:not(.no-default-active-elevate)::after,
+  .hover-elevate-2:not(.no-default-hover-elevate)::after,
+  .active-elevate-2:not(.no-default-active-elevate)::after {
+    content: '';
+    pointer-events: none;
+    position: absolute;
+    inset: 0px;
+    /*border-radius: inherit;   match rounded corners */
+    border-radius: inherit;
+    z-index: 999;
+    /* sits in front of content */
+  }
+
+  .hover-elevate:hover:not(.no-default-hover-elevate)::after,
+  .active-elevate:active:not(.no-default-active-elevate)::after {
+    background-color: var(--elevate-1);
+  }
+
+  .hover-elevate-2:hover:not(.no-default-hover-elevate)::after,
+  .active-elevate-2:active:not(.no-default-active-elevate)::after {
+    background-color: var(--elevate-2);
+  }
+
+  /* If there's a 1px border, adjust the inset so that it covers that parent's border */
+  .border.hover-elevate:not(.no-hover-interaction-elevate)::after,
+  .border.active-elevate:not(.no-active-interaction-elevate)::after,
+  .border.hover-elevate-2:not(.no-hover-interaction-elevate)::after,
+  .border.active-elevate-2:not(.no-active-interaction-elevate)::after,
+  .border.hover-elevate:not(.no-hover-interaction-elevate)::after {
+    inset: -1px;
+  }
+}
+
+:root { --brass: 38 62% 48%; --ok: 168 38% 32%; --sector-1: 224 44% 24%; --sector-2: 168 38% 30%; --sector-3: 30 60% 34%; }
+body { font-feature-settings: "tnum"; letter-spacing: -0.005em; }
+body::before { content:""; position:fixed; inset:0; pointer-events:none; z-index:100; opacity:.035;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence baseFrequency='.9' numOctaves='3'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
+.num { font-family: var(--app-font-mono); font-variant-numeric: tabular-nums; }
+.sector { position:relative; background:hsl(var(--card)); border:1px solid hsl(var(--card-border)); border-radius:10px;
+  box-shadow: 0 1px 0 hsl(36 20% 100%) inset, 0 1px 2px hsl(222 30% 20% / .06), 0 8px 24px -16px hsl(222 30% 20% / .25); }
+.sector::before { content:""; position:absolute; left:0; top:14px; bottom:14px; width:3px; border-radius:0 3px 3px 0; background:hsl(var(--sec)); }
+.sector-badge { display:inline-grid; place-items:center; width:26px; height:26px; border-radius:6px; background:hsl(var(--sec)); color:hsl(42 40% 96%); font-family:var(--app-font-mono); font-weight:600; font-size:13px; }
+.act-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; }
+.act-btn { height:58px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:5px; border-radius:7px;
+  border:1px solid hsl(var(--border)); background:hsl(40 30% 96%); color:hsl(var(--foreground)); font-size:11.5px; font-weight:500; white-space:nowrap; overflow:hidden;
+  transition: transform .12s ease, background-color .15s, border-color .15s, box-shadow .15s; }
+.act-btn > span { max-width:100%; padding:0 4px; overflow:hidden; text-overflow:ellipsis; font-size:11.5px; line-height:1.2; }
+.act-btn[data-on=true] { background:hsl(var(--sec, var(--primary)) / .1); border-color:hsl(var(--sec, var(--primary))); box-shadow: inset 0 0 0 1px hsl(var(--sec, var(--primary))); font-weight:600; }
+.act-btn svg { width:18px; height:18px; flex:none; stroke-width:1.75; }
+.act-btn:hover:not(:disabled) { border-color:hsl(var(--sec, var(--primary)) / .55); background:hsl(42 33% 99%); box-shadow:0 2px 8px -4px hsl(222 30% 20% / .3); }
+.act-btn:active:not(:disabled) { transform: scale(.96); }
+.act-btn:disabled { opacity:.42; cursor:not-allowed; }
+.act-btn.primary { background:hsl(var(--sec, var(--primary))); color:hsl(42 40% 96%); border-color:transparent; }
+.act-btn.primary:hover:not(:disabled) { background:hsl(var(--sec, var(--primary)) / .9); }
+.tool-btn { display:inline-flex; align-items:center; gap:6px; height:28px; padding:0 12px; border-radius:5px; font-size:12px; white-space:nowrap; color:hsl(40 24% 88%); transition: background-color .15s, color .15s, transform .1s; }
+.tool-btn:hover { background:hsl(222 28% 26%); color:hsl(40 40% 97%); }
+.tool-btn:active { transform:scale(.97); }
+.tool-btn svg { width:15px; height:15px; }
+.chip { height:30px; padding:0 10px; border-radius:6px; border:1px solid hsl(var(--border)); font-size:12px; white-space:nowrap; background:hsl(var(--card)); transition: all .12s; }
+.chip:hover { border-color:hsl(var(--primary) / .5); }
+.chip:active { transform:scale(.96); }
+.chip[data-on=true] { background:hsl(var(--primary)); color:hsl(var(--primary-foreground)); border-color:transparent; }
+.field { width:100%; height:34px; border:1px solid hsl(var(--input)); border-radius:6px; background:hsl(42 40% 99%); padding:0 10px; font-size:13px; outline:none; transition: border-color .15s, box-shadow .15s; }
+.field:focus { border-color:hsl(var(--ring)); box-shadow:0 0 0 3px hsl(var(--ring) / .18); }
+textarea.field { height:auto; padding:8px 10px; resize:vertical; }
+.label { font-size:11px; font-weight:600; color:hsl(var(--muted-foreground)); letter-spacing:.02em; }
+@keyframes rise { from { opacity:0; transform:translateY(6px); } to { opacity:1; transform:none; } }
+.rise { animation: rise .35s cubic-bezier(.2,.7,.2,1) both; }
+@keyframes flash { 0% { opacity:.85 } 100% { opacity:0 } }
+.shutter-flash { animation: flash .35s ease-out forwards; }
+
+/* ---------- 접수 화면 전용 (.k99-intake / .ki-*) ---------- */
+.ki-brandbar { background: linear-gradient(180deg, hsl(42 33% 98%), hsl(40 26% 95%)); }
+.ki-eco { display:flex; align-items:center; gap:10px; min-height:48px; padding:6px 14px; border-radius:9px; border:1px solid hsl(var(--card-border)); background:hsl(var(--card)); color:hsl(var(--foreground)); text-align:left; transition: transform .12s, border-color .15s, box-shadow .15s; }
+.ki-eco:hover { border-color:hsl(var(--brass)); box-shadow:0 6px 16px -10px hsl(30 60% 30% / .5); }
+.ki-eco:active { transform:scale(.98); }
+.ki-eco svg:first-child { color:hsl(var(--brass)); }
+.k99-intake .ki-grid { grid-template-columns: minmax(0,1fr); }
+@media (min-width: 768px) { .k99-intake .ki-grid { grid-template-columns: minmax(0,1fr) minmax(0,1fr); } .k99-intake .ki-grid > :nth-child(2) { grid-column: 1 / -1; order:-1; } }
+@media (min-width: 1024px) { .k99-intake .ki-grid { grid-template-columns: minmax(280px,1.1fr) minmax(0,1.4fr) minmax(260px,.85fr); gap:12px; } .k99-intake .ki-grid > :nth-child(2) { grid-column:auto; order:0; } }
+.k99-intake .field { height:38px; font-size:14px; }
+.k99-intake .field.pl-8, .k99-intake .field.pl-7 { padding-left:32px; }
+.k99-intake textarea.field { height:auto; }
+.k99-intake .chip { height:36px; font-size:13px; }
+.k99-intake .chip, .k99-intake .act-btn > span, .k99-intake .ki-big { white-space:nowrap; }
+@media (max-width: 1199px) { .k99-intake .chip { font-size:11.5px; } .k99-intake .ki-well { padding:10px 8px; } }
+.k99-intake .chip:disabled { opacity:.45; cursor:not-allowed; }
+.k99-intake .label { font-size:12px; }
+.k99-intake .act-btn, .k99-intake .act-btn > span { font-size:12.5px; }
+.k99-intake .ki-act-4 { grid-template-columns:repeat(4,minmax(0,1fr)); }
+.k99-intake .ki-well { border:1px solid hsl(var(--border)); background:hsl(224 30% 97%); border-radius:9px; padding:10px 12px; }
+.k99-intake .ki-card-soft { border:1px solid hsl(var(--border)); background:hsl(224 34% 97.5%); border-radius:9px; }
+.k99-intake .ki-kbd { display:inline-grid; place-items:center; width:20px; height:20px; border-radius:4px; background:hsl(var(--primary)); color:hsl(var(--primary-foreground)); font-family:var(--app-font-mono); font-size:11px; margin-right:4px; }
+.k99-intake .ki-caution { border-color:hsl(var(--brass)); color:hsl(30 60% 28%); background:hsl(var(--accent)); font-weight:600; }
+.k99-intake .ki-chip-ok { border-color:hsl(var(--sector-2) / .5); color:hsl(var(--sector-2)); font-weight:600; }
+.k99-intake .ki-chip-brass { border-color:hsl(var(--brass) / .6); color:hsl(30 60% 30%); font-weight:600; }
+.k99-intake .ki-panel { display:flex; flex-direction:column; gap:10px; padding:12px 14px; border-radius:10px; border:1px solid hsl(var(--border)); background:hsl(40 30% 97%); transition: border-color .15s, box-shadow .15s; }
+.k99-intake .ki-panel[data-on=true] { border-color:hsl(var(--sector-2) / .55); box-shadow:inset 0 0 0 1px hsl(var(--sector-2) / .25); background:hsl(var(--card)); }
+.k99-intake .ki-add { display:inline-flex; align-items:center; justify-content:center; gap:6px; height:38px; padding:0 14px; border-radius:8px; background:hsl(var(--sector-2)); color:hsl(42 40% 96%); font-size:13.5px; font-weight:600; white-space:nowrap; transition: transform .12s, opacity .15s; }
+.k99-intake .ki-add:hover { opacity:.92; }
+.k99-intake .ki-add:active { transform:scale(.97); }
+.k99-intake .ki-add-wide { width:100%; height:42px; }
+.k99-intake .ki-total { border-radius:10px; padding:14px 16px; color:hsl(42 40% 96%); background:linear-gradient(150deg, hsl(224 44% 22%), hsl(224 40% 30%)); box-shadow: inset 0 1px 0 hsl(0 0% 100% / .08); }
+.k99-intake .ki-seg { height:42px; border-radius:8px; border:1px solid hsl(var(--border)); background:hsl(var(--card)); font-size:14px; font-weight:600; transition: all .12s; }
+.k99-intake .ki-seg[data-on=true] { background:hsl(var(--primary)); color:hsl(var(--primary-foreground)); border-color:transparent; }
+.k99-intake .ki-big { display:inline-flex; align-items:center; justify-content:center; gap:8px; height:50px; border-radius:9px; border:1px solid hsl(var(--border)); background:hsl(var(--card)); font-size:14.5px; font-weight:600; transition: transform .12s, opacity .15s; }
+.k99-intake .ki-big-primary { background:hsl(var(--sector-3)); color:hsl(42 40% 96%); border-color:transparent; }
+.k99-intake .ki-big:active:not(:disabled), .ki-tool:active:not(:disabled) { transform:scale(.98); }
+.k99-intake .ki-big:disabled, .ki-tool:disabled { opacity:.45; cursor:not-allowed; }
+.ki-tool { display:flex; align-items:center; justify-content:center; gap:8px; width:100%; height:46px; padding:0 14px; border-radius:9px; border:1px solid hsl(var(--border)); background:hsl(var(--card)); font-size:14.5px; font-weight:600; color:hsl(var(--foreground)); white-space:nowrap; transition: transform .12s, border-color .15s, background-color .15s; }
+.ki-tool:hover:not(:disabled) { border-color:hsl(var(--primary) / .45); }
+.ki-tool-brass { background:hsl(var(--accent)); border-color:hsl(var(--brass) / .6); color:hsl(30 60% 26%); }
+.ki-tool-ok { background:hsl(168 30% 94%); border-color:hsl(var(--sector-2) / .45); color:hsl(168 40% 22%); }
+
+/* ---------- 검수·출고 그리드 (.kg-*) ---------- */
+.kg-back { display:inline-flex; align-items:center; gap:4px; height:32px; padding:0 12px 0 8px; border-radius:7px; border:1px solid hsl(var(--border)); background:hsl(var(--card)); font-size:13px; font-weight:600; }
+.kg-back:hover { border-color:hsl(var(--primary) / .5); }
+.kg-toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-bottom:10px; }
+.kg-seg { display:inline-flex; border:1px solid hsl(var(--border)); border-radius:7px; overflow:hidden; background:hsl(var(--card)); }
+.kg-seg button { height:32px; padding:0 12px; font-size:12.5px; }
+.kg-seg button[data-on=true] { background:hsl(var(--primary)); color:hsl(var(--primary-foreground)); font-weight:600; }
+.kg-search { display:flex; align-items:center; gap:6px; height:32px; padding:0 10px; border:1px solid hsl(var(--input)); border-radius:7px; background:hsl(42 40% 99%); min-width:0; flex:1 1 200px; max-width:340px; color:hsl(var(--muted-foreground)); }
+.kg-search input { border:0; outline:0; background:transparent; font-size:13px; width:100%; color:hsl(var(--foreground)); }
+.kg-tabs { display:flex; flex-wrap:wrap; gap:6px; }
+.kg-pager { display:flex; flex-wrap:wrap; align-items:center; gap:4px; margin-top:10px; }
+.kg-pager .chip { min-width:32px; display:inline-flex; align-items:center; justify-content:center; }
+.kg-pager .chip:disabled { opacity:.4; }
+.kg-pageinfo { font-size:12px; color:hsl(var(--muted-foreground)); margin-left:6px; margin-top:10px; }
+.kg-pager .kg-pageinfo { margin-top:0; }
+.kg-scroll { max-width:100%; overflow-x:auto; padding-bottom:4px; overscroll-behavior-x:contain; }
+.kg-grid { display:grid; grid-template-columns:repeat(8, minmax(138px, 1fr)); gap:8px; min-width:1176px; }
+.kg-empty { border:1px dashed hsl(var(--border)); border-radius:10px; padding:40px 16px; text-align:center; font-size:13px; color:hsl(var(--muted-foreground)); background:hsl(var(--card) / .6); }
+.kg-card { position:relative; display:flex; flex-direction:column; height:100%; min-height:168px; border:1.5px solid; border-radius:9px; transition:transform .12s, box-shadow .15s; }
+.kg-card:hover { box-shadow:0 6px 16px -10px hsl(222 30% 20% / .45); }
+.kg-card[aria-busy=true] { opacity:.6; }
+.kg-open { flex:1; display:flex; flex-direction:column; align-items:flex-start; gap:2px; padding:8px 26px 6px 9px; text-align:left; min-width:0; width:100%; }
+.kg-date { font-size:11px; line-height:13px; color:hsl(222 15% 40%); letter-spacing:.04em; }
+.kg-name { font-size:14.5px; line-height:1.25; word-break:break-all; }
+.kg-phone { font-size:11.5px; line-height:15px; }
+.kg-row { display:flex; align-items:center; gap:6px; margin-top:3px; flex-wrap:wrap; }
+.kg-row [data-testid^="payment-badge"] { font-size:10.5px; line-height:1.2; gap:3px; }
+.kg-row [data-testid^="payment-badge"] > span { padding:2px 4px; }
+.kg-count { font-size:11.5px; font-weight:600; }
+.kg-items { margin-top:3px; font-size:11.5px; line-height:1.35; color:hsl(222 20% 28%); display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; word-break:keep-all; }
+.kg-sub { font-size:11px; line-height:14px; color:hsl(222 15% 38%); }
+.kg-del { position:absolute; top:5px; right:5px; width:22px; height:22px; display:grid; place-items:center; border-radius:5px; color:hsl(var(--destructive)); background:hsl(0 0% 100% / .55); border:1px solid hsl(var(--destructive) / .25); }
+.kg-del:hover:not(:disabled) { background:hsl(var(--destructive)); color:hsl(var(--destructive-foreground)); }
+.kg-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:3px; padding:0 6px 6px; }
+.kg-act { height:24px; padding:0 7px; border-radius:5px; font-size:11px; font-weight:600; border:1px solid hsl(var(--border)); background:hsl(0 0% 100% / .7); white-space:nowrap; }
+.kg-act:hover:not(:disabled) { border-color:hsl(var(--primary) / .6); }
+.kg-act:disabled { opacity:.45; cursor:not-allowed; }
+.kg-act-primary { background:hsl(var(--sector-2)); color:hsl(42 40% 96%); border-color:transparent; }
+.kg-act-blue { background:hsl(var(--primary)); color:hsl(var(--primary-foreground)); border-color:transparent; }
+.kg-act-warn { color:hsl(var(--destructive)); border-color:hsl(var(--destructive) / .4); }
+@keyframes kg-blink { 0%,100% { box-shadow:0 0 0 2px hsl(var(--brass)); } 50% { box-shadow:0 0 0 5px hsl(var(--brass) / .25); } }
+.kg-flash { animation:kg-blink 1s ease-in-out 4; box-shadow:0 0 0 2px hsl(var(--brass)); }
+@media (prefers-reduced-motion: reduce) { .kg-flash { animation:none; } .kg-card { transition:none; } }
+.kg-bucket { border:1.5px solid hsl(var(--border)); border-radius:9px; background:hsl(var(--card)); padding:10px 12px; text-align:left; }
+.kg-bucket:hover { border-color:hsl(var(--primary) / .6); }
+.kg-price td, .kg-price th { padding:4px 6px; font-size:12.5px; }

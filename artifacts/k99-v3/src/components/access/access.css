@@ -1,0 +1,66 @@
+/* 인증 전용 UI (.acx-*) — 기존 업무 스타일과 분리 */
+.acx-wall { position:fixed; inset:0; z-index:90; overflow:auto; background:hsl(40 24% 94%); color:hsl(222 32% 12%); font-size:17px; }
+.acx-wall-inner { min-height:100dvh; display:grid; place-items:center; padding:72px 16px 32px; }
+.acx-card { width:100%; max-width:560px; background:hsl(42 33% 98%); border:2px solid hsl(36 16% 72%); border-radius:14px; padding:28px; box-shadow:0 18px 40px -24px hsl(222 30% 20% / .45); animation:acx-rise .3s cubic-bezier(.2,.7,.2,1) both; }
+.acx-brand { display:flex; align-items:center; gap:12px; margin-bottom:18px; }
+.acx-mark { display:grid; place-items:center; width:48px; height:48px; border-radius:10px; background:hsl(224 44% 24%); color:hsl(42 40% 96%); font-family:'IBM Plex Mono',monospace; font-weight:700; font-size:18px; }
+.acx-title { font-size:26px; font-weight:700; line-height:1.25; }
+.acx-sub { font-size:16px; color:hsl(222 20% 28%); font-weight:500; }
+.acx-label { display:block; font-size:16px; font-weight:700; margin:14px 0 6px; }
+.acx-input { width:100%; height:54px; border:2px solid hsl(36 14% 62%); border-radius:9px; background:hsl(42 40% 99%); padding:0 14px; font-size:19px; font-weight:600; color:inherit; outline:none; }
+.acx-input:focus { border-color:hsl(38 62% 44%); box-shadow:0 0 0 4px hsl(38 62% 48% / .22); }
+.acx-btn { display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:54px; padding:0 20px; border-radius:10px; border:2px solid hsl(36 14% 62%); background:hsl(42 33% 98%); font-size:18px; font-weight:700; color:hsl(222 32% 14%); white-space:nowrap; cursor:pointer; transition:transform .1s, background-color .15s, border-color .15s; }
+.acx-btn:hover:not(:disabled) { border-color:hsl(224 44% 30%); }
+.acx-btn:active:not(:disabled) { transform:scale(.97); }
+.acx-btn:disabled { opacity:.45; cursor:not-allowed; }
+.acx-btn-primary { background:hsl(224 44% 24%); color:hsl(42 40% 96%); border-color:hsl(224 44% 18%); }
+.acx-btn-primary:hover:not(:disabled) { background:hsl(224 44% 30%); }
+.acx-btn-ok { background:hsl(168 38% 30%); color:hsl(42 40% 96%); border-color:transparent; }
+.acx-btn-danger { color:hsl(356 58% 36%); border-color:hsl(356 58% 42% / .6); }
+.acx-btn-sm { min-height:42px; padding:0 14px; font-size:16px; }
+.acx-wide { width:100%; margin-top:18px; }
+.acx-row { display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
+.acx-alert { margin-top:14px; padding:12px 14px; border-radius:9px; border:2px solid hsl(356 58% 42% / .55); background:hsl(356 60% 96%); color:hsl(356 60% 30%); font-size:17px; font-weight:700; white-space:pre-wrap; }
+.acx-info { margin-top:14px; padding:12px 14px; border-radius:9px; border:2px solid hsl(38 62% 48% / .55); background:hsl(36 58% 92%); color:hsl(30 60% 22%); font-size:16px; font-weight:600; line-height:1.5; }
+.acx-good { margin-top:14px; padding:12px 14px; border-radius:9px; border:2px solid hsl(168 38% 30% / .5); background:hsl(168 30% 93%); color:hsl(168 40% 20%); font-size:17px; font-weight:700; }
+.acx-tabs { display:grid; grid-template-columns:1fr 1fr; gap:6px; padding:5px; background:hsl(38 20% 88%); border-radius:11px; margin-bottom:6px; }
+.acx-tab { min-height:50px; border-radius:8px; font-size:18px; font-weight:700; color:hsl(222 20% 30%); cursor:pointer; }
+.acx-tab[data-on=true] { background:hsl(224 44% 24%); color:hsl(42 40% 96%); }
+.acx-check { display:flex; gap:10px; align-items:flex-start; margin-top:14px; font-size:16px; font-weight:600; line-height:1.45; cursor:pointer; }
+.acx-check input { width:24px; height:24px; flex:none; margin-top:1px; accent-color:hsl(224 44% 24%); }
+.acx-skel { height:22px; border-radius:6px; background:linear-gradient(90deg, hsl(38 20% 86%), hsl(38 20% 92%), hsl(38 20% 86%)); background-size:200% 100%; animation:acx-sh 1.2s linear infinite; margin-top:12px; }
+.acx-bar { position:relative; display:flex; align-items:center; gap:10px; min-height:48px; padding:4px 12px; background:hsl(222 34% 14%); color:hsl(40 24% 94%); font-size:16px; font-weight:700; }
+.acx-bar-who { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.acx-bar-role { display:inline-block; margin-right:8px; padding:2px 8px; border-radius:6px; border:1.5px solid hsl(38 62% 52%); color:hsl(38 70% 70%); font-size:14.5px; }
+.acx-bar-out { height:38px; padding:0 14px; border-radius:8px; border:2px solid hsl(40 24% 70%); background:transparent; color:hsl(40 24% 96%); font-size:16px; font-weight:700; cursor:pointer; white-space:nowrap; }
+.acx-bar-out:disabled { opacity:.5; }
+.acx-k59 { flex:none; height:38px; min-width:58px; padding:0 10px; border-radius:8px; border:2px solid hsl(38 62% 48%); background:hsl(224 44% 24%); color:hsl(42 40% 96%); font-family:'IBM Plex Mono',monospace; font-size:17px; font-weight:700; letter-spacing:.04em; cursor:pointer; transition:transform .1s; }
+.acx-x { flex:none; display:grid; place-items:center; width:44px; height:44px; border-radius:6px; border:0; background:hsl(356 70% 46%); color:white; cursor:pointer; }
+.acx-x svg { width:26px; height:26px; stroke-width:3; }
+.acx-k59:active { transform:scale(.95); }
+.acx-modal { position:fixed; inset:0; z-index:96; background:hsl(222 34% 12% / .55); display:grid; place-items:center; padding:16px; }
+.acx-admin { position:fixed; inset:0; z-index:97; background:hsl(40 24% 94%); color:hsl(222 32% 12%); font-size:17px; display:flex; flex-direction:column; }
+.acx-admin-top { display:flex; flex-wrap:wrap; align-items:center; gap:12px; padding:12px 18px; background:hsl(222 34% 17%); color:hsl(40 24% 94%); }
+.acx-admin-top .acx-title { font-size:22px; }
+.acx-admin-body { flex:1; overflow:auto; padding:18px; }
+.acx-nav { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:16px; }
+.acx-chip { min-height:46px; padding:0 16px; border-radius:9px; border:2px solid hsl(36 14% 66%); background:hsl(42 33% 98%); font-size:17px; font-weight:700; cursor:pointer; }
+.acx-chip[data-on=true] { background:hsl(224 44% 24%); color:hsl(42 40% 96%); border-color:transparent; }
+.acx-panel { background:hsl(42 33% 98%); border:2px solid hsl(36 16% 78%); border-radius:12px; padding:16px; margin-bottom:14px; }
+.acx-h2 { font-size:20px; font-weight:700; margin-bottom:10px; }
+.acx-table { width:100%; border-collapse:collapse; font-size:16px; }
+.acx-table th { text-align:left; padding:10px 8px; font-size:15px; font-weight:700; color:hsl(222 20% 30%); border-bottom:2px solid hsl(36 16% 74%); white-space:nowrap; }
+.acx-table td { padding:10px 8px; border-bottom:1px solid hsl(36 16% 84%); vertical-align:top; font-weight:600; }
+.acx-table tr[data-open=true] td { background:hsl(36 58% 94%); }
+.acx-scroll { overflow-x:auto; }
+.acx-badge { display:inline-block; padding:3px 9px; border-radius:6px; font-size:14.5px; font-weight:700; border:1.5px solid; white-space:nowrap; }
+.acx-b-ok { color:hsl(168 40% 22%); border-color:hsl(168 38% 30% / .6); background:hsl(168 30% 93%); }
+.acx-b-warn { color:hsl(30 60% 24%); border-color:hsl(38 62% 44% / .7); background:hsl(36 58% 90%); }
+.acx-b-bad { color:hsl(356 60% 32%); border-color:hsl(356 58% 42% / .6); background:hsl(356 60% 95%); }
+.acx-b-info { color:hsl(224 44% 24%); border-color:hsl(224 44% 30% / .5); background:hsl(224 34% 95%); }
+.acx-mono { font-family:'IBM Plex Mono',monospace; font-variant-numeric:tabular-nums; }
+.acx-select { height:46px; border:2px solid hsl(36 14% 62%); border-radius:9px; padding:0 10px; font-size:17px; font-weight:700; background:hsl(42 40% 99%); }
+.acx-empty { padding:28px 12px; text-align:center; font-size:17px; font-weight:600; color:hsl(222 15% 38%); border:2px dashed hsl(36 16% 76%); border-radius:10px; }
+@keyframes acx-rise { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:none; } }
+@keyframes acx-sh { to { background-position:-200% 0; } }
+@media (prefers-reduced-motion: reduce) { .acx-card, .acx-skel { animation:none; } }

@@ -1,0 +1,137 @@
+/* 촬영창에만 적용한다. 공통 모달과 인쇄 문서에는 적용하지 않는다. */
+.k99-capture-studio[role="dialog"] {
+  width: 98vw;
+  max-width: 1520px;
+  height: 96dvh;
+}
+/* 줄바꿈된 제목과 60px 닫기 버튼까지 실제 헤더 높이에 포함한다. */
+.k99-capture-studio > .k99-dialog-scroll > div.h-12 {
+  height: auto;
+  flex-wrap: wrap;
+  padding-block: 8px;
+}
+.k99-capture-studio .k99-studio-close { margin-left: auto; }
+@layer k99-legibility {
+  @media screen {
+    .k99-capture-studio[role="dialog"] { max-height: 96dvh !important; }
+  }
+}
+.k99-capture-studio .k99-studio-connection {
+  flex-shrink: 0;
+  padding: 6px 16px;
+  border-bottom: 1px solid #ffffff1a;
+  background: #ffffff08;
+}
+.k99-capture-studio summary { cursor: pointer; font-weight: 600; }
+.k99-capture-studio .k99-studio-connection-details {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  max-height: 150px;
+  overflow: auto;
+  margin-top: 6px;
+  overflow-wrap: anywhere;
+}
+.k99-capture-studio .k99-studio-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 310px;
+  gap: 10px;
+  padding: 10px;
+  overflow: hidden;
+}
+.k99-capture-studio .k99-studio-work {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  min-height: 0;
+}
+.k99-capture-studio .k99-studio-preview {
+  flex: 1;
+  min-height: 180px;
+  border: 1px solid #ffffff29;
+  border-radius: 9px;
+}
+.k99-capture-studio .k99-studio-bottom {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+}
+.k99-capture-studio .k99-studio-items { min-width: 0; }
+.k99-capture-studio .k99-studio-item-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-height: 110px;
+  overflow: auto;
+  padding: 2px;
+}
+.k99-capture-studio .k99-studio-item-list button {
+  min-height: 40px;
+  max-width: 180px;
+  border: 1px solid #ffffff40;
+  align-items: center;
+}
+.k99-capture-studio .k99-studio-photos {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 12px;
+  padding: 10px;
+  border: 1px solid #ffffff29;
+  border-radius: 9px;
+  background: #ffffff08;
+  min-width: 0;
+}
+.k99-capture-studio .k99-studio-photo-actions {
+  flex: 0 0 270px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.k99-capture-studio .k99-studio-photo-actions button { min-height: 40px; padding: 5px 8px; }
+.k99-capture-studio .k99-studio-photo-list {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow: auto;
+  min-width: 0;
+  flex: 1;
+  padding-bottom: 2px;
+}
+.k99-capture-studio .k99-studio-photo-list a { flex: 0 0 68px; height: 68px; }
+.k99-capture-studio .k99-studio-photos-empty { flex: 1; min-height: 68px; padding: 8px; }
+.k99-capture-studio .k99-studio-classification {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  overflow: auto;
+  padding: 10px;
+  border: 1px solid #ffffff29;
+  border-radius: 9px;
+}
+.k99-capture-studio .k99-studio-classification > * { flex-shrink: 0; }
+@media (min-width: 901px) and (max-height: 700px) {
+  /* 헤더가 두 줄이 되는 낮은 창에서도 기존 촬영 조작부에 스크롤로 닿게 한다. */
+  .k99-capture-studio .k99-studio-main { overflow-y: auto; }
+  .k99-capture-studio .k99-studio-work { min-height: 570px; }
+}
+@media (max-width: 1150px) {
+  .k99-capture-studio .k99-studio-main { grid-template-columns: minmax(0, 1fr) 285px; }
+  .k99-capture-studio .k99-studio-bottom { grid-template-columns: 1fr; gap: 6px; }
+  .k99-capture-studio .k99-studio-item-list { max-height: 48px; }
+  .k99-capture-studio .k99-studio-controls { justify-content: center; }
+  .k99-capture-studio .k99-studio-photo-actions { flex-basis: 200px; }
+}
+@media (max-width: 900px) {
+  .k99-capture-studio .k99-studio-main { display: flex; flex-direction: column; overflow: auto; }
+  .k99-capture-studio .k99-studio-work { min-height: 570px; flex-shrink: 0; }
+  .k99-capture-studio .k99-studio-classification { overflow: visible; flex-shrink: 0; }
+  .k99-capture-studio .k99-studio-connection-details { grid-template-columns: 1fr; }
+  .k99-capture-studio .k99-studio-controls { flex-wrap: wrap; }
+  .k99-capture-studio .k99-studio-photos { align-items: stretch; flex-direction: column; }
+  .k99-capture-studio .k99-studio-photo-actions { flex-basis: auto; }
+  .k99-capture-studio .k99-studio-photo-list { flex-basis: 70px; }
+}

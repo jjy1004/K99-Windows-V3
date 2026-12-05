@@ -1,0 +1,16 @@
+{
+  "id": "./",
+  "name": "세탁박사 스마트 접수",
+  "short_name": "세탁박사",
+  "lang": "ko-KR",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#D61F2C",
+  "theme_color": "#D61F2C",
+  "icons": [
+    { "src": "icons/setakbaksa-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/setakbaksa-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/setakbaksa-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

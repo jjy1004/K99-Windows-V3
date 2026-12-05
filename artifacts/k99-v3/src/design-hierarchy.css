@@ -1,0 +1,141 @@
+/* 화면 위계 전용. 인쇄 문서·접수증 이미지·촬영창·고객 가격 안내 화면은 대상에서 제외한다.
+   legibility 레이어의 !important 를 이기기 위해 같은 레이어 안, 뒤 순서로 선언한다. */
+@layer k99-legibility {
+  @media screen {
+    :root {
+      --dh-navy: 222 52% 17%; --dh-navy-2: 222 44% 26%;
+      --dh-cream: 44 62% 93%; --dh-cream-line: 36 40% 62%;
+      --dh-blue: 214 70% 26%; --dh-blue-bg: 212 60% 95%; --dh-blue-line: 212 42% 70%;
+      --dh-green: 158 58% 21%; --dh-green-bg: 145 42% 94%; --dh-green-line: 150 30% 64%;
+      --dh-brown: 24 58% 27%; --dh-apricot-bg: 28 82% 94%; --dh-apricot-line: 26 52% 66%;
+      --dh-ink: 222 40% 12%;
+    }
+
+    /* 1줄: 주요 메뉴 — 진한 남색 바탕 */
+    .k99-mainnav-row, header > div:has(> div > nav[aria-label="주요 화면"]) { background:hsl(var(--dh-navy)) !important; border-color:hsl(var(--dh-navy-2)) !important; }
+    header nav[aria-label="주요 화면"] a {
+      background:hsl(var(--dh-navy-2)) !important; color:hsl(44 60% 96%) !important;
+      border:2px solid hsl(222 30% 48%) !important; font-weight:800 !important;
+    }
+    header nav[aria-label="주요 화면"] a:hover { background:hsl(222 40% 32%) !important; border-color:hsl(44 70% 80%) !important; }
+    header nav[aria-label="주요 화면"] a[aria-current="page"] {
+      background:hsl(44 70% 92%) !important; color:hsl(var(--dh-navy)) !important;
+      border:3px solid hsl(40 80% 58%) !important; box-shadow:inset 0 -5px 0 hsl(40 80% 52%);
+    }
+    header nav[aria-label="주요 화면"] a:focus-visible { outline-color:hsl(40 90% 62%); }
+
+    /* 2줄: 실행 도구 — 밝은 크림 바탕, 외곽선 도구 */
+    .ki-brandbar, .k99-toolrow { background:hsl(var(--dh-cream)) !important; color:hsl(var(--dh-ink)) !important; border-bottom:2px solid hsl(var(--dh-cream-line)) !important; }
+    .ki-brandbar .ki-eco, .k99-toolrow .tool-btn {
+      background:hsl(42 60% 99%) !important; color:hsl(var(--dh-ink)) !important;
+      border:2px solid hsl(var(--dh-brown)) !important; border-radius:9px; font-weight:700;
+    }
+    .k99-toolrow .tool-btn { padding:0 14px; }
+    .ki-brandbar .ki-eco:hover, .k99-toolrow .tool-btn:hover { background:hsl(40 70% 88%) !important; }
+    .ki-brandbar .ki-eco svg, .k99-toolrow .tool-btn svg { color:hsl(var(--dh-brown)) !important; }
+    :is(.ki-brandbar,.k99-toolrow) [data-testid^="button-eco-명품"] { background:hsl(var(--dh-navy)) !important; color:white !important; }
+    :is(.ki-brandbar,.k99-toolrow) [data-testid^="button-eco-명품"] svg { color:white !important; }
+    :is(.ki-brandbar,.k99-toolrow) [data-testid="button-eco-AI 세탁 처방"] { color:hsl(var(--dh-green)) !important; border-color:hsl(var(--dh-green)) !important; }
+    :is(.ki-brandbar,.k99-toolrow) [data-testid="button-eco-AI 세탁 처방"] svg { color:hsl(var(--dh-green)) !important; }
+    .k99-toolrow .k99-toolrow-note { color:hsl(var(--dh-ink)); }
+
+    /* 접수 3구역: .ki-grid 자식(왼쪽 묶음/가운데 Sector 2/오른쪽 묶음) + Sector 선택자 */
+    .k99-intake [data-testid="sector-1"] { --sec:var(--dh-blue); background:hsl(var(--dh-blue-bg)) !important; border:2px solid hsl(var(--dh-blue-line)) !important; }
+    .k99-intake [data-testid="sector-2"] { --sec:var(--dh-green); background:hsl(var(--dh-green-bg)) !important; border:2px solid hsl(var(--dh-green-line)) !important; }
+    .k99-intake [data-testid="sector-3"] { --sec:var(--dh-brown); background:hsl(var(--dh-apricot-bg)) !important; border:2px solid hsl(var(--dh-apricot-line)) !important; }
+    .k99-intake .ki-grid > :nth-child(1) > section:not(.sector) { background:hsl(var(--dh-blue-bg)); border:2px solid hsl(var(--dh-blue-line)); --sec:var(--dh-blue); }
+    .k99-intake .ki-grid > :nth-child(3) > section:not(.sector) { background:hsl(var(--dh-apricot-bg)); border:2px solid hsl(var(--dh-apricot-line)); --sec:var(--dh-brown); }
+    .k99-intake .ki-grid > :nth-child(1) > section { --sec:var(--dh-blue) !important; background:hsl(var(--dh-blue-bg)) !important; border-color:hsl(var(--dh-blue-line)) !important; }
+    .k99-intake .ki-grid > :nth-child(3) > section { --sec:var(--dh-brown) !important; background:hsl(var(--dh-apricot-bg)) !important; border-color:hsl(var(--dh-apricot-line)) !important; }
+    .k99-intake .sector::before { width:6px; top:0; bottom:0; border-radius:10px 0 0 10px; }
+    /* 제목 바: Sector 첫 줄을 진한 색 띠로 */
+    .k99-intake .sector > div:first-child {
+      margin:0 0 2px !important; padding:10px 12px !important; border-radius:6px;
+      max-width:100%; box-sizing:border-box; flex-wrap:wrap !important; row-gap:4px;
+      background:hsl(var(--sec)); color:hsl(44 60% 97%);
+    }
+    .k99-intake .sector > div:first-child h2 { font-size:21px !important; font-weight:800 !important; color:inherit; flex-shrink:0; }
+    .k99-intake .sector > div:first-child > span:not(.sector-badge) { color:hsl(44 60% 94%) !important; font-size:16px !important; max-width:100%; white-space:normal; overflow-wrap:anywhere; }
+    .k99-intake .sector > div:first-child .sector-badge { background:hsl(44 60% 96%); color:hsl(var(--sec)); }
+
+    /* 입력: 흰 바탕·진한 외곽선, 구역색 포커스 */
+    .k99-intake .field { background:hsl(42 50% 99.5%) !important; color:hsl(var(--dh-ink)); font-size:18px !important; border-color:hsl(222 22% 38%) !important; }
+    .k99-intake .sector .field:focus { border-color:hsl(var(--sec)) !important; box-shadow:0 0 0 3px hsl(var(--sec) / .22); }
+    .k99-intake .label { color:hsl(var(--dh-ink)) !important; font-weight:700; }
+    @media (min-width:1024px) and (max-width:1350px) {
+      .k99-intake [data-testid="sector-1"] .grid-cols-2 { grid-template-columns:minmax(0,1fr) !important; }
+    }
+    .k99-intake .ki-well, .k99-intake .ki-card-soft, .k99-intake .ki-panel { background:hsl(42 50% 99%); }
+
+    /* 버튼 위계: 주요=채움, 보조=밝은 바탕+진한 외곽선 */
+    .k99-intake .sector .chip, .k99-intake .sector .act-btn:not(.primary), .k99-intake .ki-big:not(.ki-big-primary) {
+      background:hsl(42 50% 99.5%) !important; color:hsl(var(--dh-ink)) !important;
+      border:2px solid hsl(var(--sec, var(--dh-navy))) !important;
+    }
+    .k99-intake .sector .chip[data-on="true"], .k99-intake .ki-seg[data-on="true"], .k99-intake .sector .act-btn[data-on="true"] {
+      background:hsl(var(--sec)) !important; color:hsl(44 60% 97%) !important; border-color:hsl(var(--sec)) !important;
+      box-shadow:inset 0 0 0 2px hsl(44 60% 97%);
+    }
+    .k99-intake .act-btn.primary, .k99-intake .ki-add, .k99-intake .ki-big-primary {
+      background:hsl(var(--sec, var(--dh-green))) !important; color:hsl(44 60% 97%) !important; border:2px solid hsl(var(--dh-ink)) !important;
+    }
+    .k99-intake .ki-big-primary { box-shadow:0 3px 0 hsl(var(--dh-ink)); font-size:21px !important; }
+    .k99-intake .sector .chip:hover:not(:disabled), .k99-intake .sector .act-btn:not(.primary):hover:not(:disabled) { background:hsl(var(--sec) / .1) !important; }
+    /* 촬영: 가운데 문서 흐름 그대로, 녹색 채움으로 주요 행동 표시 */
+    .k99-intake [data-testid="button-capture"] {
+      background:hsl(var(--dh-green)) !important; color:hsl(44 60% 97%) !important; border:3px solid hsl(var(--dh-ink)) !important;
+    }
+
+    /* 공통 화면(접수 외) 버튼 위계 — 메인 영역·일반 모달만, 보호 창 제외 */
+    main :is(.chip[data-on="true"], .kg-act-primary, .kg-act-blue) { border-color:hsl(var(--dh-ink)) !important; }
+    main :is(.chip:not([data-on="true"]), .kg-back, .kg-act:not(.kg-act-primary):not(.kg-act-blue):not(.kg-act-warn)) { background:hsl(42 50% 99.5%); color:hsl(var(--dh-ink)); }
+    [role="dialog"]:not(.k99-capture-studio):not(:has([data-testid="voucher-certificate-card"])):not(:has(iframe)) :is(.chip, .ki-tool):not(:disabled) {
+      border-color:hsl(var(--dh-navy)) !important; color:hsl(var(--dh-ink));
+    }
+
+    /* 접수 도구줄에만 적용한다. 연락처·카카오톡·일기 등의 동작과 다른 화면은 유지한다. */
+    .k99-shell .k99-intake-tools > :is(.ki-eco,[data-testid="button-header-contacts-vcf"]),
+    .k99-shell .k99-intake-social > :is(a,button) {
+      box-sizing:border-box;
+      height:80px !important; min-height:80px !important; max-height:80px !important;
+      padding-block:8px !important;
+    }
+    .k99-shell .k99-intake-tools > .ki-eco {
+      flex:0 0 240px !important; width:240px !important;
+      min-width:240px !important; max-width:240px !important;
+      justify-content:center; gap:8px;
+    }
+    .k99-shell .k99-intake-tools > .ki-eco > span,
+    .k99-shell .k99-intake-tools > .ki-eco > span > span:first-child {
+      font-size:18px !important; line-height:1.3 !important;
+    }
+    .k99-shell .k99-intake-tools svg.lucide {
+      width:24px !important; height:24px !important; flex-shrink:0;
+    }
+    /* 완성·출고에만 최소 폭을 확보해 두 작업을 한 줄에 표시한다. */
+    .k99-delivery-page .kg-grid { grid-template-columns:repeat(8,minmax(196px,1fr)) !important; min-width:1624px !important; }
+    .k99-delivery-page .k99-delivery-actions { display:flex; flex-wrap:nowrap; align-items:stretch; gap:4px; width:100%; min-width:0; }
+    .k99-delivery-page .k99-delivery-actions > button {
+      flex:1 1 0; min-width:0; white-space:nowrap !important;
+      padding:5px 2px !important; gap:2px !important;
+    }
+    .k99-delivery-page .k99-delivery-actions > button > svg {
+      width:14px !important; height:14px !important;
+    }
+
+    /* 고정 헤더 여백은 실제 높이에 맞추며 업무 입력·처리 자체는 변경하지 않는다. */
+    .k99-shell-main :is(input,textarea,select,[contenteditable="true"]):not([role="dialog"] *,[role="alertdialog"] *) {
+      scroll-margin-top:calc(var(--k99-header-height,100px) + 12px);
+    }
+    @media (max-width:1023px) {
+      .k99-shell .k99-intake-tools-row { flex-wrap:wrap !important; overflow-x:visible !important; }
+      .k99-shell .k99-intake-brand-title { flex:1 1 210px !important; }
+      .k99-shell .k99-intake-tools { order:2; flex:1 1 100% !important; flex-wrap:wrap !important; min-width:0; }
+      .k99-shell .k99-intake-tools-row > [data-testid="social-shortcuts"] { order:1; }
+      .k99-shell .k99-intake-tools > .ki-eco { flex:1 1 220px; min-width:0; max-width:100%; }
+      .k99-shell .k99-toolrow > div { flex-wrap:wrap !important; gap:8px !important; padding-block:8px !important; overflow-x:visible !important; }
+      .k99-shell .k99-toolrow .tool-btn { max-width:100%; height:auto !important; padding-block:8px !important; white-space:normal !important; }
+      .k99-shell .k99-toolrow-note { flex-basis:100%; padding-left:0 !important; }
+    }
+  }
+}

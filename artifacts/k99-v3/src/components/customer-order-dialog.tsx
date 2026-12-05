@@ -1,0 +1,79 @@
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { useWorkspace, useRefresh } from "@/hooks/use-k99";
+import { errMsg, fmtPhone, STATUS_LABEL, won } from "@/lib/k99";
+import { useUpdateOrder } from "@workspace/api-client-react";
+import { useToast } from "@/hooks/use-toast";
+import { useState } from "react";
+import { MessageDialog } from "@/components/message-dialog";
+import { CaptureSetupDialog, CaptureStudio, type CaptureTarget } from "@/components/capture";
+import { OrderPaymentBadge } from "@/components/order-payment";
+import { InspectionMessageComposer } from "@/components/inspection-message-composer";
+import { DeliveryMessageComposer } from "@/components/delivery-message-composer";
+import { Camera } from "lucide-react";
+import { ComparisonDialog } from "@/components/comparison-dialog";
+import { ManualTagNumbers } from "@/components/manual-tag-numbers";
+
+export function CustomerCaution({ note, testId = "customer-card-caution" }: { note: string; testId?: string }) {
+  return <div className="rounded-md border border-[hsl(var(--brass))] bg-accent p-3 text-[hsl(30_60%_24%)]" data-testid={testId}>
+    <h3 className="text-[12px] font-semibold">▲ 특이사항</h3>
+    <p className="mt-1 whitespace-pre-wrap break-words text-[13px]">{note || "등록된 특이사항이 없습니다."}</p>
+  </div>;
+}
+
+export function CustomerOrderDialog({ orderId, onClose, inspection = false }: { orderId: string; onClose: () => void; inspection?: boolean }) {
+  const q = useWorkspace();
+  const [setup, setSetup] = useState(false);
+  const [studio, setStudio] = useState<CaptureTarget | null>(null);
+  const [message, setMessage] = useState(false);
+  const [delivery, setDelivery] = useState<boolean | null>(null);
+  const [comparison, setComparison] = useState(false);
+  const update = useUpdateOrder(), refresh = useRefresh(), { toast } = useToast();
+  const order = q.data?.orders.find(o => o.id === orderId);
+  const customer = q.data?.customers.find(c => c.id === order?.customerId);
+  const workflowMessage = inspection || order?.status === "ready" || order?.status === "delivered";
+  if (comparison && order) return <ComparisonDialog order={order} onClose={() => setComparison(false)} />;
+  return <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
+    <DialogContent className="w-[96vw] max-w-[1080px] max-h-[90dvh] gap-3 overflow-y-auto bg-card p-4 sm:p-5">
+      <div className="flex items-center gap-3"><DialogTitle className="text-[17px]">고객 카드 · {order?.customerName ?? "불러오는 중"}</DialogTitle></div>
+      <DialogDescription className="text-[12px]">왼쪽 특이사항은 접수 당시 문구가 아닌 고객 정보의 최신 기록입니다.</DialogDescription>
+      {q.isError ? <div role="alert" className="text-[13px]">고객 정보를 불러오지 못했습니다. <button className="chip" onClick={() => q.refetch()}>다시 시도</button></div>
+        : !order || !customer ? <p className="text-[13px]">{q.isFetching ? "고객 정보를 불러오고 있습니다." : "해당 고객 또는 접수 정보를 찾을 수 없습니다."}</p>
+          : <div className="grid items-start gap-4 md:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]" data-testid="customer-order-card">
+            <aside className="min-w-0 space-y-2 rounded-lg border bg-muted/25 p-3">
+              <h2 className="text-[15px] font-semibold break-all">{customer.name}</h2>
+              <p className="num text-[13px]">{fmtPhone(customer.phone)}</p>
+              {customer.address && <p className="text-[12px] break-words text-muted-foreground">{customer.address}</p>}
+              <CustomerCaution note={customer.note} />
+              {inspection && <InspectionMessageComposer key={order.id} orderId={order.id} name={order.customerName} recipient={order.customerPhone} number={order.number} amount={order.total} />}
+              {!inspection && (order.status === "ready" || order.status === "delivered") && <DeliveryMessageComposer key={order.id} orderId={order.id} name={order.customerName} recipient={order.customerPhone} number={order.number} amount={order.total} createdAt={order.createdAt} />}
+            </aside>
+            <section className="min-w-0 space-y-3">
+              <div><p className="text-[12px] text-muted-foreground">접수번호 · {STATUS_LABEL[order.status]}</p><p className="num text-[14px] font-semibold">{order.manualTag ? `수기 접수번호 ${order.manualTag.customerNumber}` : order.number}</p></div>
+              <table className="kg-price w-full" data-testid="table-item-prices"><thead><tr className="text-muted-foreground border-b"><th className="text-left font-medium">품목</th><th className="text-right font-medium">단가</th><th className="text-right font-medium">수량</th><th className="text-right font-medium">소계</th></tr></thead>
+                <tbody className="divide-y">{order.items.map(item => <tr key={item.id} data-testid={`row-item-${item.id}`}>
+                  <td className="break-words">{item.name}<ManualTagNumbers order={order} item={item} />{item.note && <span className="block text-[11.5px] text-muted-foreground">{item.note}</span>}</td>
+                  <td className="text-right num">{won(item.price)}</td><td className="text-right num">{item.quantity}</td><td className="text-right num font-semibold">{won(item.price * item.quantity)}</td>
+                </tr>)}</tbody></table>
+              <p className="text-right text-[16px] font-semibold num">{won(order.total)}</p>
+              <OrderPaymentBadge order={order} />
+              {order.historyImport && <p className="text-sm" data-testid="imported-history-details">엑셀 원본 방문수: {order.historyImport.visits ?? "미기재"} · 과거 품목·금액 조회용이며 새 수납·정액권 차감은 하지 않습니다.{!order.historyImport.receiptDateKnown && " 원접수일은 미기재로, 원본에 있는 완성일/출고일을 정렬 기준으로 사용했습니다."}<span className="block">{order.note}</span></p>}
+              <div className="flex items-center gap-2 text-sm"><label className="flex items-center gap-2"><input type="checkbox" checked={delivery ?? order.delivery ?? false} onChange={e => setDelivery(e.target.checked)} disabled={update.isPending} />배달 여부</label><button className="chip" disabled={update.isPending || delivery === null || delivery === !!order.delivery} onClick={() => {
+                update.mutate({ id: order.id, data: { delivery: delivery ?? false } }, {
+                  onSuccess: async () => { await refresh(); setDelivery(null); toast({title:"배달 여부를 저장했습니다"}); },
+                  onError: e => toast({ variant: "destructive", title: "배달 여부 저장 실패", description: errMsg(e) }),
+                });
+              }}>배달 구분 저장</button></div>
+              <div className="flex flex-wrap gap-2">{!workflowMessage && <button className="chip" onClick={() => setMessage(true)}>안내 문구</button>}<button className="chip" onClick={() => setSetup(true)} data-testid="button-order-comparison-capture">완성·추가 촬영</button></div>
+              {!inspection && (order.status === "ready" || order.status === "delivered") && <button type="button" className="chip inline-flex items-center justify-center gap-2 !min-h-10 w-full" onClick={() => setComparison(true)} data-testid="button-open-before-after"><Camera className="h-4 w-4" />세탁 전후 촬영</button>}
+              {order.note && <div className="rounded-md border p-3 text-[12px]"><p className="mb-1 text-muted-foreground">접수 당시 메모</p><p className="whitespace-pre-wrap break-words">{order.note}</p></div>}
+            </section>
+          </div>}
+      <div className="flex justify-end"><button type="button" className="chip" onClick={onClose}>닫기</button></div>
+    </DialogContent>
+    {order && q.data && <>
+      {!workflowMessage && <MessageDialog open={message} onOpenChange={setMessage} orderId={order.id} name={order.customerName} number={order.number} store={q.data.settings.storeName} phone={q.data.settings.phone} amount={order.total} recipient={order.customerPhone} />}
+      <CaptureSetupDialog order={order} open={setup} onOpenChange={setSetup} footKey={q.data.settings.footswitchKey} defaultKind="comparison" onStart={target => { setSetup(false); setStudio(target); }} />
+      {studio && <CaptureStudio order={order} initial={studio} footKey={q.data.settings.footswitchKey} open onClose={() => setStudio(null)} />}
+    </>}
+  </Dialog>;
+}

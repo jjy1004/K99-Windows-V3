@@ -1,0 +1,455 @@
+import "./capture-layout.css";
+import { koreanSystemMessage } from "@/lib/korean-system-message";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import QRCode from "qrcode";
+import { Camera, ZoomIn, ZoomOut, SkipForward, QrCode, Upload, X, Loader2, CameraOff, Check } from "lucide-react";
+import { useSaveCapture, useCreateMobileSession, useGetCaptureStorage, useUpdateOrder, getGetCaptureStorageQueryKey, getGetPendingAutoTagsQueryKey, type Order, type Photo } from "@workspace/api-client-react";
+import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { useToast } from "@/hooks/use-toast";
+import { useRefresh, useWorkspace } from "@/hooks/use-k99";
+import { useCaptureFootswitch } from "@/hooks/use-capture-footswitch";
+import { CaptureInputSignal } from "./capture-input-signal";
+import { CaptureTroubleshooting } from "@/components/capture-troubleshooting";
+import { AutoTagHistory } from "@/components/auto-tag-delivery";
+import { CaptureCompletionControl } from "@/components/capture-completion-control";
+import { openPreferredCamera, requestIriun } from "@/lib/iriun";
+import type { IriunLaunchStatus } from "@workspace/api-client-react";
+import { errMsg, fileToDataUrl, fmtDate } from "@/lib/k99";
+import { mobileCaptureUrl } from "@/lib/mobile-capture-url";
+
+const MATERIALS = ["면", "울", "실크", "나일론", "가죽", "폴리에스테르"];
+const COLORS = [{ name: "흰색", hex: "#fff" }, { name: "유색", hex: "#31539a" }];
+
+export type CaptureTarget = { itemId: string; material: string; color: string; autoShoot?: boolean; kind?: "intake" | "comparison" };
+
+function useCaptureStorage(open: boolean) {
+  return useGetCaptureStorage({ query: { queryKey: getGetCaptureStorageQueryKey(), enabled: open, staleTime: 0, refetchInterval: open ? 10000 : false } });
+}
+
+function Swatch({ hex }: { hex: string }) {
+  return <span className="inline-block w-3.5 h-3.5 rounded-full border border-black/15" style={{ background: hex }} />;
+}
+
+export function MaterialColorPicker({ material, color, onMaterial, onColor }: { material: string; color: string; onMaterial: (v: string) => void; onColor: (v: string) => void }) {
+  return (
+    <div className="space-y-3">
+      <div>
+        <div className="label mb-1.5">섬유 소재</div>
+        <div className="flex flex-wrap gap-1.5">
+          {MATERIALS.map((m) => (
+            <button type="button" key={m} className="chip inline-flex items-center gap-1" aria-pressed={material === m} data-on={material === m} onClick={() => onMaterial(material === m ? "" : m)} data-testid={`chip-material-${m}`}>{material === m && <Check className="w-4 h-4" />}{m}</button>
+          ))}
+        </div>
+      </div>
+      <div>
+        <div className="label mb-1.5">색상</div>
+        <div className="flex flex-wrap gap-1.5">
+          {COLORS.map((c) => (
+            <button type="button" key={c.name} className="chip inline-flex items-center gap-1.5" aria-pressed={color === c.name} data-on={color === c.name} onClick={() => onColor(color === c.name ? "" : c.name)} data-testid={`chip-color-${c.name}`}>
+              {color === c.name && <Check className="w-4 h-4" />}
+              <Swatch hex={c.hex} />
+              {c.name}
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function CaptureSetupDialog({ order, open, onOpenChange, onStart, busy, footKey, selectedItemId, defaultKind = "intake" }: { order: Order | null; open: boolean; onOpenChange: (v: boolean) => void; onStart: (t: CaptureTarget) => void; busy?: boolean; footKey: string; selectedItemId?: string | null; defaultKind?: "intake" | "comparison" }) {
+  const starting = useRef(false);
+  const { toast } = useToast();
+  // 중간 선택창 없이 기존 촬영창으로 연결한다. 촬영·저장·장치 처리는 촬영창이 그대로 담당한다.
+  useEffect(() => {
+    if (!open) { starting.current = false; return; }
+    if (!order || busy || starting.current) return;
+    const first = order.items.find(i => i.id === selectedItemId) ?? order.items[0];
+    starting.current = true;
+    if (!first) {
+      onOpenChange(false);
+      toast({ title: "촬영할 품목을 먼저 추가하세요" });
+      return;
+    }
+    onStart({ itemId: first.id, material: first.material || "", color: first.color || "", autoShoot: false, kind: defaultKind });
+  }, [open, order, busy, selectedItemId, defaultKind, onStart, onOpenChange, toast]);
+  return null;
+}
+
+export function CaptureStudio({ order, initial, footKey, open, onClose, onComplete }: { order: Order; initial: CaptureTarget; footKey: string; open: boolean; onClose: (target: CaptureTarget) => void; onComplete?: (order: Order) => void }) {
+  const preferences = useWorkspace().data?.settings;
+  const zoomStep = preferences?.captureZoomStep ?? 0.25;
+  const zoomIn = () => setZoom(z => z >= 4 ? 1 : Math.min(4, +(z + zoomStep).toFixed(2)));
+  const [notice, setNotice] = useState<{ title: string; description?: string; variant?: "destructive"; itemId?: string } | null>(null);
+  const notify = useCallback((value: NonNullable<typeof notice>) => setNotice(value), []);
+  const refresh = useRefresh();
+  const tagQueries = useQueryClient();
+  const save = useSaveCapture();
+  const updateMetadata = useUpdateOrder();
+  const orderRef = useRef(order);
+  const receivedOrder = useRef(order);
+  if (receivedOrder.current !== order) {
+    receivedOrder.current = order;
+    orderRef.current = order;
+  }
+  const metadata = useRef(new Map<string, { material: string; color: string }>());
+  const mobile = useCreateMobileSession();
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const studioRef = useRef<HTMLDivElement>(null);
+  const saveQueue = useRef<Promise<void>>(Promise.resolve());
+  const queued = useRef(0);
+  const finishing = useRef(false), readingFiles = useRef(0);
+  const autoShot = useRef(false);
+  const [frameReady, setFrameReady] = useState(false);
+  const storage = useCaptureStorage(open);
+  const [camState, setCamState] = useState<"starting" | "live" | "unavailable">("starting");
+  const [camError, setCamError] = useState("");
+  const [iriunStatus, setIriunStatus] = useState<IriunLaunchStatus | null>(null);
+  const [cameraInfo, setCameraInfo] = useState<{ label: string; iriun: boolean } | null>(null);
+  const [zoom, setZoom] = useState(1);
+  const [target, setTarget] = useState<CaptureTarget>(initial);
+  const targetRef = useRef<CaptureTarget>(initial);
+  const selectTarget = useCallback((value: CaptureTarget) => {
+    // 키 입력 직후 React가 다시 그리기 전에도 촬영은 새 품목을 참조한다.
+    targetRef.current = value;
+    setTarget(value);
+  }, []);
+  const [saved, setSaved] = useState<Photo[]>([]);
+  const [flash, setFlash] = useState(0);
+  const [retry, setRetry] = useState(0);
+  const [qr, setQr] = useState<{ img: string; url: string; expiresAt: string; label: string } | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    setCamState("starting");
+    setFrameReady(false);
+    setCameraInfo(null);
+    setIriunStatus(null);
+    void (async () => {
+        try {
+          const result = await requestIriun();
+          if (cancelled) return;
+          setIriunStatus(result);
+        } catch {
+          if (cancelled) return;
+          setIriunStatus({ state: "failed", positioned: false, message: "Iriun 실행 상태 요청에 실패했습니다. 로컬 서버 연결과 PC 프로그램을 확인해 주세요." });
+        }
+        if (cancelled) return;
+        if (!navigator.mediaDevices?.getUserMedia) {
+          setCamState("unavailable");
+          setCamError("이 브라우저 또는 접속 환경(HTTPS 아님)에서는 카메라를 사용할 수 없습니다.");
+          return;
+        }
+        const camera = await openPreferredCamera(navigator.mediaDevices, () => cancelled);
+        if (cancelled) { camera.stream.getTracks().forEach(t => t.stop()); return; }
+        streamRef.current = camera.stream;
+        setCameraInfo({ label: camera.label, iriun: camera.iriun });
+        if (videoRef.current) { videoRef.current.srcObject = camera.stream; void videoRef.current.play().catch(() => undefined); }
+        setCamState("live");
+      })()
+      .catch((e: unknown) => {
+        if (cancelled) return;
+        const name = e instanceof DOMException ? e.name : "";
+        setCamState("unavailable");
+        setCamError(
+          name === "NotAllowedError" ? "카메라 권한이 거부되었습니다. 브라우저 주소창의 권한 설정에서 허용해 주세요."
+          : name === "NotFoundError" ? "연결된 카메라를 찾지 못했습니다."
+          : name === "NotReadableError" ? "다른 프로그램이 카메라를 사용 중입니다."
+          : "카메라를 시작하지 못했습니다. Iriun 휴대폰·PC 연결을 확인한 뒤 카메라를 다시 켜 주세요.",
+        );
+      });
+    return () => {
+      cancelled = true;
+      streamRef.current?.getTracks().forEach((t) => t.stop());
+      streamRef.current = null;
+    };
+  }, [open, retry]);
+
+  const item = order.items.find((i) => i.id === target.itemId);
+  const idx = order.items.findIndex((i) => i.id === target.itemId);
+  const allPhotos = useMemo(() => {
+    const map = new Map<string, Photo>();
+    [...order.photos, ...saved].forEach((p) => map.set(p.id, p));
+    return [...map.values()];
+  }, [order.photos, saved]);
+  const photos = allPhotos.filter((p) => p.itemId === target.itemId);
+  const targetReady = !!(target.material && target.color);
+  // 대상이 바뀌면 이전 QR은 폐기
+  useEffect(() => { setQr(null); }, [target.itemId, target.material, target.color, target.kind]);
+  const goItem = useCallback((id: string) => {
+    const n = orderRef.current.items.find((i) => i.id === id);
+    if (!n) return;
+    selectTarget({ itemId: n.id, ...(metadata.current.get(n.id) ?? { material: n.material || "", color: n.color || "" }), kind: targetRef.current.kind ?? "intake" });
+    return n;
+  }, [selectTarget]);
+
+  const changeMetadata = (patch: Partial<Pick<CaptureTarget, "material" | "color">>) => {
+    if (finishing.current) return;
+    const next = { ...targetRef.current, ...patch };
+    selectTarget(next);
+    const values = { material: next.material, color: next.color };
+    metadata.current.set(next.itemId, values);
+    queued.current++;
+    saveQueue.current = saveQueue.current.then(async () => {
+      try {
+        const result = await updateMetadata.mutateAsync({ id: order.id, data: {
+          items: orderRef.current.items.map(i => i.id === next.itemId ? { ...i, ...values } : i),
+        } });
+        orderRef.current = result;
+        await refresh();
+      } catch (e) {
+        notify({ variant: "destructive", itemId: next.itemId, title: "소재·색상 저장 실패", description: `${errMsg(e)} · 선택값은 유지했습니다. 다시 선택해 저장해 주세요.` });
+      } finally { queued.current--; }
+    });
+  };
+
+  const upload = useCallback(
+    async (dataUrl: string, capturedTarget: CaptureTarget = targetRef.current) => {
+      if (finishing.current) return;
+      if (!storage.data?.ready || storage.isError) {
+        notify({ title: "사진을 저장하지 않았습니다", description: storage.data?.message ?? "저장 경로를 확인한 뒤 다시 시도해 주세요." });
+        return;
+      }
+      if (!orderRef.current.items.some(i => i.id === capturedTarget.itemId)) {
+        notify({ title: "촬영 품목을 확인해 주세요", description: "선택한 품목을 찾을 수 없어 저장하지 않았습니다. 다른 품목으로 바꾸어 저장하지 않습니다." });
+        return;
+      }
+      if (queued.current >= 5) { notify({ title: "사진 저장을 처리 중입니다", description: "대기 사진 5장을 저장한 뒤 다시 촬영해 주세요." }); return; }
+      // 대기 저장 중 다른 품목으로 이동해도 촬영 순간의 대상은 바뀌지 않는다.
+      const request = { id: order.id, data: { itemId: capturedTarget.itemId, dataUrl, material: capturedTarget.material, color: capturedTarget.color, kind: capturedTarget.kind ?? "intake" } };
+      queued.current++;
+      const task = saveQueue.current.then(async () => {
+        try {
+            const p = await save.mutateAsync(request);
+            setSaved((s) => [...s, p]);
+            if (capturedTarget.kind !== "comparison") void tagQueries.invalidateQueries({ queryKey: getGetPendingAutoTagsQueryKey() })
+              .catch(error => console.warn("K99 촬영 태그 목록 갱신 실패", errMsg(error)));
+            await refresh();
+        } catch (e) {
+        notify({ variant: "destructive", itemId: capturedTarget.itemId, title: "사진 저장 실패", description: errMsg(e) });
+        } finally {
+          queued.current--;
+          if (studioRef.current?.isConnected) studioRef.current.focus({ preventScroll: true });
+        }
+      });
+      saveQueue.current = task;
+      await task;
+    },
+    [save, order.id, refresh, notify, storage.data, storage.isError, tagQueries],
+  );
+
+  const shoot = useCallback(() => {
+    if (finishing.current) return;
+    if (!storage.data?.ready || storage.isError) {
+      notify({ title: "로컬 저장 실행 안내", description: storage.data?.message ?? "저장 경로를 확인하고 있습니다. 확인 후 다시 촬영해 주세요." });
+      studioRef.current?.focus({ preventScroll: true });
+      return;
+    }
+    const v = videoRef.current;
+    if (camState !== "live" || !v || !v.videoWidth) {
+      notify({ title: "촬영할 수 없습니다", description: "카메라 영상이 아직 없습니다. 사진 업로드를 이용하세요." });
+      return;
+    }
+    const w = v.videoWidth / zoom, hgt = v.videoHeight / zoom;
+    const c = document.createElement("canvas");
+    c.width = Math.round(w); c.height = Math.round(hgt);
+    c.getContext("2d")!.drawImage(v, (v.videoWidth - w) / 2, (v.videoHeight - hgt) / 2, w, hgt, 0, 0, c.width, c.height);
+    setFlash((f) => f + 1);
+    const capturedTarget = { ...targetRef.current };
+    void upload(c.toDataURL("image/jpeg", 0.88), capturedTarget);
+  }, [camState, zoom, upload, save.isPending, notify, storage.data, storage.isError]);
+
+  const next = useCallback(() => {
+    const items = orderRef.current.items;
+    const index = items.findIndex(i => i.id === targetRef.current.itemId);
+    if (index < 0) {
+      notify({ title: "촬영 품목을 확인해 주세요", description: "현재 품목을 찾을 수 없습니다. 품목 목록에서 직접 선택해 주세요." });
+      return;
+    }
+    goItem(items[(index + 1) % items.length].id);
+  }, [goItem, notify]);
+
+  useCaptureFootswitch(open, "shoot", footKey, shoot);
+  useCaptureFootswitch(open, "zoom", preferences?.captureZoomKey ?? "F6", zoomIn);
+  useCaptureFootswitch(open, "next", preferences?.captureNextKey ?? "F7", next);
+  useEffect(() => {
+    if (open && initial.autoShoot && !autoShot.current && camState === "live" && frameReady && storage.data) {
+      autoShot.current = true;
+      shoot();
+    }
+  }, [open, initial.autoShoot, camState, frameReady, storage.data, shoot]);
+
+  const connectPhone = () => {
+    if (!storage.data?.ready || storage.isError) { notify({ title: "로컬 실행이 필요합니다", description: storage.data?.message }); return; }
+    const current = targetRef.current;
+    const snap = { ...current, name: orderRef.current.items.find(i => i.id === current.itemId)?.name ?? "" };
+    mobile.mutate(
+      { id: order.id, data: { itemId: current.itemId, material: current.material, color: current.color, kind: current.kind ?? "intake" } },
+      {
+        onSuccess: async (s) => {
+          try {
+            const url = mobileCaptureUrl(s.path, location.origin);
+            const img = await QRCode.toDataURL(url, { margin: 1, width: 220, color: { dark: "#1c2a4a", light: "#fcfbf7" } });
+            setQr({ img, url, expiresAt: s.expiresAt, label: [snap.name, snap.material, snap.color].filter(Boolean).join(" · ") });
+          } catch (e) { notify({ variant: "destructive", title: "휴대폰 연결 주소를 확인해 주세요", description: errMsg(e) }); }
+        },
+        onError: (e) => notify({ variant: "destructive", title: "휴대폰 연결 실패", description: errMsg(e) }),
+      },
+    );
+  };
+
+  const onFiles = async (files: FileList | null) => {
+    if (!files || finishing.current) return;
+    const capturedTarget = { ...targetRef.current };
+    readingFiles.current++;
+    try { for (const f of Array.from(files)) {
+      if (!f.type.startsWith("image/")) { notify({ variant: "destructive", title: "이미지 파일만 올릴 수 있습니다" }); continue; }
+      await upload(await fileToDataUrl(f), capturedTarget);
+    } } finally { readingFiles.current--; }
+    if (fileRef.current) fileRef.current.value = "";
+  };
+  const closeStudio = () => {
+    if (finishing.current) return;
+    if (queued.current > 0 || readingFiles.current > 0) { notify({ title: "사진을 자동 저장 중입니다", description: "대기 사진 저장이 끝난 뒤 촬영창을 닫아 주세요." }); return; }
+    onClose(targetRef.current);
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={(v) => !v && closeStudio()}>
+      <DialogContent ref={studioRef} showCloseButton={false} tabIndex={-1} onOpenAutoFocus={e => { e.preventDefault(); studioRef.current?.focus({ preventScroll: true }); }} className="k99-capture-studio p-0 bg-[hsl(222_30%_12%)] text-[hsl(40_24%_92%)] border-[hsl(222_25%_22%)] flex flex-col gap-0 [&>button]:hidden">
+        <DialogTitle className="sr-only">촬영창</DialogTitle>
+        <DialogDescription className="sr-only">세탁물 촬영 및 저장</DialogDescription>
+        <p className="px-4 py-1.5 bg-white/5 text-xs" data-testid="capture-kind-status">{target.kind === "comparison" ? "완성·세탁 후 사진 → 세탁전후사진 폴더" : "접수·세탁 전 사진 → 고객세탁사진 폴더"} · 3/C/F7/F9 촬영 · 1/A/F6 확대 · 2/B/F8 다음 품목 · 기본키 우선</p>
+        <CaptureInputSignal open={open} />
+        {open && onComplete && initial.kind !== "comparison" && <CaptureCompletionControl order={order}
+          canFinish={() => queued.current === 0 && readingFiles.current === 0}
+          setFinishing={value => { finishing.current = value; }} onComplete={onComplete} />}
+        <div className="flex items-center gap-3 px-4 h-12 border-b border-white/10 text-[12.5px]">
+          <span className="num text-[hsl(var(--brass))]">{order.number}</span>
+          <span>{order.customerName}</span>
+          <span className="opacity-40">|</span>
+          <span className="font-semibold">{item?.name ?? "품목 없음"}</span>
+          <span className={targetReady ? "opacity-70" : "text-[hsl(var(--brass))]"}>{target.material || "소재 미선택"} · {target.color || "색상 미선택"}</span>
+          <span className="num opacity-60">품목 {idx + 1}/{order.items.length}</span>
+          <span className="ml-auto opacity-70">기본 촬영키 <kbd className="num px-1.5 py-0.5 rounded bg-white/10">F7 / F9</kbd> · {storage.data?.ready ? "로컬 자동 저장" : "로컬 저장 미연결"}</span>
+          <CaptureTroubleshooting />
+          <button onClick={closeStudio} aria-label="촬영창 닫기" className="k99-studio-close p-1.5 rounded hover:bg-white/10" data-testid="button-close-studio"><X className="w-[18px] h-[18px]" /></button>
+        </div>
+        <details className="k99-studio-connection">
+          <summary className="flex min-w-0 items-center gap-3">
+            <span className="shrink-0">장치·저장 안내 펼치기</span>
+            <span className="min-w-0 truncate font-semibold" data-testid="capture-save-location"
+              title={target.kind === "comparison" ? storage.data?.comparisonPath : storage.data?.intakePath}>
+              사진 저장 장소: {(target.kind === "comparison" ? storage.data?.comparisonPath : storage.data?.intakePath) || "경로 확인 중"}
+              {!storage.data?.ready && " · 매장 PC 연결 미확인"}
+            </span>
+          </summary>
+          <div className="k99-studio-connection-details">
+            <div role="status" data-testid="studio-storage-status" className="px-3 py-2 text-[12px] bg-amber-100/10">
+              {storage.isError ? "사진 저장 상태 확인 실패 · 서버 연결을 확인하세요. 저장하지 않습니다." : koreanSystemMessage(storage.data?.message ?? "사진 자동 저장 경로 확인 중", "사진 저장 상태를 확인해 주세요.")}
+            </div>
+            <div role="status" data-testid="studio-iriun-status" className="px-3 py-2 text-[11px] bg-white/5 space-y-1">
+              <p>{koreanSystemMessage(iriunStatus?.message ?? "Iriun PC 프로그램 실행 상태 확인 중", "촬영 장치 실행 상태를 확인해 주세요.")}</p>
+              {cameraInfo && <p className={cameraInfo.iriun ? "text-emerald-200" : "text-amber-200"}>현재 영상 장치: {cameraInfo.label}{!cameraInfo.iriun && " · Iriun이 선택되지 않았습니다. 현재 기본 카메라 영상을 사용합니다."}</p>}
+            </div>
+          </div>
+        </details>
+        {notice && (!notice.itemId || notice.itemId === target.itemId) && <div role="alert" data-testid="studio-capture-notice" className="px-4 py-2 border-2 border-amber-300 bg-amber-100 text-amber-950 flex items-start justify-between gap-3">
+          <div><strong>{koreanSystemMessage(notice.title, "촬영 상태를 확인해 주세요.")}</strong>{notice.description && <p>{koreanSystemMessage(notice.description)}</p>}</div>
+          <button type="button" className="shrink-0 underline" onClick={() => setNotice(null)}>안내 닫기</button>
+        </div>}
+        <div className="k99-studio-main flex-1 min-h-0">
+          <div className="k99-studio-work" data-testid="studio-work">
+          <div className="k99-studio-preview relative overflow-hidden bg-black/60 flex items-center justify-center" data-testid="studio-preview">
+            <video ref={videoRef} onLoadedData={() => setFrameReady(true)} playsInline muted className="w-full h-full object-contain max-w-full max-h-full transition-transform duration-200" style={{ transform: `scale(${zoom})`, display: camState === "live" ? "block" : "none" }} />
+            {camState === "starting" && <div className="flex items-center gap-2 opacity-70 text-[13px]"><Loader2 className="w-4 h-4 animate-spin" />카메라 연결 중</div>}
+            {camState === "unavailable" && (
+              <div className="max-w-md text-center px-6">
+                <CameraOff className="w-10 h-10 mx-auto opacity-60" />
+                <p className="mt-3 font-semibold">카메라를 사용할 수 없습니다</p>
+                <p className="text-[12.5px] opacity-70 mt-1">{camError}</p>
+                <p className="text-[12px] opacity-60 mt-3">{storage.data?.ready ? "대신 사진 파일을 올리거나, QR로 휴대폰을 연결해 촬영할 수 있습니다." : "사진 자동 저장은 매장 Windows PC에서 로컬 백엔드를 실행한 뒤 사용할 수 있습니다."}</p>
+                <button disabled={!storage.data?.ready || storage.isError} onClick={() => fileRef.current?.click()} className="mt-4 h-9 px-4 rounded-md bg-[hsl(var(--brass))] text-[hsl(222_34%_12%)] text-[13px] font-semibold inline-flex items-center gap-2 disabled:opacity-40" data-testid="button-upload-fallback"><Upload className="w-[18px] h-[18px]" />사진 업로드</button>
+              </div>
+            )}
+            {flash > 0 && <div key={flash} className="absolute inset-0 bg-white pointer-events-none shutter-flash" />}
+            {save.isPending && <div className="absolute top-3 left-3 text-[12px] bg-black/60 px-2 py-1 rounded inline-flex items-center gap-1.5"><Loader2 className="w-3.5 h-3.5 animate-spin" />저장 중</div>}
+          </div>
+          <div className="k99-studio-bottom" data-testid="studio-progress">
+            <section className="k99-studio-items" data-testid="studio-item-picker">
+              <h3 className="font-semibold mb-2">품목 선택 · {item?.name}</h3>
+              <div className="k99-studio-item-list">
+                {order.items.map((it) => (
+                  <button key={it.id} onClick={() => goItem(it.id)} title={it.name} aria-pressed={it.id === target.itemId}
+                    className={`text-left px-2.5 py-1.5 rounded text-[12.5px] flex justify-between gap-2 transition-colors ${it.id === target.itemId ? "bg-white/12 ring-1 ring-[hsl(var(--brass))]" : "hover:bg-white/5"}`}>
+                    <span className="truncate">{it.name}</span>
+                    <span className="num opacity-60">{allPhotos.filter((p) => p.itemId === it.id).length}</span>
+                  </button>
+                ))}
+              </div>
+            </section>
+            <div className="k99-studio-controls flex items-center gap-2" data-testid="studio-controls">
+              <button className="p-2 rounded-full hover:bg-white/10 disabled:opacity-30" disabled={zoom <= 1} onClick={() => setZoom((z) => Math.max(1, +(z - zoomStep).toFixed(2)))} data-testid="button-zoom-out"><ZoomOut className="w-[18px] h-[18px]" /></button>
+              <span className="num text-[12px] w-12 text-center">{zoom.toFixed(2)}x</span>
+              <button className="p-2 rounded-full hover:bg-white/10 disabled:opacity-30" disabled={zoom >= 4} onClick={zoomIn} data-testid="button-zoom-in"><ZoomIn className="w-[18px] h-[18px]" /></button>
+              <button onClick={shoot} disabled={camState !== "live" || save.isPending} data-testid="button-shoot" aria-label="사진 촬영 · 기본 F7 / F9"
+                className="mx-2 w-14 h-14 rounded-full bg-[hsl(40_30%_96%)] ring-4 ring-white/25 text-[hsl(222_34%_14%)] grid place-items-center active:scale-90 transition-transform disabled:opacity-40"><Camera className="w-[18px] h-[18px]" /><span className="text-[12px] leading-none">촬영</span></button>
+              <button className="px-3 py-2 rounded-full hover:bg-white/10 text-[12px] inline-flex items-center gap-1.5 whitespace-nowrap" onClick={next} data-testid="button-next-item"><SkipForward className="w-[18px] h-[18px]" />다음 품목</button>
+            </div>
+          </div>
+            <section className="k99-studio-photos" data-testid="studio-photos">
+              <div className="k99-studio-photo-actions">
+                <h3 className="font-semibold">촬영 사진 <span className="num">{photos.length}</span>장</h3>
+                <div className="flex flex-wrap gap-2">
+                  <button disabled={!storage.data?.ready || storage.isError || save.isPending} onClick={() => fileRef.current?.click()} className="rounded-md border border-white/15 hover:bg-white/5 text-[11.5px] inline-flex items-center justify-center gap-1 disabled:opacity-40" data-testid="button-upload"><Upload className="w-[18px] h-[18px]" />사진 업로드</button>
+                  <button onClick={connectPhone} disabled={mobile.isPending || !storage.data?.ready || storage.isError} className="rounded-md border border-white/15 hover:bg-white/5 text-[11.5px] inline-flex items-center justify-center gap-1 disabled:opacity-40" data-testid="button-qr"><QrCode className="w-[18px] h-[18px]" />휴대폰 QR</button>
+                  {camState === "unavailable" && <button onClick={() => setRetry((r) => r + 1)} className="rounded-md border border-white/15 hover:bg-white/5 text-[12px]" data-testid="button-camera-on">카메라 다시 켜기</button>}
+                </div>
+              </div>
+              {photos.length === 0 ? (
+                <div className="k99-studio-photos-empty rounded border border-dashed border-white/15 grid place-items-center text-[12px] opacity-50">아직 저장된 사진이 없습니다</div>
+              ) : (
+                <div className="k99-studio-photo-list">
+                  {photos.map((p) => (
+                    <a key={p.id} href={p.url} target="_blank" rel="noreferrer" className="relative aspect-square rounded overflow-hidden border border-white/10 group" title={`${p.archivePath} · ${fmtDate(p.createdAt)}`}>
+                      <img src={p.url} alt="" className="w-full h-full object-cover group-hover:scale-105 transition-transform" />
+                      <Check className="absolute right-1 bottom-1 w-3.5 h-3.5 text-[hsl(160_50%_60%)]" />
+                    </a>
+                  ))}
+                </div>
+              )}
+            </section>
+            <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={(e) => void onFiles(e.target.files)} />
+          </div>
+          <aside className="k99-studio-classification" data-testid="studio-classification">
+            <h3 className="font-semibold">분류 · 태그</h3>
+            <div className="rounded-md bg-[hsl(42_33%_98%)] text-[hsl(222_32%_15%)] p-3 rise" data-testid="panel-pick-material">
+              <p className="text-[12px] font-semibold mb-2">소재·색상 (선택)</p>
+              <MaterialColorPicker material={target.material} color={target.color} onMaterial={(m) => changeMetadata({ material: m === targetRef.current.material ? "" : m })} onColor={(c) => changeMetadata({ color: c === targetRef.current.color ? "" : c })} />
+            </div>
+            <AutoTagHistory orderId={order.id} itemId={target.itemId} open={open} />
+            {qr && (
+              <div className="rounded-md bg-[hsl(42_33%_98%)] text-[hsl(222_32%_15%)] p-3 text-center rise">
+                <img src={qr.img} alt="휴대폰 연결 QR" className="mx-auto w-32 h-32" data-testid="img-qr" />
+                <p className="text-[11.5px] mt-1 font-semibold">QR 대상: {qr.label}</p>
+                <p className="text-[11px] mt-0.5">품목·소재·색상 변경 시 QR을 다시 연결하세요.</p>
+                <details className="mt-2">
+                  <summary>연결 주소·만료</summary>
+                  <p className="text-[10.5px] text-muted-foreground mt-1 break-all num">{qr.url}</p>
+                  <p className="text-[10.5px] text-muted-foreground">만료 {fmtDate(qr.expiresAt)}</p>
+                </details>
+              </div>
+            )}
+            <p className="text-[10.5px] opacity-50 mt-auto leading-relaxed">{storage.data?.ready && !storage.isError
+              ? "촬영 사진은 설정 경로에 자동 저장됩니다."
+              : "로컬 저장 미연결 · 매장 PC의 저장 경로를 확인하세요. 대체 저장은 하지 않습니다."}</p>
+          </aside>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}

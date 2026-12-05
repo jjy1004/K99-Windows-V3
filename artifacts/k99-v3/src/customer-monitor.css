@@ -1,0 +1,158 @@
+.customer-price-guide {
+  --cpg-ink: 40 30% 95%;
+  --cpg-navy: 222 36% 12%;
+  --cpg-gold: 41 72% 62%;
+  --cpg-teal: 168 62% 58%;
+  flex: 1; min-height: 0; display: flex; flex-direction: column;
+  gap: clamp(12px, 2vh, 24px); padding: clamp(16px, 3vh, 36px) clamp(20px, 3vw, 56px);
+  color: hsl(var(--cpg-ink)); box-sizing: border-box; overflow: hidden;
+  font-family: "Pretendard", "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  word-break: keep-all;
+}
+.customer-price-guide * { box-sizing: border-box; }
+.customer-price-guide__copy { flex: none; text-align: center; }
+.customer-price-guide__title {
+  margin: 0; font-weight: 900; letter-spacing: -0.02em; line-height: 1.15;
+  font-size: clamp(32px, 4.6vw, 84px); color: hsl(var(--cpg-gold));
+  animation: cpg-glow 3.2s ease-in-out infinite;
+}
+.customer-price-guide__sub { margin: 0.4em 0 0; font-weight: 700; font-size: clamp(20px, 2.3vw, 42px); opacity: 0.92; }
+.customer-price-guide__body {
+  flex: 1; min-height: 0; display: grid; gap: clamp(12px, 1.6vw, 28px);
+  grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto;
+}
+.customer-price-guide__panel {
+  min-height: 0; display: flex; flex-direction: column; border-radius: 18px;
+  background: hsl(222 30% 18%); border: 1px solid hsl(var(--cpg-gold) / 0.25); overflow: hidden;
+}
+.customer-price-guide__table { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.customer-price-guide__head, .customer-price-guide__row {
+  display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(48px, 0.4fr) minmax(0, 1fr) minmax(0, 1.1fr) minmax(0, 1.1fr);
+  align-items: center; gap: 12px; padding: 0 clamp(14px, 1.5vw, 28px);
+}
+.customer-price-guide__head {
+  flex: none; height: clamp(40px, 5vh, 56px); font-size: clamp(16px, 1.2vw, 22px); font-weight: 700;
+  background: hsl(var(--cpg-navy)); color: hsl(var(--cpg-ink) / 0.75);
+}
+.customer-price-guide__head span:nth-child(n+2) { text-align: right; }
+.customer-price-guide__list { flex: 1; min-height: 0; overflow-y: auto; margin: 0; padding: 0; list-style: none; }
+.customer-price-guide__row {
+  min-height: clamp(54px, 7.5vh, 84px); font-size: clamp(20px, 1.6vw, 32px); font-weight: 700;
+  border-top: 1px solid hsl(var(--cpg-ink) / 0.08);
+}
+.customer-price-guide__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.customer-price-guide__qty, .customer-price-guide__gen, .customer-price-guide__extra, .customer-price-guide__amount {
+  text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.customer-price-guide__extra { color: hsl(var(--cpg-teal)); font-weight: 900; font-size: 1.1em; }
+.customer-price-guide__check {
+  font-style: normal; font-size: 0.75em; font-weight: 800; padding: 0.15em 0.5em; border-radius: 8px;
+  color: hsl(28 90% 70%); border: 2px solid hsl(28 90% 60% / 0.7);
+}
+.customer-price-guide__empty {
+  flex: 1; display: grid; place-items: center; font-size: clamp(26px, 2.6vw, 48px); font-weight: 800; opacity: 0.85;
+}
+.customer-price-guide__receipt { flex: none; margin: 0; padding: 10px clamp(14px, 1.5vw, 28px); font-size: clamp(18px, 1.4vw, 26px); color: hsl(var(--cpg-gold)); }
+.customer-price-guide__summary { flex: none; padding: 12px clamp(14px, 1.5vw, 28px); border-top: 1px solid hsl(var(--cpg-gold) / 0.4); }
+.customer-price-guide__explain { margin: 0 0 8px; font-size: clamp(13px, 1vw, 19px); opacity: 0.8; }
+.customer-price-guide__discount, .customer-price-guide__total { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 20px; }
+.customer-price-guide__discount { font-size: clamp(16px, 1.2vw, 23px); margin-bottom: 6px; }
+.customer-price-guide__total { font-size: clamp(24px, 2.4vw, 44px); font-weight: 900; color: hsl(var(--cpg-gold)); }
+.customer-price-guide__amount { font-weight: 900; }
+.customer-price-guide__voucher {
+  min-height: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 32px;
+  padding: clamp(12px, 1.5vw, 28px); border-radius: 18px;
+  background: hsl(var(--cpg-gold)); color: hsl(var(--cpg-navy));
+  border: 3px solid hsl(var(--cpg-gold));
+  animation: cpg-pulse 3s ease-in-out infinite;
+}
+.customer-price-guide__vlabel {
+  grid-column: 1 / -1; justify-self: start; font-size: clamp(16px, 1.2vw, 22px); font-weight: 800;
+  background: hsl(var(--cpg-navy)); color: hsl(var(--cpg-gold)); padding: 0.25em 0.8em; border-radius: 999px;
+}
+.customer-price-guide__vline { margin: 0; font-size: clamp(19px, 1.7vw, 32px); font-weight: 700; line-height: 1.4; }
+.customer-price-guide__vline b { font-weight: 900; }
+.customer-price-guide__vline strong { font-weight: 900; font-size: 1.2em; color: hsl(350 62% 32%); }
+
+@keyframes cpg-glow {
+  0%, 100% { opacity: 0.86; }
+  50% { opacity: 1; }
+}
+@keyframes cpg-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 hsl(var(--cpg-gold) / 0); }
+  50% { box-shadow: 0 0 0 8px hsl(var(--cpg-gold) / 0.35); }
+}
+@media (max-width: 900px) {
+  .customer-price-guide__body { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) auto; }
+  .customer-price-guide__voucher { gap: 10px; }
+  .customer-price-guide__vline { font-size: 17px; }
+  /* 열 제목과 금액 행만 함께 스크롤하며 접수 제목·합계는 밖에 유지한다. */
+  .customer-price-guide__table { overflow-x: auto; }
+  .customer-price-guide__head, .customer-price-guide__list { min-width: 820px; }
+}
+@media (max-height: 700px) {
+  /* 높이가 부족하면 안내 전체를 세로로 읽도록 하여 목록·합계가 접히지 않게 한다. */
+  .customer-price-guide { overflow-y: auto; }
+  .customer-price-guide__body { flex: none; grid-template-rows: auto auto; }
+  .customer-price-guide__table { flex: none; }
+  .customer-price-guide__list { flex: none; min-height: 108px; max-height: 280px; }
+  .customer-price-guide__empty { min-height: 108px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .customer-price-guide__title, .customer-price-guide__voucher { animation: none; }
+  .customer-price-guide__voucher { box-shadow: 0 0 0 6px hsl(var(--cpg-gold) / 0.35); }
+}
+/* 공통 고시인성 h1 규칙은 그대로 두고, 고객창의 요청된 두 줄 계층만 보장한다. */
+@layer k99-legibility {
+  @media screen {
+    .customer-price-guide .customer-price-guide__title {
+      font-size: clamp(32px, 4.6vw, 84px) !important;
+      line-height: 1.15 !important;
+      font-weight: 900 !important;
+    }
+  }
+}
+
+/* ---------- 혜택(할인·정액권) 표시 중일 때만: .customer-price-guide--benefits ---------- */
+/* 넓은 고객 모니터: 왼쪽 접수 내역, 오른쪽 혜택 금액 + 정액권 안내를 세로로 둔다. */
+.customer-price-guide--benefits { gap: clamp(8px, 1.4vh, 18px); padding-top: clamp(12px, 2vh, 26px); padding-bottom: clamp(12px, 2vh, 26px); }
+.customer-price-guide--benefits .customer-price-guide__title { font-size: clamp(28px, 3.4vw, 64px); }
+.customer-price-guide--benefits .customer-price-guide__sub { font-size: clamp(18px, 1.7vw, 32px); margin-top: 0.25em; }
+.customer-price-guide--benefits .customer-price-guide__body {
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-areas: "panel benefits" "panel promo";
+}
+.customer-price-guide--benefits .customer-price-guide__panel { grid-area: panel; }
+.customer-price-guide--benefits .customer-price-guide__benefits { grid-area: benefits; display: grid; gap: clamp(8px, 1vw, 16px); }
+.customer-price-guide--benefits .customer-price-guide__voucher {
+  grid-area: promo; align-self: start; max-height: 100%; overflow-y: auto; grid-template-columns: 1fr; gap: 6px;
+  padding: clamp(10px, 1.1vw, 20px) clamp(12px, 1.3vw, 24px);
+}
+.customer-price-guide--benefits .customer-price-guide__vline { font-size: clamp(17px, 1.3vw, 26px); line-height: 1.35; }
+.customer-price-guide--benefits .customer-price-guide__head,
+.customer-price-guide--benefits .customer-price-guide__row { gap: 8px; }
+.customer-price-guide--benefits .customer-price-guide__row { min-height: clamp(46px, 6vh, 70px); font-size: clamp(18px, 1.35vw, 28px); }
+.customer-price-guide--benefits .customer-price-guide__list { min-height: 120px; }
+.customer-price-guide--benefits .customer-price-guide__summary { padding-top: 8px; padding-bottom: 10px; }
+.customer-price-guide--benefits .customer-price-guide__total { font-size: clamp(22px, 2vw, 38px); }
+.customer-price-guide--benefits .k99cb { padding: clamp(12px, 1.3vw, 24px); }
+.customer-price-guide--benefits .k99cb__msg { font-size: clamp(22px, 1.9vw, 38px); margin-bottom: 10px; }
+.customer-price-guide--benefits .k99cb__row { font-size: clamp(19px, 1.5vw, 30px); padding: 4px 0; }
+.customer-price-guide--benefits .k99cb__row--total { font-size: clamp(24px, 2.2vw, 44px); }
+.customer-price-guide--benefits .k99cb__rows { gap: 4px; }
+
+/* 좁거나 낮은 화면: 한 열로 내리고 안내 전체를 세로 스크롤하여 금액이 잘리지 않게 한다. */
+@media (max-width: 1100px), (max-height: 820px) {
+  .customer-price-guide--benefits { overflow-y: auto; }
+  .customer-price-guide--benefits .customer-price-guide__body {
+    flex: none; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto;
+    grid-template-areas: "benefits" "panel" "promo";
+  }
+  .customer-price-guide--benefits .customer-price-guide__table { flex: none; }
+  .customer-price-guide--benefits .customer-price-guide__list { flex: none; max-height: 320px; }
+  .customer-price-guide--benefits .customer-price-guide__voucher { align-self: stretch; max-height: none; overflow: visible; }
+}
+@media (max-width: 900px) {
+  .customer-price-guide--benefits .customer-price-guide__table { overflow-x: auto; }
+}

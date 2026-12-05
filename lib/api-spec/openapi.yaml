@@ -1,0 +1,1874 @@
+openapi: 3.1.0
+info:
+  title: Api
+  version: 3.0.0
+  description: K99 스마트 접수 V3 독립 개발 API
+servers:
+  - url: /api
+paths:
+  /google-contacts/status:
+    get:
+      operationId: getGoogleContactsStatus
+      responses:
+        "200":
+          description: Google 주소록 연결 상태
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GoogleContactsStatus"
+  /google-contacts/credentials:
+    put:
+      operationId: saveGoogleContactsCredentials
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GoogleContactsCredentialsInput"
+      responses:
+        "200":
+          description: 암호화 보관 완료
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GoogleContactsStatus"
+  /google-contacts/connect:
+    post:
+      operationId: connectGoogleContacts
+      responses:
+        "200":
+          description: 사용자 승인용 Google 주소
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GoogleContactsAuthorization"
+  /google-contacts/disconnect:
+    post:
+      operationId: disconnectGoogleContacts
+      responses:
+        "200":
+          description: 연결 해제 결과
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GoogleContactsStatus"
+  /google-contacts/sync:
+    post:
+      operationId: syncGoogleContacts
+      responses:
+        "200":
+          description: 신규 연락처 등록 결과
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GoogleContactsSyncResult"
+  /k99-auth/rpc:
+    post:
+      operationId: performCentralAccessRpc
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AccessRpcInput" }
+      responses:
+        "200":
+          description: 인증 전용 중앙 서버 통신. 접수·세탁 고객 데이터는 취급하지 않음
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AccessRpcResult" }
+  /access/state:
+    get:
+      operationId: getAccessState
+      responses:
+        "200":
+          description: 중앙 사용자 인증 상태. 기존 세탁 고객 DB와 분리됨
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AccessState" }
+  /access/action:
+    post:
+      operationId: performAccessAction
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AccessActionInput" }
+      responses:
+        "200":
+          description: 사용자 또는 관리자 명령 처리 결과. 비밀번호와 세션 토큰은 반환하지 않음
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AccessActionResult" }
+  /access/admin/members:
+    get:
+      operationId: getAccessMembers
+      parameters:
+        - { in: query, name: q, schema: { type: string, maxLength: 100 } }
+        - { in: query, name: filter, schema: { type: string, enum: [all, member, admin, guest, blocked, locked], default: all } }
+      responses:
+        "200":
+          description: 관리자 재인증을 통과한 세션에만 제공하는 시스템 사용자 목록
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AccessMembers" }
+  /access/admin/audit:
+    get:
+      operationId: getAccessAudit
+      parameters:
+        - { in: query, name: date, schema: { type: string, pattern: '^\d{4}-\d{2}-\d{2}$' } }
+      responses:
+        "200":
+          description: 한국 날짜 기준 비밀번호 오류·해제 및 접속 이력
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AccessAudit" }
+  /access/admin/export:
+    get:
+      operationId: getAccessExport
+      parameters:
+        - { in: query, name: kind, required: true, schema: { type: string, enum: [members, logins] } }
+        - { in: query, name: from, schema: { type: string, pattern: '^\d{4}-\d{2}-\d{2}$' } }
+        - { in: query, name: to, schema: { type: string, pattern: '^\d{4}-\d{2}-\d{2}$' } }
+      responses:
+        "200":
+          description: 비밀번호·해시·세션 키를 제외한 XLSX/CSV 변환용 행
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AccessExport" }
+  /diary:
+    get:
+      operationId: listLaundryDiary
+      parameters:
+        - { in: query, name: q, schema: { type: string, maxLength: 200 } }
+        - { in: query, name: field, schema: { type: string, enum: [all, title, keyword], default: all } }
+      responses:
+        "200":
+          description: 일기 전용 기록 목록과 실제 저장 위치
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LaundryDiaryLibrary" }
+    post:
+      operationId: createLaundryDiary
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LaundryDiaryInput" }
+      responses:
+        "201":
+          description: 일기 원본과 별도 백업의 저장·무결성 확인 완료
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LaundryDiaryRecord" }
+  /diary/education:
+    get:
+      operationId: exportLaundryDiaryEducation
+      parameters:
+        - { in: query, name: q, schema: { type: string, maxLength: 200 } }
+        - { in: query, name: field, schema: { type: string, enum: [all, title, keyword], default: all } }
+      responses:
+        "200":
+          description: 관리자에게 수동으로 전달할 교육 자료이며 외부 전송이나 모델 학습을 수행하지 않음
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LaundryDiaryEducation" }
+  /diary/{id}:
+    get:
+      operationId: getLaundryDiary
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: 일기 전체 내용
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LaundryDiaryRecord" }
+  /diary/{id}/ai-import:
+    post:
+      operationId: prepareLaundryDiaryAiImport
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: 저장·백업된 일기의 관리자 검토용 JSON 파일 준비 완료. 외부 전송·학습은 수행하지 않음
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LaundryDiaryAiImportFile" }
+  /diary/{id}/ai-import/file:
+    get:
+      operationId: getLaundryDiaryAiImportFile
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: AI 프로그램의 기존 파일 불러오기에서 검토할 JSON 일기 배열
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/LaundryDiaryAiImportEntry" }
+  /management/finance/query:
+    post:
+      operationId: queryFinance
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/FinanceFilterInput" }
+      responses:
+        "200":
+          description: 동일 조건의 접수 집계·거래 목록과 별도 정액권 기록
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FinanceReport" }
+  /videos/library:
+    get:
+      operationId: getMonitorVideoLibrary
+      responses:
+        "200":
+          description: 영상 폴더의 최근 새로고침 목록
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MonitorVideoLibrary" }
+  /videos/refresh:
+    post:
+      operationId: refreshMonitorVideoLibrary
+      responses:
+        "200":
+          description: 영상 목록 새로고침 결과
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MonitorVideoLibrary" }
+  /videos/folders/{kind}:
+    post:
+      operationId: openMonitorVideoFolder
+      parameters:
+        - in: path
+          name: kind
+          required: true
+          schema: { type: string, enum: [individual, promo] }
+      responses:
+        "200":
+          description: 로컬 폴더 열기 또는 로컬 실행 안내
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MonitorVideoFolderResult" }
+  /videos/files/{slot}/{version}.mp4:
+    get:
+      operationId: getMonitorVideoFile
+      parameters:
+        - in: path
+          name: slot
+          required: true
+          schema: { type: integer, minimum: 1, maximum: 5 }
+        - in: path
+          name: version
+          required: true
+          schema: { type: string, pattern: "^[a-f0-9]{16}$" }
+      responses:
+        "200":
+          description: 로컬 영상 원본
+          content:
+            video/mp4:
+              schema: { type: string, format: binary }
+        "206":
+          description: 영상 구간 재생
+          content:
+            video/mp4:
+              schema: { type: string, format: binary }
+        "404":
+          description: 로컬 영상 없음
+        "410":
+          description: 영상 목록 변경으로 새로고침 필요
+  /management/catalog/{id}:
+    delete:
+      operationId: deleteCatalogItem
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CatalogRemovalInput" }
+      responses:
+        "200":
+          description: 신규 접수 가격표에서만 품목 제외, 과거 접수 보존
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CatalogRemovalResult" }
+    put:
+      operationId: saveCatalogItem
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CatalogEntryInput" }
+      responses:
+        "200":
+          description: 새 접수용 품목 가격 저장
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CatalogItem" }
+  /management/customers/{id}:
+    put:
+      operationId: saveCustomerProfile
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CustomerProfileInput" }
+      responses:
+        "200":
+          description: 고객 기본 정보 수정
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Customer" }
+  /management/customers/import:
+    post:
+      operationId: importCustomerProfiles
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CustomerImportInput" }
+      responses:
+        "200":
+          description: 검증 후 명부 일괄 반영
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CustomerImportSummary" }
+  /management/messages:
+    get:
+      operationId: getMessageHistory
+      responses:
+        "200":
+          description: 작업자가 발송 완료를 확인한 이력
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/MessageHistoryRecord" } }
+    post:
+      operationId: recordMessageHistory
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MessageHistoryInput" }
+      responses:
+        "200":
+          description: 작업자 확인 기록이며 통신사 전송 보증이 아님
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MessageHistoryRecord" }
+  /healthz:
+    get:
+      operationId: healthCheck
+      responses:
+        "200":
+          description: 정상
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/HealthStatus" }
+  /workspace:
+    get:
+      operationId: getWorkspace
+      responses:
+        "200":
+          description: 접수 작업대
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Workspace" }
+  /customers:
+    post:
+      operationId: createCustomer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CustomerInput" }
+      responses:
+        "201":
+          description: 고객 등록
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Customer" }
+  /customers/{id}:
+    patch:
+      operationId: updateCustomer
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CustomerUpdate" }
+      responses:
+        "200":
+          description: 고객 주소와 특이사항 저장
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Customer" }
+  /orders:
+    post:
+      operationId: createOrder
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OrderInput" }
+      responses:
+        "201":
+          description: 접수 저장
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Order" }
+  /orders/{id}:
+    patch:
+      operationId: updateOrder
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OrderUpdate" }
+      responses:
+        "200":
+          description: 접수 변경
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Order" }
+  /orders/{id}/capture-completion:
+    get:
+      operationId: getCaptureCompletion
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: 현재 품목의 대기열 전달 성공 기록과 접수 상태
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CaptureCompletionStatus" }
+    post:
+      operationId: completeCaptureIntake
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CaptureCompletionInput" }
+      responses:
+        "200":
+          description: 같은 접수의 멱등 확정 결과. 이미 진행된 상태는 되돌리지 않음
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Order" }
+        "409":
+          description: 품목 변경·미발행·잔액 부족·처리 불가 상태
+  /orders/{id}/delivery-restore:
+    post:
+      operationId: restoreDelivery
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DeliveryRestoreInput" }
+      responses:
+        "200":
+          description: 장부 변경 없이 완성 출고 대기로 복구
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Order" }
+        "409":
+          description: 복구 기간 또는 현재 상태가 변경됨
+  /customers/{id}/voucher:
+    post:
+      operationId: adjustVoucher
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/VoucherInput" }
+      responses:
+        "200":
+          description: 잔액 변경
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Customer" }
+  /customers/{id}/voucher-certificate:
+    get:
+      operationId: getVoucherCertificate
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: 정액권 구매 기록과 현재 잔액 확인서
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/VoucherCertificate" }
+  /local/auto-tags/{id}/print:
+    post:
+      operationId: printSilentAutoTag
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SilentTagInput" }
+      responses:
+        "200":
+          description: 촬영 태그 전용 Windows 무인 인쇄 요청 결과
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SilentTagResult" }
+  /local/orders/{id}/items/{itemId}/print-tag:
+    post:
+      operationId: printSilentItemTag
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ItemTagPrintInput" }
+      responses:
+        "200":
+          description: 사진 없는 선택 품목 1장의 Windows 무인 출력 결과
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SilentTagResult" }
+  /auto-tags/pending:
+    get:
+      operationId: getPendingAutoTags
+      responses:
+        "200":
+          description: 자동 저장 요청을 기다리는 첫 촬영 태그 문서
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/AutoTag" }
+  /orders/{id}/tags:
+    get:
+      operationId: getOrderAutoTags
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: 접수에 이미 발행한 태그 문서
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/AutoTag" }
+  /auto-tags/{id}/claim:
+    post:
+      operationId: claimAutoTag
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: 중복 없는 자동 저장 요청 권한
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AutoTagClaim" }
+  /auto-tags/{id}/document:
+    get:
+      operationId: getAutoTagDocument
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: 보관된 30mm 태그 문서 파일
+          content:
+            text/html:
+              schema: { type: string }
+  /settings:
+    put:
+      operationId: saveSettings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/StoreSettings" }
+      responses:
+        "200":
+          description: 설정 저장
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StoreSettings" }
+  /orders/{id}/capture:
+    post:
+      operationId: saveCapture
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CaptureInput" }
+      responses:
+        "201":
+          description: 촬영 사진 저장
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Photo" }
+  /orders/{id}/mobile-session:
+    post:
+      operationId: createMobileSession
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MobileSessionInput" }
+      responses:
+        "201":
+          description: 휴대폰 촬영 연결
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MobileSession" }
+  /compatibility/inspect:
+    post:
+      operationId: inspectDatabase
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DatabaseInput" }
+      responses:
+        "200":
+          description: 업로드한 사본 읽기 전용 검사
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CompatibilityReport" }
+  /photo-library:
+    get:
+      operationId: getPhotoLibrary
+      responses:
+        "200":
+          description: 고객별 사진 관리 목록
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/ManagedPhoto" } }
+  /photos/{id}/annotations:
+    put:
+      operationId: savePhotoAnnotations
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AnnotationInput" }
+      responses:
+        "200":
+          description: 원본을 변경하지 않고 저장한 주석
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Photo" }
+  /photos/{id}/quarantine:
+    post:
+      operationId: quarantinePhoto
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/QuarantineInput" }
+      responses:
+        "200":
+          description: 원본 보존 격리 또는 복원
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Photo" }
+  /backups:
+    get:
+      operationId: getBackupStatus
+      responses:
+        "200":
+          description: 실제 백업 상태와 목록
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BackupStatus" }
+    post:
+      operationId: createBackup
+      responses:
+        "200":
+          description: 일관성 확인된 SQLite 사본
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BackupRecord" }
+  /backups/{id}/verify:
+    post:
+      operationId: verifyBackup
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: 저장된 사본 무결성 확인 결과
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BackupRecord" }
+  /camera/iriun/ensure:
+    post:
+      operationId: ensureIriunWebcam
+      responses:
+        "200":
+          description: Windows 로컬 Iriun 실행 및 방해 없는 창 배치 결과
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IriunLaunchStatus" }
+  /local/messages/prepare:
+    post:
+      operationId: prepareLocalMessage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LocalMessageInput" }
+      responses:
+        "200":
+          description: 로컬 대화창 입력 결과이며 발송 결과가 아님
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LocalActionResult" }
+  /local/kakao/open:
+    post:
+      operationId: openLocalKakao
+      responses:
+        "200":
+          description: 카카오톡 실행 요청 결과
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LocalActionResult" }
+  /local/update/start:
+    post:
+      operationId: startLocalUpdate
+      responses:
+        "200":
+          description: 별도 폴더 업데이트 준비 시작 또는 현재 진행 상태
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LocalUpdateProgress" }
+  /local/update/progress:
+    get:
+      operationId: getLocalUpdateProgress
+      responses:
+        "200":
+          description: 실제 확인 및 다운로드 단계별 상태
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LocalUpdateProgress" }
+  /local/contacts/export-vcf:
+    post:
+      operationId: exportLocalContactsVcf
+      responses:
+        "200":
+          description: 고객 명부 읽기 전용 조회 후 로컬 연락처 파일 생성 결과
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ContactVcfResult" }
+  /orders/{id}/photo-folder:
+    post:
+      operationId: openOrderPhotoFolder
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: 해당 접수의 기존 사진 폴더 열기 결과
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LocalActionResult" }
+  /orders/{id}/comparison-sources:
+    get:
+      operationId: getComparisonSources
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: 같은 고객의 접수 및 세탁 후 원본 사진
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/ManagedPhoto" } }
+    post:
+      operationId: importComparisonSources
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: 매장 고객 폴더의 기존 사진을 원본 이동 없이 목록에 연결
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/ManagedPhoto" } }
+        "409":
+          description: Windows 로컬 경로 접근 필요
+  /orders/{id}/comparisons:
+    post:
+      operationId: saveComparison
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ComparisonInput" }
+      responses:
+        "200":
+          description: 원본과 분리된 비교 PNG 및 다시 편집할 수 있는 구성
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Photo" }
+        "409":
+          description: 로컬 경로 접근 필요 또는 중복 요청 내용 불일치
+  /capture-storage:
+    get:
+      operationId: getCaptureStorage
+      responses:
+        "200":
+          description: 사진 자동 저장 가능 여부와 로컬 실행 안내
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CaptureStorageStatus" }
+  /orders/{id}/manual-tags:
+    post:
+      operationId: prepareManualTags
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: 기존 번호를 보존한 수기택 목록
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ManualTagSheet" }
+components:
+  schemas:
+    GoogleContactsStatus:
+      type: object
+      required: [available, configured, connected, connecting, busy, clientId, message]
+      properties:
+        available: { type: boolean }
+        configured: { type: boolean }
+        connected: { type: boolean }
+        connecting: { type: boolean }
+        busy: { type: boolean }
+        clientId: { type: string }
+        message: { type: string }
+    GoogleContactsCredentialsInput:
+      type: object
+      required: [clientId]
+      properties:
+        clientId: { type: string, maxLength: 256 }
+        clientSecret: { type: string, maxLength: 2048 }
+    GoogleContactsAuthorization:
+      type: object
+      required: [authorizationUrl]
+      properties:
+        authorizationUrl: { type: string }
+    GoogleContactsSyncResult:
+      type: object
+      required: [total, created, skipped, invalid, failed, pending, message]
+      properties:
+        total: { type: integer }
+        created: { type: integer }
+        skipped: { type: integer }
+        invalid: { type: integer }
+        failed: { type: integer }
+        pending: { type: integer }
+        message: { type: string }
+    AccessRpcInput:
+      type: object
+      required: [operation]
+      properties:
+        operation: { type: string, enum: [state, action, members, audit, export] }
+        input: { $ref: "#/components/schemas/AccessActionInput" }
+        params: { type: object, additionalProperties: { type: string } }
+    AccessCentralActionResult:
+      type: object
+      required: [message]
+      properties:
+        message: { type: string }
+        member: { $ref: "#/components/schemas/AccessMember" }
+        imported: { type: integer }
+        preserved: { type: integer }
+        token: { type: string }
+        adminToken: { type: string }
+        phone: { type: string }
+        clearToken: { type: boolean }
+        clearAdmin: { type: boolean }
+    AccessRpcResult:
+      type: object
+      required: [protocol]
+      properties:
+        protocol: { type: string, enum: [k99-access-v1] }
+        state: { $ref: "#/components/schemas/AccessState" }
+        result: { $ref: "#/components/schemas/AccessCentralActionResult" }
+        members: { $ref: "#/components/schemas/AccessMembers" }
+        audit: { $ref: "#/components/schemas/AccessAudit" }
+        export: { $ref: "#/components/schemas/AccessExport" }
+    AccessMember:
+      type: object
+      required: [id, name, phone, storeName, role, status, failedAttempts, approvalUntil, trialStartedAt, trialUntil, lockedAt, unlockedAt, lastLoginAt, createdAt]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        phone: { type: string }
+        storeName: { type: string }
+        role: { type: string, enum: [member, admin, guest] }
+        status: { type: string, enum: [active, expired, blocked, locked, trial-exhausted] }
+        blocked: { type: boolean, description: "비밀번호 잠금·기간 만료와 독립된 사용 중지 상태" }
+        recoveryPinConfigured: { type: boolean, description: "관리자 본인 복구 PIN 설정 여부. PIN 및 해시는 응답하지 않는다." }
+        failedAttempts: { type: integer, minimum: 0 }
+        approvalUntil: { type: [string, "null"] }
+        trialStartedAt: { type: [string, "null"] }
+        trialUntil: { type: [string, "null"] }
+        lockedAt: { type: [string, "null"] }
+        unlockedAt: { type: [string, "null"] }
+        lastLoginAt: { type: [string, "null"] }
+        createdAt: { type: string }
+        firstLoginAt: { type: [string, "null"] }
+        stoppedAt: { type: [string, "null"], description: "관리자가 사용 정지한 최근 시각. 이력이 없으면 null이며 해제 후에도 기록을 유지한다." }
+        loginCount: { type: integer, minimum: 0 }
+        consentedAt: { type: [string, "null"] }
+        accessLabel: { type: string }
+        accessUntil: { type: [string, "null"] }
+    AccessState:
+      type: object
+      required: [mode, configured, connected, needsBootstrap, bootstrapReady, rememberedPhone, user, allowed, admin, serverTime, today, message, centralUrl, leaseMs]
+      properties:
+        mode: { type: string, enum: [desktop, development, central] }
+        configured: { type: boolean }
+        connected: { type: boolean }
+        needsBootstrap: { type: boolean }
+        bootstrapReady: { type: boolean }
+        rememberedPhone: { type: string }
+        user:
+          oneOf:
+            - { $ref: "#/components/schemas/AccessMember" }
+            - { type: "null" }
+        allowed: { type: boolean }
+        admin:
+          oneOf:
+            - { $ref: "#/components/schemas/AccessMember" }
+            - { type: "null" }
+        serverTime: { type: string }
+        today: { type: string }
+        message: { type: string }
+        centralUrl: { type: string }
+        leaseMs: { type: integer, minimum: 0, maximum: 15000 }
+        selfPinRecoverySupported: { type: boolean, description: "연결된 중앙 서버의 관리자 본인 PIN 복구 지원 여부" }
+    AccessImportRow:
+      type: object
+      required: [name, phone, storeName, role]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        phone: { type: string, minLength: 8, maxLength: 30 }
+        storeName: { type: string, maxLength: 150 }
+        role: { type: string, enum: [member, admin] }
+        password: { type: string, maxLength: 128 }
+    AccessActionInput:
+      type: object
+      required: [action]
+      properties:
+        action: { type: string, enum: [login, guest, logout, forget, connect, bootstrap, admin-login, admin-logout, member-update, member-import, pin-setup, pin-unlock] }
+        phone: { type: string, maxLength: 30 }
+        password: { type: string, maxLength: 128 }
+        pin: { type: string, minLength: 6, maxLength: 6, pattern: '^[0-9]{6}$' }
+        name: { type: string, maxLength: 100 }
+        storeName: { type: string, maxLength: 150 }
+        consent: { type: boolean }
+        url: { type: string, maxLength: 500 }
+        setupKey: { type: string, maxLength: 300 }
+        rows: { type: array, maxItems: 2000, items: { $ref: "#/components/schemas/AccessImportRow" } }
+        userId: { type: string, maxLength: 100 }
+        memberAction: { type: string, enum: [grant, extend, unlock, unlock-reset, promote, block, unblock] }
+        months: { type: integer, enum: [1, 6, 12] }
+    AccessActionResult:
+      type: object
+      required: [message]
+      properties:
+        message: { type: string }
+        state: { $ref: "#/components/schemas/AccessState" }
+        member: { $ref: "#/components/schemas/AccessMember" }
+        imported: { type: integer }
+        preserved: { type: integer }
+    AccessMembers:
+      type: object
+      required: [members, today, total]
+      properties:
+        members: { type: array, items: { $ref: "#/components/schemas/AccessMember" } }
+        today: { type: string }
+        total: { type: integer }
+    AccessErrorRow:
+      type: object
+      required: [userId, name, phone, storeName, role, count, times, lockedAt, unlockedAt, currentlyLocked]
+      properties:
+        userId: { type: [string, "null"] }
+        name: { type: string }
+        phone: { type: string }
+        storeName: { type: string }
+        role: { type: string }
+        count: { type: integer }
+        times: { type: array, items: { type: string } }
+        lockedAt: { type: [string, "null"] }
+        unlockedAt: { type: [string, "null"] }
+        currentlyLocked: { type: boolean }
+        currentStatus: { type: [string, "null"], enum: [active, expired, blocked, locked, trial-exhausted, null] }
+        currentFailedAttempts: { type: [integer, "null"], minimum: 0 }
+        blocked: { type: boolean }
+    AccessEvent:
+      type: object
+      required: [id, userId, name, phone, storeName, role, kind, at, detail]
+      properties:
+        id: { type: string }
+        userId: { type: [string, "null"] }
+        name: { type: string }
+        phone: { type: string }
+        storeName: { type: string }
+        role: { type: string }
+        kind: { type: string }
+        at: { type: string }
+        detail: { type: string }
+    AccessAudit:
+      type: object
+      required: [date, errors, events]
+      properties:
+        date: { type: string }
+        errors: { type: array, items: { $ref: "#/components/schemas/AccessErrorRow" } }
+        events: { type: array, items: { $ref: "#/components/schemas/AccessEvent" } }
+    AccessExport:
+      type: object
+      required: [filename, headers, rows]
+      properties:
+        filename: { type: string }
+        headers: { type: array, items: { type: string } }
+        rows: { type: array, items: { type: array, items: { type: string } } }
+    LaundryDiaryInput:
+      type: object
+      required: [requestId, date, title, body, keywords]
+      properties:
+        requestId: { type: string, format: uuid }
+        date: { type: string, pattern: '^\d{4}-\d{2}-\d{2}$' }
+        title: { type: string, minLength: 1, maxLength: 200 }
+        body: { type: string, minLength: 1, maxLength: 20000 }
+        keywords: { type: array, minItems: 3, maxItems: 20, uniqueItems: true, items: { type: string, minLength: 1, maxLength: 50 } }
+    LaundryDiaryRecord:
+      type: object
+      required: [id, date, title, body, keywords, createdAt, schemaVersion, source]
+      properties:
+        id: { type: string, format: uuid }
+        date: { type: string }
+        title: { type: string }
+        body: { type: string }
+        keywords: { type: array, items: { type: string } }
+        createdAt: { type: string }
+        schemaVersion: { type: integer, enum: [1] }
+        source: { type: string, enum: [k99-v3] }
+    LaundryDiarySummary:
+      type: object
+      required: [id, date, title, keywords, createdAt]
+      properties:
+        id: { type: string }
+        date: { type: string }
+        title: { type: string }
+        keywords: { type: array, items: { type: string } }
+        createdAt: { type: string }
+    LaundryDiaryLibrary:
+      type: object
+      required: [entries, count, storagePath, backupPath, mode, message]
+      properties:
+        entries: { type: array, items: { $ref: "#/components/schemas/LaundryDiarySummary" } }
+        count: { type: integer }
+        storagePath: { type: string }
+        backupPath: { type: string }
+        mode: { type: string, enum: [local, preview] }
+        message: { type: string }
+    LaundryDiaryEducation:
+      type: object
+      required: [format, schemaVersion, exportedAt, purpose, entries]
+      properties:
+        format: { type: string, enum: [k99-laundry-diary] }
+        schemaVersion: { type: integer, enum: [1] }
+        exportedAt: { type: string }
+        purpose: { type: string }
+        entries: { type: array, items: { $ref: "#/components/schemas/LaundryDiaryRecord" } }
+    LaundryDiaryAiImportFile:
+      type: object
+      required: [recordId, filename, path]
+      properties:
+        recordId: { type: string, format: uuid }
+        filename: { type: string }
+        path: { type: string }
+    LaundryDiaryAiImportEntry:
+      type: object
+      required: [id, date, title, material, color, stain, content, keywords]
+      properties:
+        id: { type: string, format: uuid }
+        date: { type: string }
+        title: { type: string }
+        material: { type: string, description: 일기에 명시한 소재이며 없으면 빈 문자열 }
+        color: { type: string, description: 일기에 명시한 색상이며 없으면 빈 문자열 }
+        stain: { type: string, description: 일기에 명시한 얼룩이며 없으면 빈 문자열 }
+        content: { type: string }
+        keywords: { type: array, items: { type: string } }
+    FinanceFilterInput:
+      type: object
+      required: [mode, period, customer, number, status, payment]
+      properties:
+        mode: { type: string, enum: [day, month, year] }
+        period: { type: string, minLength: 4, maxLength: 10 }
+        customer: { type: string, maxLength: 100 }
+        number: { type: string, maxLength: 100 }
+        status: { type: string, enum: ["", draft, received, washing, ready, delivered] }
+        payment: { type: string, enum: ["", card, cash, transfer, voucher, unpaid] }
+    FinanceReport:
+      type: object
+      required: [orders, customerCount, itemCount, total, unpaid, subtotal, discount, voucherCharged, paidAmount, bonusAmount, ledgerDebits, unknownCredits, historyComplete]
+      properties:
+        orders: { type: array, items: { $ref: "#/components/schemas/FinanceOrder" } }
+        customerCount: { type: integer }
+        itemCount: { type: integer }
+        total: { type: integer }
+        unpaid: { type: integer }
+        subtotal: { type: integer }
+        discount: { type: integer }
+        voucherCharged: { type: integer }
+        paidAmount: { type: integer }
+        bonusAmount: { type: integer }
+        ledgerDebits: { type: integer }
+        unknownCredits: { type: integer }
+        historyComplete: { type: boolean }
+    FinanceOrder:
+      allOf:
+        - { $ref: "#/components/schemas/Order" }
+        - type: object
+          required: [voucherCharged]
+          properties:
+            voucherCharged: { type: integer }
+    MonitorVideoFolderResult:
+      type: object
+      required: [opened, path, message]
+      properties:
+        opened: { type: boolean }
+        path: { type: string }
+        message: { type: string }
+    MonitorVideoSlot:
+      type: object
+      required: [number, key, legacyKey, title, source, url, warning]
+      properties:
+        number: { type: integer, minimum: 1, maximum: 5 }
+        key: { type: string, enum: [value, process, water, sneakers, promo] }
+        legacyKey: { type: string, enum: [pricing, laundry, dry, sneakers, waiting] }
+        title: { type: string }
+        source: { type: string, enum: [default, replacement, promo] }
+        url: { type: [string, "null"] }
+        warning: { type: string }
+    MonitorVideoEntry:
+      type: object
+      required: [folder, name, baseName, slot, selected, warning]
+      properties:
+        folder: { type: string, enum: [individual, promo] }
+        name: { type: string }
+        baseName: { type: string }
+        slot: { type: [integer, "null"] }
+        selected: { type: boolean }
+        warning: { type: string }
+    MonitorVideoLibrary:
+      type: object
+      required: [local, root, individualPath, promoPath, revision, message, warnings, slots, files]
+      properties:
+        local: { type: boolean }
+        root: { type: string }
+        individualPath: { type: string }
+        promoPath: { type: string }
+        revision: { type: string }
+        message: { type: string }
+        warnings: { type: array, items: { type: string } }
+        slots: { type: array, items: { $ref: "#/components/schemas/MonitorVideoSlot" } }
+        files: { type: array, items: { $ref: "#/components/schemas/MonitorVideoEntry" } }
+    ComparisonMark:
+      type: object
+      required: [id, kind, x, y, w, h, text, fontSize, color]
+      properties:
+        id: { type: string, minLength: 1, maxLength: 100 }
+        kind: { type: string, enum: [rectangle, ellipse, text] }
+        x: { type: number, minimum: 0, maximum: 1 }
+        y: { type: number, minimum: 0, maximum: 1 }
+        w: { type: number, minimum: 0.005, maximum: 1 }
+        h: { type: number, minimum: 0.005, maximum: 1 }
+        text: { type: string, maxLength: 300 }
+        fontSize: { type: number, minimum: 8, maximum: 96 }
+        color: { type: string, enum: ["#dc2626", "#2563eb", "#111111"] }
+    ComparisonDraft:
+      type: object
+      required: [beforePhotoId, afterPhotoId, marks, message]
+      properties:
+        beforePhotoId: { type: string, minLength: 1, maxLength: 100 }
+        afterPhotoId: { type: string, minLength: 1, maxLength: 100 }
+        marks: { type: array, maxItems: 60, items: { $ref: "#/components/schemas/ComparisonMark" } }
+        message: { type: string, maxLength: 3000 }
+    ComparisonInput:
+      type: object
+      required: [requestId, itemId, dataUrl, draft]
+      properties:
+        requestId: { type: string, format: uuid }
+        itemId: { type: string, minLength: 1, maxLength: 100 }
+        dataUrl: { type: string, maxLength: 5700000, pattern: "^data:image/png;base64," }
+        draft: { $ref: "#/components/schemas/ComparisonDraft" }
+    LocalMessageInput:
+      type: object
+      required: [recipient, text]
+      properties:
+        recipient: { type: string, pattern: "^\\+?[0-9 -]{9,20}$" }
+        text: { type: string, minLength: 1, maxLength: 5000 }
+        imageDataUrl: { type: string, maxLength: 6000000, pattern: "^data:image/png;base64," }
+    LocalActionResult:
+      type: object
+      required: [state, message]
+      properties:
+        state: { type: string, enum: [prepared, opened, local-required, not-installed, partial, failed] }
+        message: { type: string }
+        recipientVerified: { type: boolean }
+        textVerified: { type: boolean }
+        attachmentVerified: { type: boolean }
+    LocalUpdateStep:
+      type: object
+      required: [number, title, state]
+      properties:
+        number: { type: integer, minimum: 1, maximum: 4 }
+        title: { type: string }
+        state: { type: string, enum: [waiting, running, done, skipped, error] }
+    LocalUpdateProgress:
+      type: object
+      required: [state, message, steps, currentBuild, downloadedBytes]
+      properties:
+        state: { type: string, enum: [idle, running, unconfigured, current, ready, error, local-required] }
+        message: { type: string }
+        steps:
+          type: array
+          items: { $ref: "#/components/schemas/LocalUpdateStep" }
+        currentBuild: { type: string }
+        availableBuild: { type: string }
+        downloadedBytes: { type: integer, minimum: 0 }
+        totalBytes: { type: integer, minimum: 1 }
+        filePath: { type: string }
+        folderOpened: { type: boolean }
+    ContactVcfResult:
+      type: object
+      required: [state, message, count, opened]
+      properties:
+        state: { type: string, enum: [prepared, empty, local-required] }
+        message: { type: string }
+        count: { type: integer, minimum: 0 }
+        opened: { type: boolean }
+        filename: { type: string }
+        path: { type: string }
+    PhotoAnnotation:
+      type: object
+      required: [kind, x, y, w, h, text, fontSize, color]
+      properties:
+        kind: { type: string, enum: [rectangle, ellipse, arrow, text] }
+        x: { type: number, minimum: 0, maximum: 1 }
+        y: { type: number, minimum: 0, maximum: 1 }
+        w: { type: number, minimum: 0, maximum: 1 }
+        h: { type: number, minimum: 0, maximum: 1 }
+        text: { type: string, maxLength: 300 }
+        fontSize: { type: number, minimum: 8, maximum: 48 }
+        color: { type: string, pattern: "^#[0-9a-fA-F]{6}$" }
+    AnnotationInput:
+      type: object
+      required: [annotations]
+      properties:
+        annotations: { type: array, maxItems: 100, items: { $ref: "#/components/schemas/PhotoAnnotation" } }
+    QuarantineInput:
+      type: object
+      required: [restore]
+      properties:
+        restore: { type: boolean }
+    ManagedPhoto:
+      allOf:
+        - { $ref: "#/components/schemas/Photo" }
+        - type: object
+          required: [orderId, orderNumber, customerName, itemName]
+          properties:
+            orderId: { type: string }
+            orderNumber: { type: string }
+            customerName: { type: string }
+            itemName: { type: string }
+    BackupRecord:
+      type: object
+      required: [id, createdAt, verified, bytes, photoCount, mode]
+      properties:
+        id: { type: string }
+        createdAt: { type: string }
+        verified: { type: boolean }
+        bytes: { type: integer }
+        photoCount: { type: integer }
+        mode: { type: string, enum: [preview, local] }
+    BackupStatus:
+      type: object
+      required: [message, running, records, path]
+      properties:
+        message: { type: string }
+        running: { type: boolean }
+        lastSuccess: { type: string }
+        lastAttempt: { type: string }
+        lastFailure: { type: string }
+        error: { type: string }
+        path: { type: string }
+        records: { type: array, items: { $ref: "#/components/schemas/BackupRecord" } }
+    IriunLaunchStatus:
+      type: object
+      required: [state, positioned, message]
+      properties:
+        state: { type: string, enum: [running, started, not-installed, local-required, failed] }
+        positioned: { type: boolean }
+        message: { type: string }
+    CaptureStorageStatus:
+      type: object
+      required: [ready, state, message, intakePath, comparisonPath]
+      properties:
+        ready: { type: boolean }
+        state: { type: string, enum: [ready, local-required, path-unavailable] }
+        message: { type: string }
+        intakePath: { type: string }
+        comparisonPath: { type: string }
+    HealthStatus:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string }
+    CustomerInput:
+      type: object
+      required: [name, phone]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 60 }
+        phone: { type: string, minLength: 8, maxLength: 20 }
+        note: { type: string, maxLength: 1000 }
+        address: { type: string, maxLength: 500 }
+    CustomerUpdate:
+      type: object
+      properties:
+        address: { type: string, maxLength: 500 }
+        note: { type: string, maxLength: 100000 }
+        expectedNote: { type: string, description: "특이사항 추가 저장 직전에 읽은 원문. 다르면 기존 기록을 보호하고 충돌로 거절한다." }
+        replaceNote: { type: boolean, description: "고객 공통 특이사항의 명시적 수정·삭제. expectedNote 원문 일치가 필수이며 과거 접수 메모는 변경하지 않는다." }
+    Customer:
+      type: object
+      required: [id, name, phone, note, visits, balance, lastVisit]
+      properties:
+        voucherMember: { type: boolean, description: 잔액 또는 실제 정액권 원장으로 확인한 회원 여부 }
+        id: { type: string }
+        name: { type: string }
+        phone: { type: string }
+        note: { type: string }
+        address: { type: string }
+        visits: { type: integer }
+        balance: { type: integer }
+        lastVisit: { type: string }
+    LaundryItem:
+      type: object
+      required: [id, name, category, quantity, price, note, material, color]
+      properties:
+        id: { type: string }
+        name: { type: string, minLength: 1 }
+        category: { type: string }
+        amountClass: { type: string, enum: [general, premium] }
+        quantity: { type: integer, minimum: 1, maximum: 999 }
+        price: { type: integer, minimum: 0, maximum: 10000000 }
+        note: { type: string, maxLength: 2000 }
+        material: { type: string }
+        color: { type: string }
+    CatalogItem:
+      type: object
+      required: [id, name, category, price, icon]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        category: { type: string }
+        price: { type: integer }
+        icon: { type: string }
+        premiumPrice: { type: integer, minimum: 0, maximum: 10000000 }
+        revision: { type: integer, minimum: 0 }
+        source: { type: string }
+    CatalogEntryInput:
+      type: object
+      required: [name, category, price, premiumPrice, expectedRevision]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 80 }
+        category: { type: string, minLength: 1, maxLength: 60 }
+        price: { type: integer, minimum: 0, maximum: 10000000 }
+        premiumPrice: { type: integer, minimum: 0, maximum: 10000000 }
+        expectedRevision: { type: integer, minimum: 0 }
+    CatalogRemovalInput:
+      type: object
+      required: [expectedRevision]
+      properties:
+        expectedRevision: { type: integer, minimum: 0 }
+    CatalogRemovalResult:
+      type: object
+      required: [id]
+      properties:
+        id: { type: string }
+    CustomerProfileInput:
+      type: object
+      required: [name, phone, address, note]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 60 }
+        phone: { type: string, minLength: 9, maxLength: 30 }
+        address: { type: string, maxLength: 300 }
+        note: { type: string, maxLength: 100000 }
+        expectedId: { type: string, maxLength: 100 }
+        expectedProfile: { type: string, maxLength: 700000 }
+    CustomerImportInput:
+      type: object
+      required: [requestId, rows]
+      properties:
+        updateExisting: { type: boolean, description: 기본은 기존 번호 건너뛰기. 작업자가 명시적으로 선택한 경우에만 갱신 }
+        requestId: { type: string, minLength: 1, maxLength: 100 }
+        rows: { type: array, minItems: 1, maxItems: 10000, items: { $ref: "#/components/schemas/CustomerImportRow" } }
+    CustomerImportRow:
+      allOf:
+        - $ref: "#/components/schemas/CustomerProfileInput"
+        - type: object
+          properties:
+            history: { $ref: "#/components/schemas/CustomerReceiptImportInput" }
+    CustomerReceiptImportInput:
+      type: object
+      properties:
+        reference: { type: string, maxLength: 100 }
+        status: { type: string, enum: [draft, received, washing, ready, delivered] }
+        sourceStatus: { type: string, maxLength: 100 }
+        createdAt: { type: string, maxLength: 50 }
+        readyAt: { type: string, maxLength: 50 }
+        deliveredAt: { type: string, maxLength: 50 }
+        itemName: { type: string, maxLength: 80 }
+        quantity: { type: integer, minimum: 1, maximum: 200 }
+        unitPrice: { type: integer, minimum: 0, maximum: 10000000 }
+        amount: { type: integer, minimum: 0, maximum: 100000000 }
+        orderTotal: { type: integer, minimum: 0, maximum: 100000000 }
+        paymentMethod: { type: string, enum: [card, cash, transfer, voucher, unpaid] }
+        visits: { type: integer, minimum: 0, maximum: 1000000 }
+        visitHistory: { type: string, maxLength: 2000 }
+    ImportedHistoryInfo:
+      type: object
+      required: [key, fingerprint, paymentKnown]
+      properties:
+        key: { type: string }
+        fingerprint: { type: string }
+        paymentKnown: { type: boolean }
+        visits: { type: integer }
+        receiptDateKnown: { type: boolean }
+    CustomerImportSummary:
+      type: object
+      required: [created, updated, unchanged]
+      properties:
+        created: { type: integer }
+        updated: { type: integer }
+        unchanged: { type: integer }
+        ordersCreated: { type: integer }
+        ordersSkipped: { type: integer }
+    MessageHistoryInput:
+      type: object
+      required: [requestId, orderId, kind, channel, text, recipient, confirmed]
+      properties:
+        requestId: { type: string, minLength: 1, maxLength: 100 }
+        orderId: { type: string }
+        kind: { type: string, enum: [collection, deliveryPlan, storage7, storage12, storage16, bankTransfer] }
+        channel: { type: string, enum: [sms, kakao] }
+        text: { type: string, minLength: 1, maxLength: 5000 }
+        recipient: { type: string, minLength: 9, maxLength: 30 }
+        confirmed: { type: boolean, enum: [true] }
+    MessageHistoryRecord:
+      type: object
+      required: [id, requestId, orderId, kind, channel, text, recipient, at]
+      properties:
+        id: { type: string }
+        requestId: { type: string }
+        orderId: { type: string }
+        kind: { type: string }
+        channel: { type: string, enum: [sms, kakao] }
+        text: { type: string }
+        recipient: { type: string }
+        at: { type: string }
+    OrderInput:
+      type: object
+      required: [customerId, items, status, paymentMethod]
+      properties:
+        requestId: { type: string, minLength: 1, maxLength: 100 }
+        customerId: { type: string }
+        items:
+          type: array
+          minItems: 1
+          items: { $ref: "#/components/schemas/LaundryItem" }
+        status: { type: string, enum: [draft, received] }
+        paymentMethod: { type: string, enum: [card, cash, transfer, voucher, unpaid] }
+        note: { type: string, maxLength: 2000 }
+        customerNote: { type: string, maxLength: 2000 }
+        settleVoucher: { type: boolean, description: 정액권 사용을 명시적으로 확인한 가접수만 선차감하며 접수 상태는 유지 }
+        delivery: { type: boolean }
+    CaptureCompletionInput:
+      type: object
+      required: [source, expectedOrderStamp]
+      properties:
+        source: { type: string, enum: [button, all-tags] }
+        expectedOrderStamp: { type: string, pattern: "^[a-f0-9]{64}$" }
+    CaptureCompletionStatus:
+      type: object
+      required: [order, orderStamp, totalItems, issuedItems, allIssued]
+      properties:
+        order: { $ref: "#/components/schemas/Order" }
+        orderStamp: { type: string }
+        totalItems: { type: integer }
+        issuedItems: { type: integer }
+        allIssued: { type: boolean }
+    DeliveryRestoreInput:
+      type: object
+      required: [expectedDeliveredAt, expectedEventId]
+      properties:
+        expectedDeliveredAt: { type: string, minLength: 1, maxLength: 40 }
+        expectedEventId: { type: string, format: uuid }
+    OrderUpdate:
+      type: object
+      properties:
+        status: { type: string, enum: [draft, received, washing, ready, delivered] }
+        paymentMethod: { type: string, enum: [card, cash, transfer, voucher, unpaid] }
+        items:
+          type: array
+          minItems: 1
+          items: { $ref: "#/components/schemas/LaundryItem" }
+        note: { type: string, maxLength: 2000 }
+        customerNote: { type: string, maxLength: 2000 }
+        settleVoucher: { type: boolean, description: 정액권 가접수 사용 확인이며 기존 차감액과의 차액만 정산 }
+        delivery: { type: boolean }
+        archived: { type: boolean }
+        inspectionError: { type: boolean }
+    Order:
+      type: object
+      required: [id, number, customerId, customerName, customerPhone, items, status, paymentMethod, total, createdAt, note, photos]
+      properties:
+        requestId: { type: string }
+        id: { type: string }
+        number: { type: string }
+        manualTag: { $ref: "#/components/schemas/ManualTagSheet", readOnly: true }
+        historyImport: { $ref: "#/components/schemas/ImportedHistoryInfo", readOnly: true }
+        customerId: { type: string }
+        customerName: { type: string }
+        customerPhone: { type: string }
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/LaundryItem" }
+        status: { type: string, enum: [draft, received, washing, ready, delivered] }
+        paymentMethod: { type: string, enum: [card, cash, transfer, voucher, unpaid] }
+        total: { type: integer }
+        createdAt: { type: string }
+        note: { type: string }
+        delivery: { type: boolean }
+        readyAt: { type: string }
+        deliveredAt: { type: string }
+        deliveryEventId: { type: string }
+        archivedAt: { type: string }
+        inspectionErrorAt: { type: string }
+        subtotal: { type: integer }
+        discountAmount: { type: integer }
+        discountRate: { type: number }
+        discountMinTotal: { type: integer }
+        discountPolicy:
+          type: object
+          required: [enabled, tiers]
+          properties:
+            enabled: { type: boolean }
+            tiers: { type: array, items: { $ref: "#/components/schemas/DiscountTier" } }
+        pricingVersion: { type: integer }
+        confirmedAt: { type: string }
+        salesDate: { type: string }
+        salesMonth: { type: string }
+        salesYear: { type: string }
+        voucherBalanceBefore: { type: integer }
+        voucherBalanceAfter: { type: integer }
+        voucherTransactionAmount: { type: integer, description: 가장 최근 접수 정산의 실제 차감액이며 환원은 음수 }
+        voucherDraftPaid: { type: boolean, description: 가접수에서 명시적으로 정액권 사용을 확인한 기록 }
+        voucherCharged: { type: integer }
+        photos:
+          type: array
+          items: { $ref: "#/components/schemas/Photo" }
+    Photo:
+      type: object
+      required: [id, itemId, url, archivePath, createdAt]
+      properties:
+        id: { type: string }
+        itemId: { type: string }
+        url: { type: string }
+        archivePath: { type: string }
+        createdAt: { type: string }
+        kind: { type: string, enum: [intake, comparison] }
+        material: { type: string }
+        color: { type: string }
+        quarantinedAt: { type: string }
+        annotations: { type: array, items: { $ref: "#/components/schemas/PhotoAnnotation" } }
+        comparisonDraft: { $ref: "#/components/schemas/ComparisonDraft" }
+        comparisonCopies: { type: array, items: { type: string } }
+    CaptureInput:
+      type: object
+      required: [itemId, dataUrl, material, color]
+      properties:
+        itemId: { type: string }
+        dataUrl: { type: string, maxLength: 15000000 }
+        material: { type: string, maxLength: 100 }
+        color: { type: string, maxLength: 100 }
+        kind: { type: string, enum: [intake, comparison] }
+    DiscountTier:
+      type: object
+      required: [minTotal, percent]
+      properties:
+        minTotal: { type: integer, minimum: 0, maximum: 100000000 }
+        percent: { type: number, minimum: 0, maximum: 100 }
+    VoucherInput:
+      type: object
+      required: [amount, reason]
+      properties:
+        amount: { type: integer, minimum: -10000000, maximum: 10000000 }
+        reason: { type: string, minLength: 1, maxLength: 200 }
+        requestId: { type: string, minLength: 8, maxLength: 100 }
+    VoucherCertificate:
+      type: object
+      required: [customerId, customerName, storeName, issuedDate, firstPurchaseAmount, firstCreditAmount, balance, purchaseStatus]
+      properties:
+        customerId: { type: string }
+        customerName: { type: string }
+        storeName: { type: string }
+        issuedDate: { type: string }
+        firstPurchaseAmount: { type: ["integer", "null"] }
+        firstCreditAmount: { type: ["integer", "null"] }
+        balance: { type: integer }
+        purchaseStatus: { type: string, enum: [recorded, unavailable, not-purchased] }
+        dailyTransactions:
+          type: array
+          items: { $ref: "#/components/schemas/VoucherDailyTransaction" }
+        dailyNotice: { type: string }
+    VoucherDailyTransaction:
+      type: object
+      required: [at, description, amount, balanceBefore, balanceAfter, itemBasis]
+      properties:
+        at: { type: string }
+        description: { type: string }
+        amount: { type: integer }
+        balanceBefore: { type: ["integer", "null"] }
+        balanceAfter: { type: ["integer", "null"] }
+        itemBasis: { type: string, enum: [current-order, ledger-reason] }
+    AutoTag:
+      type: object
+      required: [id, orderId, itemId, firstPhotoId, orderNumber, itemName, material, color, createdAt, documentUrl]
+      properties:
+        id: { type: string }
+        orderId: { type: string }
+        itemId: { type: string }
+        firstPhotoId: { type: string }
+        orderNumber: { type: string }
+        itemName: { type: string }
+        material: { type: string }
+        color: { type: string }
+        createdAt: { type: string }
+        autoRequestedAt: { type: string }
+        documentUrl: { type: string }
+    SilentTagInput:
+      type: object
+      required: [silent, pages]
+      properties:
+        silent: { type: boolean, enum: [true] }
+        pages:
+          type: array
+          minItems: 1
+          maxItems: 999
+          items: { type: string, maxLength: 540000 }
+    ItemTagPrintInput:
+      type: object
+      required: [silent, pages, itemStamp]
+      properties:
+        silent: { type: boolean, enum: [true] }
+        itemStamp: { type: string, minLength: 1, maxLength: 4096 }
+        pages:
+          type: array
+          minItems: 1
+          maxItems: 1
+          items: { type: string, maxLength: 540000 }
+    SilentTagResult:
+      type: object
+      required: [state, message]
+      properties:
+        state: { type: string, enum: [submitted, already-submitted, local-required, not-installed, failed, uncertain] }
+        message: { type: string }
+    AutoTagClaim:
+      type: object
+      required: [claimed]
+      properties:
+        claimed: { type: boolean }
+        html: { type: string }
+        filename: { type: string }
+    ManualTagLine:
+      type: object
+      required: [itemId, itemName, numbers]
+      properties:
+        itemId: { type: string }
+        itemName: { type: string }
+        numbers: { type: array, items: { type: string } }
+    ManualTagSheet:
+      type: object
+      required: [orderNumber, customerName, customerNumber, items]
+      properties:
+        orderNumber: { type: string }
+        customerName: { type: string }
+        customerNumber: { type: integer, minimum: 1, maximum: 10000 }
+        items: { type: array, items: { $ref: "#/components/schemas/ManualTagLine" } }
+    StoreSettings:
+      type: object
+      required: [storeName, phone, archiveRoot, tagEnabled, footswitchKey]
+      properties:
+        settingsRevision: { type: integer, minimum: 0 }
+        storeName: { type: string, minLength: 1, maxLength: 60 }
+        phone: { type: string, maxLength: 30 }
+        archiveRoot: { type: string, minLength: 3, maxLength: 200 }
+        tagEnabled: { type: boolean }
+        laundryTagMode: { type: string, enum: [label, manual, none] }
+        manualTagNextNumber: { type: integer, minimum: 1, maximum: 10000 }
+        manualTagNumbersExhausted: { type: boolean, readOnly: true }
+        footswitchKey: { type: string, enum: [F8, F9, Space] }
+        prescriptionUrl: { type: string, maxLength: 1000 }
+        pricingUrl: { type: string, maxLength: 1000 }
+        diaryUrl: { type: string, maxLength: 1000 }
+        videoUrl: { type: string, maxLength: 1000 }
+        bandUrl: { type: string, maxLength: 1000 }
+        kakaoExecutablePath: { type: string, maxLength: 1000, description: "자동 탐색 실패 시 사용할 매장 PC KakaoTalk.exe의 로컬 절대 경로" }
+        videos: { $ref: "#/components/schemas/VideoSettings" }
+        labelPrinter: { type: string, enum: [TSC, Xprinter XP-TT374B] }
+        tagMode: { type: string, enum: [document, print-dialog] }
+        captureZoomStep: { type: number, enum: [0.25, 0.5, 1] }
+        captureZoomKey: { type: string, enum: [F6, F11] }
+        captureNextKey: { type: string, enum: [F7, F10] }
+        intakePhotoPath: { type: string, maxLength: 250 }
+        comparisonPhotoPath: { type: string, maxLength: 250 }
+        photoRetentionDays: { type: integer, enum: [30, 60, 90] }
+        introduction: { type: string, maxLength: 1000 }
+        storeDiscountNotice: { type: string, maxLength: 1000, description: "매장 정보에 표시하는 자유 편집 할인 안내. 결제 할인 계산과 별개이며 빈 문자열도 저장 가능" }
+        bankAccount: { type: string, maxLength: 100 }
+        bankName: { type: string, maxLength: 60 }
+        bankHolder: { type: string, maxLength: 60 }
+        discountTiers:
+          type: array
+          minItems: 1
+          maxItems: 2
+          items: { $ref: "#/components/schemas/DiscountTier" }
+        discountEnabled: { type: boolean }
+        discountMinTotal: { type: integer, minimum: 0, maximum: 100000000 }
+        discountPercent: { type: number, minimum: 0, maximum: 100 }
+        backupEnabled: { type: boolean }
+        backupHours: { type: integer, minimum: 1, maximum: 168 }
+        backupPath: { type: string, maxLength: 250 }
+        backupIncludePhotos: { type: boolean }
+        messages: { $ref: "#/components/schemas/MessageSettings" }
+        messageTitles:
+          type: object
+          additionalProperties: { type: string, minLength: 1, maxLength: 80 }
+        messageOperatingHours: { type: string, maxLength: 1000 }
+    MessageSettings:
+      type: object
+      properties:
+        pickupEstimate: { type: string, maxLength: 2000 }
+        bankTransfer: { type: string, maxLength: 2000 }
+        inspection: { type: string, maxLength: 2000 }
+        ready: { type: string, maxLength: 2000 }
+        delivery: { type: string, maxLength: 2000 }
+        pickup: { type: string, maxLength: 2000 }
+        day7: { type: string, maxLength: 2000 }
+        day12: { type: string, maxLength: 2000 }
+        transfer: { type: string, maxLength: 2000 }
+        surcharge: { type: string, maxLength: 2000 }
+        exemption: { type: string, maxLength: 2000 }
+        combined: { type: string, maxLength: 2000 }
+        collection: { type: string, maxLength: 2000 }
+        deliveryPlan: { type: string, maxLength: 2000 }
+        storage7: { type: string, maxLength: 2000 }
+        storage12: { type: string, maxLength: 2000 }
+        storage16: { type: string, maxLength: 2000 }
+    VideoSettings:
+      type: object
+      properties:
+        laundry: { type: string, maxLength: 1000 }
+        dry: { type: string, maxLength: 1000 }
+        pricing: { type: string, maxLength: 1000 }
+        sneakers: { type: string, maxLength: 1000 }
+        waiting: { type: string, maxLength: 1000 }
+    Summary:
+      type: object
+      required: [todayOrders, todayItems, todayRevenue, draftCount, readyCount, unpaidTotal]
+      properties:
+        todayOrders: { type: integer }
+        todayItems: { type: integer }
+        todayRevenue: { type: integer }
+        draftCount: { type: integer }
+        readyCount: { type: integer }
+        unpaidTotal: { type: integer }
+    CompatibilityReport:
+      type: object
+      required: [status, message, tables, originalUnchanged, writeEnabled, version]
+      properties:
+        status: { type: string }
+        message: { type: string }
+        tables:
+          type: array
+          items: { $ref: "#/components/schemas/TableInfo" }
+        originalUnchanged: { type: boolean }
+        writeEnabled: { type: boolean }
+        version: { type: integer }
+    TableInfo:
+      type: object
+      required: [name, rows, columns]
+      properties:
+        name: { type: string }
+        rows: { type: integer }
+        columns: { type: array, items: { type: string } }
+    Workspace:
+      type: object
+      required: [version, mode, customers, orders, catalog, settings, summary, compatibility]
+      properties:
+        version: { type: string }
+        mode: { type: string }
+        customers: { type: array, items: { $ref: "#/components/schemas/Customer" } }
+        orders: { type: array, items: { $ref: "#/components/schemas/Order" } }
+        catalog: { type: array, items: { $ref: "#/components/schemas/CatalogItem" } }
+        settings: { $ref: "#/components/schemas/StoreSettings" }
+        summary: { $ref: "#/components/schemas/Summary" }
+        compatibility: { $ref: "#/components/schemas/CompatibilityReport" }
+    MobileSessionInput:
+      type: object
+      required: [itemId, material, color]
+      properties:
+        kind: { type: string, enum: [intake, comparison] }
+        itemId: { type: string }
+        material: { type: string, maxLength: 100 }
+        color: { type: string, maxLength: 100 }
+    MobileSession:
+      type: object
+      required: [token, path, expiresAt]
+      properties:
+        token: { type: string }
+        path: { type: string }
+        expiresAt: { type: string }
+    DatabaseInput:
+      type: object
+      required: [filename, base64]
+      properties:
+        filename: { type: string, maxLength: 255 }
+        base64: { type: string, maxLength: 45000000 }

@@ -1,0 +1,4 @@
+.acx-pin-dialog[role="dialog"] {
+  max-height: 90dvh !important;
+  overflow-y: auto !important;
+}
