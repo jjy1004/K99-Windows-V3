@@ -1,3 +1,3 @@
 @echo off
-powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File "%~dp0create-desktop-shortcut.ps1"
-exit /b %ERRORLEVEL%
+start "" powershell.exe -NoLogo -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "%~dp0create-desktop-shortcut.ps1" -NonInteractive -ShowMessageBox
+exit /b 0

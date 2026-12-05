@@ -5,7 +5,7 @@ on:
       tag:
         description: "게시할 정식 버전 태그"
         required: true
-        default: "v3.0.0"
+        default: "v3.0.1"
 permissions:
   contents: write
 concurrency:
@@ -33,7 +33,31 @@ jobs:
       - run: node scripts/windows-validation/prepare-github-release.mjs "$TAG"
         env:
           TAG: ${{ inputs.tag }}
-      - name: "실행 파일·ZIP·명세 첨부 후 정식 릴리스 게시"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-release
+          path: |
+            generated-artifacts/windows-validation/release/K99-V3-Verification.exe
+            generated-artifacts/windows-validation/release/K99-V3-Verification-win-x64-*.zip
+            generated-artifacts/windows-validation/release/SHA256SUMS.txt
+            generated-artifacts/windows-validation/release/K99-update.json
+            generated-artifacts/windows-validation/release/build-info.json
+            generated-artifacts/windows-validation/release/릴리스-안내.md
+  verify-and-publish:
+    needs: release
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-release
+          path: generated-artifacts/windows-validation/release
+      - name: "실제 GUI 실행·바로가기 확인 (업무 DB 실행 없음)"
+        shell: pwsh
+        run: ./scripts/windows-validation/check-windows-launcher.ps1
+      - name: "검증된 실행 파일·ZIP·명세 첨부 후 정식 릴리스 게시"
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag }}
@@ -52,5 +76,6 @@ jobs:
           gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --notes-file "$release/릴리스-안내.md"
           gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" \
             "$release/K99-V3-Verification.exe" "$release/$package" \
-            "$release/SHA256SUMS.txt" "$release/K99-update.json" "$release/build-info.json"
+            "$release/SHA256SUMS.txt" "$release/K99-update.json" "$release/build-info.json" \
+            "$release/Windows-실행-바로가기-검사.json"
           gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft=false --latest

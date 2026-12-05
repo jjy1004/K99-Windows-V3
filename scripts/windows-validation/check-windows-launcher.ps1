@@ -1,0 +1,83 @@
+[CmdletBinding()]
+param([string]$ReleaseDirectory = 'generated-artifacts/windows-validation/release')
+$ErrorActionPreference = 'Stop'
+$release = [IO.Path]::GetFullPath($ReleaseDirectory)
+$info = Get-Content -Raw -LiteralPath (Join-Path $release 'build-info.json') | ConvertFrom-Json
+$testRoot = Join-Path ([IO.Path]::GetTempPath()) ("k99-launcher-" + [Guid]::NewGuid().ToString('N'))
+$desktop = Join-Path $testRoot '격리 바탕화면'
+$oldFolder = Join-Path $testRoot '이전 폴더'
+$newFolder = Join-Path $testRoot '새 폴더 한글 공백'
+$checks = [Collections.Generic.List[string]]::new()
+$before = $env:K99_VERIFY_LAUNCHER_WITHOUT_DB
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class K99ConsoleCheck {
+  [DllImport("kernel32.dll", SetLastError=true)] public static extern bool AttachConsole(uint pid);
+  [DllImport("kernel32.dll")] public static extern bool FreeConsole();
+  [DllImport("kernel32.dll")] public static extern IntPtr GetConsoleWindow();
+}
+'@
+function Verify($condition, [string]$message) {
+    if (-not $condition) { throw $message }
+    $checks.Add($message)
+}
+function Wait-LauncherReport([string]$folder) {
+    $file = Join-Path $folder 'launcher-check.json'
+    for ($i = 0; $i -lt 300 -and -not (Test-Path -LiteralPath $file); $i++) { Start-Sleep -Milliseconds 100 }
+    Verify (Test-Path -LiteralPath $file) '실제 GUI 실행 파일의 숨김 자식이 응답함'
+    $report = Get-Content -LiteralPath $file -Raw | ConvertFrom-Json
+    Verify ($report.executable -ieq (Join-Path $folder 'K99-V3-Verification.exe')) '실제로 실행된 파일이 최신 폴더와 일치함'
+    Verify ($report.workingDirectory -ieq $folder) '숨김 서버의 작업 폴더가 실행 파일 폴더와 일치함'
+    Verify ($report.databaseOpened -eq $false) '실행 검사에서 서버·업무 DB를 열지 않음'
+    $hadConsole = [K99ConsoleCheck]::GetConsoleWindow() -ne [IntPtr]::Zero
+    if ($hadConsole) { [void][K99ConsoleCheck]::FreeConsole() }
+    try {
+        $attached = [K99ConsoleCheck]::AttachConsole([uint32]$report.pid)
+        $nativeError = [Runtime.InteropServices.Marshal]::GetLastWin32Error()
+        if ($attached) { [void][K99ConsoleCheck]::FreeConsole() }
+        Verify (-not $attached -and $nativeError -eq 6) '실행 중인 GUI 서버에 Windows 콘솔이 할당되지 않음'
+    } finally {
+        if ($hadConsole) { [void][K99ConsoleCheck]::AttachConsole([uint32]::MaxValue) }
+    }
+    Wait-Process -Id $report.pid -Timeout 15 -ErrorAction SilentlyContinue
+    return $report
+}
+try {
+    [void](New-Item -ItemType Directory -Path $desktop)
+    Expand-Archive -LiteralPath (Join-Path $release $info.portable) -DestinationPath $oldFolder
+    $exe = Join-Path $oldFolder 'K99-V3-Verification.exe'
+    $bytes = [IO.File]::ReadAllBytes($exe)
+    $pe = [BitConverter]::ToInt32($bytes, 0x3c)
+    Verify ([BitConverter]::ToUInt16($bytes, $pe + 4) -eq 0x8664) '배포 실행 파일이 Windows x64임'
+    Verify ([BitConverter]::ToUInt16($bytes, $pe + 24 + 68) -eq 2) '배포 실행 파일이 GUI 서브시스템임'
+    [void](Start-Process -FilePath $exe -ArgumentList '--verify-launcher' -WorkingDirectory $testRoot -PassThru)
+    [void](Wait-LauncherReport $oldFolder)
+    Remove-Item -LiteralPath (Join-Path $oldFolder 'launcher-check.json')
+    & powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path $oldFolder 'create-desktop-shortcut.ps1') -NonInteractive -DesktopDirectory $desktop
+    Verify ($LASTEXITCODE -eq 0) 'Windows PowerShell 5에서 패키지 도우미가 성공함'
+    Move-Item -LiteralPath $oldFolder -Destination $newFolder
+    & powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path $newFolder 'create-desktop-shortcut.ps1') -NonInteractive -DesktopDirectory $desktop
+    Verify ($LASTEXITCODE -eq 0) '새 폴더의 도우미가 기존 검정판 링크를 갱신함'
+    $links = @(Get-ChildItem -LiteralPath $desktop -Filter '*.lnk')
+    Verify ($links.Count -eq 1) '이전 버전 링크가 중복 생성되지 않음'
+    $shell = New-Object -ComObject WScript.Shell
+    $link = $shell.CreateShortcut($links[0].FullName)
+    Verify ($link.TargetPath -ieq (Join-Path $newFolder 'K99-V3-Verification.exe') -and $link.WorkingDirectory -ieq $newFolder -and $link.Arguments -eq '') '저장된 바로가기의 대상·작업 폴더·빈 인수가 정확함'
+    $env:K99_VERIFY_LAUNCHER_WITHOUT_DB = '1'
+    [void](Start-Process -FilePath $links[0].FullName -WorkingDirectory $testRoot -PassThru)
+    [void](Wait-LauncherReport $newFolder)
+    $link.TargetPath = Join-Path $env:SystemRoot 'System32\notepad.exe'
+    $link.Description = '다른 프로그램 보존 검사'
+    $link.Save()
+    $preserved = (Get-FileHash -LiteralPath $links[0].FullName).Hash
+    & powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path $newFolder 'create-desktop-shortcut.ps1') -NonInteractive -DesktopDirectory $desktop
+    Verify ($LASTEXITCODE -eq 0 -and (Get-FileHash -LiteralPath $links[0].FullName).Hash -eq $preserved) '다른 프로그램 바로가기는 덮어쓰지 않음'
+    Verify (-not (Get-ChildItem -LiteralPath $testRoot -Recurse -File | Where-Object Extension -in '.db','.sqlite','.sqlite3')) '격리 검사 중 DB 파일이 생성되지 않음'
+    $result = @{ passed = $true; checks = @($checks); windowsLauncherVerified = $true; windowsShortcutVerified = $true; realDatabaseAccess = $false; sourceCommit = $info.sourceCommit }
+    $result | ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8 -LiteralPath (Join-Path $release 'Windows-실행-바로가기-검사.json')
+    Write-Host ($result | ConvertTo-Json -Depth 4)
+} finally {
+    $env:K99_VERIFY_LAUNCHER_WITHOUT_DB = $before
+    if (Test-Path -LiteralPath $testRoot) { Remove-Item -LiteralPath $testRoot -Recurse -Force }
+}

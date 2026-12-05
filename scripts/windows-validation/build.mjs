@@ -120,6 +120,13 @@ await inject(exe, "NODE_SEA_BLOB", fs.readFileSync(blob), { sentinelFuse: fuse }
 const binary = fs.readFileSync(exe), pe = binary.readUInt32LE(0x3c);
 if (binary.subarray(0, 2).toString() !== "MZ" || binary.readUInt16LE(pe + 4) !== 0x8664
   || !binary.includes(Buffer.from(fuse + ":1"))) throw new Error("Windows x64 실행 파일/내장 코드 검사가 실패했습니다.");
+// Node 공식 런타임의 콘솔(3) 대신 Windows GUI(2) 서브시스템으로 실행한다.
+if (binary.subarray(pe, pe + 4).toString("hex") !== "50450000" || binary.readUInt16LE(pe + 24) !== 0x20b)
+  throw new Error("Windows GUI 실행 형식을 확인하지 못했습니다.");
+binary.writeUInt16LE(2, pe + 24 + 68);
+binary.writeUInt32LE(0, pe + 24 + 64);
+fs.writeFileSync(exe, binary);
+if (fs.readFileSync(exe).readUInt16LE(pe + 24 + 68) !== 2) throw new Error("GUI 실행 형식 저장 검사가 실패했습니다.");
 if (process.argv.includes("--test-linux") && process.platform === "linux") {
   const linux = path.join(output, "validation-linux");
   fs.copyFileSync(process.execPath, linux); fs.chmodSync(linux, 0o700);
@@ -196,6 +203,7 @@ fs.writeFileSync(path.join(release, "build-info.json"), JSON.stringify({
   payloadBytes: files.reduce((n, f) => n + f.bytes, 0), sourceFiles: Object.keys(sourceEntries).length,
   updateBuiltAt, updateFeedConfigured: true, updateReleaseUrl: "https://github.com/jjy1004/K99-Windows-V3/releases/latest",
   windowsExecutionVerifiedHere: false, originalV2Connected: false,
+  windowsSubsystem: "gui", hiddenServer: true, shortcutReadbackRequired: true,
 }, null, 2));
 console.log("Windows x64 검증용 파일 생성: " + portableName);
 console.log("실제 Windows 실행·카메라·프린터 검증은 별도 결과와 구분해야 합니다.");
