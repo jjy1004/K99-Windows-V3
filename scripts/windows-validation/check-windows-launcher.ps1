@@ -17,12 +17,12 @@ public static class K99ConsoleCheck {
   [DllImport("kernel32.dll")] public static extern bool FreeConsole();
   [DllImport("kernel32.dll")] public static extern IntPtr GetConsoleWindow();
   public static int Probe(uint pid) {
-    bool hadConsole = GetConsoleWindow() != IntPtr.Zero;
-    if (hadConsole) FreeConsole();
+    // CI의 가상 콘솔은 창 핸들이 없어도 연결 상태다. 항상 먼저 분리한다.
+    FreeConsole();
     bool attached = AttachConsole(pid);
     int code = Marshal.GetLastWin32Error();
     if (attached) FreeConsole();
-    if (hadConsole) AttachConsole(uint.MaxValue);
+    AttachConsole(uint.MaxValue);
     return attached ? 0 : code;
   }
 }
