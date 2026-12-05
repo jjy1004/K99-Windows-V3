@@ -16,11 +16,21 @@ public static class K99ConsoleCheck {
   [DllImport("kernel32.dll", SetLastError=true)] public static extern bool AttachConsole(uint pid);
   [DllImport("kernel32.dll")] public static extern bool FreeConsole();
   [DllImport("kernel32.dll")] public static extern IntPtr GetConsoleWindow();
+  public static int Probe(uint pid) {
+    bool hadConsole = GetConsoleWindow() != IntPtr.Zero;
+    if (hadConsole) FreeConsole();
+    bool attached = AttachConsole(pid);
+    int code = Marshal.GetLastWin32Error();
+    if (attached) FreeConsole();
+    if (hadConsole) AttachConsole(uint.MaxValue);
+    return attached ? 0 : code;
+  }
 }
 '@
 function Verify($condition, [string]$message) {
     if (-not $condition) { throw $message }
     $checks.Add($message)
+    Write-Host ("통과: " + $message)
 }
 function Wait-LauncherReport([string]$folder) {
     $file = Join-Path $folder 'launcher-check.json'
@@ -30,16 +40,8 @@ function Wait-LauncherReport([string]$folder) {
     Verify ($report.executable -ieq (Join-Path $folder 'K99-V3-Verification.exe')) '실제로 실행된 파일이 최신 폴더와 일치함'
     Verify ($report.workingDirectory -ieq $folder) '숨김 서버의 작업 폴더가 실행 파일 폴더와 일치함'
     Verify ($report.databaseOpened -eq $false) '실행 검사에서 서버·업무 DB를 열지 않음'
-    $hadConsole = [K99ConsoleCheck]::GetConsoleWindow() -ne [IntPtr]::Zero
-    if ($hadConsole) { [void][K99ConsoleCheck]::FreeConsole() }
-    try {
-        $attached = [K99ConsoleCheck]::AttachConsole([uint32]$report.pid)
-        $nativeError = [Runtime.InteropServices.Marshal]::GetLastWin32Error()
-        if ($attached) { [void][K99ConsoleCheck]::FreeConsole() }
-        Verify (-not $attached -and $nativeError -eq 6) '실행 중인 GUI 서버에 Windows 콘솔이 할당되지 않음'
-    } finally {
-        if ($hadConsole) { [void][K99ConsoleCheck]::AttachConsole([uint32]::MaxValue) }
-    }
+    $nativeError = [K99ConsoleCheck]::Probe([uint32]$report.pid)
+    Verify ($nativeError -eq 6) "실행 중인 GUI 서버에 Windows 콘솔이 할당되지 않음 (판독값: $nativeError)"
     Wait-Process -Id $report.pid -Timeout 15 -ErrorAction SilentlyContinue
     return $report
 }
@@ -77,7 +79,14 @@ try {
     $result = @{ passed = $true; checks = @($checks); windowsLauncherVerified = $true; windowsShortcutVerified = $true; realDatabaseAccess = $false; sourceCommit = $info.sourceCommit }
     $result | ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8 -LiteralPath (Join-Path $release 'Windows-실행-바로가기-검사.json')
     Write-Host ($result | ConvertTo-Json -Depth 4)
+} catch {
+    Write-Host ("Windows 실행 검사 실패: " + $_.Exception.Message)
+    throw
 } finally {
     $env:K99_VERIFY_LAUNCHER_WITHOUT_DB = $before
-    if (Test-Path -LiteralPath $testRoot) { Remove-Item -LiteralPath $testRoot -Recurse -Force }
+    # 살아 있는 격리 검사 프로세스만 정리한다. 임시 루트 밖의 프로세스는 건드리지 않는다.
+    Get-CimInstance Win32_Process -Filter "Name='K99-V3-Verification.exe'" -ErrorAction SilentlyContinue |
+        Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($testRoot + '\', [StringComparison]::OrdinalIgnoreCase) } |
+        ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+    if (Test-Path -LiteralPath $testRoot) { Remove-Item -LiteralPath $testRoot -Recurse -Force -ErrorAction SilentlyContinue }
 }
