@@ -2,8 +2,78 @@
 [CmdletBinding()]
 param([switch]$NonInteractive, [switch]$ShowMessageBox, [string]$DesktopDirectory)
 $ErrorActionPreference = 'Stop'
+$nativeSource = @'
+using System;
+using System.IO;
+using System.Text;
+using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.ComTypes;
+namespace K99Shortcut {
+  [ComImport, Guid("00021401-0000-0000-C000-000000000046")] internal class ShellLink {}
+  [ComImport, InterfaceType(ComInterfaceType.InterfaceIsIUnknown), Guid("000214F9-0000-0000-C000-000000000046")]
+  internal interface IShellLinkW {
+    void GetPath([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder s, int count, IntPtr data, uint flags);
+    void GetIDList(out IntPtr id); void SetIDList(IntPtr id);
+    void GetDescription([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder s, int count);
+    void SetDescription([MarshalAs(UnmanagedType.LPWStr)] string s);
+    void GetWorkingDirectory([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder s, int count);
+    void SetWorkingDirectory([MarshalAs(UnmanagedType.LPWStr)] string s);
+    void GetArguments([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder s, int count);
+    void SetArguments([MarshalAs(UnmanagedType.LPWStr)] string s);
+    void GetHotkey(out short value); void SetHotkey(short value);
+    void GetShowCmd(out int value); void SetShowCmd(int value);
+    void GetIconLocation([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder s, int count, out int index);
+    void SetIconLocation([MarshalAs(UnmanagedType.LPWStr)] string s, int index);
+    void SetRelativePath([MarshalAs(UnmanagedType.LPWStr)] string s, uint reserved);
+    void Resolve(IntPtr window, uint flags);
+    void SetPath([MarshalAs(UnmanagedType.LPWStr)] string s);
+  }
+  public sealed class Document {
+    readonly string file;
+    public string TargetPath {get;set;} public string Arguments {get;set;}
+    public string WorkingDirectory {get;set;} public string IconLocation {get;set;}
+    public string Description {get;set;} public int WindowStyle {get;set;}
+    public Document(string name) {
+      file = Path.GetFullPath(name);
+      TargetPath = Arguments = WorkingDirectory = IconLocation = Description = "";
+      WindowStyle = 1;
+      if (!File.Exists(file)) return;
+      object raw = new ShellLink();
+      try {
+        ((IPersistFile)raw).Load(file, 0);
+        IShellLinkW link = (IShellLinkW)raw;
+        var s = new StringBuilder(32768);
+        link.GetPath(s,s.Capacity,IntPtr.Zero,4); TargetPath = s.ToString(); s.Clear();
+        link.GetArguments(s,s.Capacity); Arguments = s.ToString(); s.Clear();
+        link.GetWorkingDirectory(s,s.Capacity); WorkingDirectory = s.ToString(); s.Clear();
+        link.GetDescription(s,s.Capacity); Description = s.ToString(); s.Clear();
+        int index; link.GetIconLocation(s,s.Capacity,out index); IconLocation = s.ToString()+","+index;
+        int show; link.GetShowCmd(out show); WindowStyle = show;
+      } finally { Marshal.FinalReleaseComObject(raw); }
+    }
+    public void Save() {
+      object raw = new ShellLink();
+      try {
+        IShellLinkW link = (IShellLinkW)raw;
+        link.SetPath(Path.GetFullPath(TargetPath));
+        link.SetArguments(Arguments ?? "");
+        link.SetWorkingDirectory(Path.GetFullPath(WorkingDirectory));
+        link.SetDescription(Description ?? "");
+        link.SetShowCmd(WindowStyle);
+        int comma = (IconLocation ?? "").LastIndexOf(',');
+        if (comma >= 0) link.SetIconLocation(IconLocation.Substring(0,comma),Int32.Parse(IconLocation.Substring(comma+1)));
+        ((IPersistFile)raw).Save(file, true);
+      } finally { Marshal.FinalReleaseComObject(raw); }
+    }
+  }
+  public sealed class Factory {
+    public Document CreateShortcut(string file) { return new Document(file); }
+  }
+}
+'@
 $result = 0
 try {
+    if (-not ('K99Shortcut.Factory' -as [type])) { Add-Type -TypeDefinition $nativeSource }
     # 현재 스크립트가 있는 폴더의 실행 파일만 연결한다. URL이나 작업 DB를 대상으로 하지 않는다.
     $folder = [IO.Path]::GetFullPath($PSScriptRoot)
     $target = Join-Path $folder 'K99-V3-Verification.exe'
@@ -12,7 +82,7 @@ try {
     if (-not (Test-Path -LiteralPath $icon -PathType Leaf)) { $icon = $target }
     $desktop = if ($DesktopDirectory) { [IO.Path]::GetFullPath($DesktopDirectory) } else { [Environment]::GetFolderPath('DesktopDirectory') }
     if ([string]::IsNullOrWhiteSpace($desktop) -or -not (Test-Path -LiteralPath $desktop -PathType Container)) { throw '현재 사용자의 바탕화면 폴더를 찾지 못했습니다.' }
-    $shell = New-Object -ComObject WScript.Shell
+    $shell = New-Object K99Shortcut.Factory
     $shortcutPath = $null
     # 이 검정판임이 확인된 옛 링크만 갱신한다. 다른 프로그램의 링크는 보존한다.
     for ($i = 0; $i -lt 1000; $i++) {

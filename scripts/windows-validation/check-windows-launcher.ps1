@@ -63,7 +63,11 @@ try {
     Verify ($LASTEXITCODE -eq 0) '새 폴더의 도우미가 기존 검정판 링크를 갱신함'
     $links = @(Get-ChildItem -LiteralPath $desktop -Filter '*.lnk')
     Verify ($links.Count -eq 1) '이전 버전 링크가 중복 생성되지 않음'
-    $shell = New-Object -ComObject WScript.Shell
+    $helperSource = Get-Content -LiteralPath (Join-Path $newFolder 'create-desktop-shortcut.ps1') -Raw
+    $nativeMatch = [regex]::Match($helperSource, "(?s)\`$nativeSource = @'\r?\n(.*?)\r?\n'@")
+    Verify $nativeMatch.Success '실제 패키지의 Windows 기본 바로가기 API를 읽음'
+    Add-Type -TypeDefinition $nativeMatch.Groups[1].Value
+    $shell = New-Object K99Shortcut.Factory
     $link = $shell.CreateShortcut($links[0].FullName)
     Verify ($link.TargetPath -ieq (Join-Path $newFolder 'K99-V3-Verification.exe') -and $link.WorkingDirectory -ieq $newFolder -and $link.Arguments -eq '') '저장된 바로가기의 대상·작업 폴더·빈 인수가 정확함'
     $env:K99_VERIFY_LAUNCHER_WITHOUT_DB = '1'
