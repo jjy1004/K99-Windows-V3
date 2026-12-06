@@ -1,18 +1,18 @@
-name: Windows 배포 릴리스 게시
+name: Windows 직접 실행판과 교육 매뉴얼 공개
 on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "게시할 정식 버전 태그"
+        description: "게시할 새 버전"
         required: true
-        default: "v3.1.0"
+        default: "v3.2.0"
 permissions:
   contents: write
 concurrency:
   group: windows-release-${{ inputs.tag }}
   cancel-in-progress: false
 jobs:
-  release:
+  build:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -28,71 +28,64 @@ jobs:
       - run: pnpm run typecheck:libs
       - run: pnpm --filter @workspace/api-server run typecheck
       - run: pnpm --filter @workspace/k99-v3 run typecheck
-      - run: node scripts/windows-validation/check-v302.mjs
-      - run: node scripts/windows-validation/check-managed-update.mjs
-      - run: node scripts/windows-validation/check-help-images.mjs
-      # 앱·DB·Windows 실장비를 실행하지 않고 배포 파일만 만든다.
-      - run: node scripts/windows-validation/build.mjs
-      - run: |
-          mkdir -p generated-artifacts/windows-validation/release/v302-validation
-          cp generated-artifacts/v302-check/{report.json,phone-link.ps1,phone-link-fallback.ps1,iriun.ps1,foreground.cs} generated-artifacts/windows-validation/release/v302-validation/
-      - run: node scripts/windows-validation/prepare-github-release.mjs "$TAG"
+      - run: node scripts/windows-validation/check-public-portable.mjs
+      - run: node scripts/manuals/pdf-from-help.mjs
+      - run: node scripts/windows-validation/build-public-portable.mjs
         env:
-          TAG: ${{ inputs.tag }}
+          K99_RELEASE_VERSION: ${{ inputs.tag }}
       - uses: actions/upload-artifact@v4
         with:
-          name: windows-release
+          name: public-portable
           path: |
             generated-artifacts/windows-validation/release/K99-V3-Verification.exe
-            generated-artifacts/windows-validation/release/K99-V3-Verification-win-x64-*.zip
+            generated-artifacts/windows-validation/release/K99-V3-Portable-win-x64-*.zip
+            generated-artifacts/windows-validation/release/K99-V3-Education.pdf
             generated-artifacts/windows-validation/release/SHA256SUMS.txt
+            generated-artifacts/windows-validation/release/build-info.json
             generated-artifacts/windows-validation/release/K99-update.json
             generated-artifacts/windows-validation/release/K99-auto-update.json
             generated-artifacts/windows-validation/release/latest.yml
-            generated-artifacts/windows-validation/release/build-info.json
-            generated-artifacts/windows-validation/release/릴리스-안내.md
-            generated-artifacts/windows-validation/release/K99-v3.0.1-update-repair.zip
-            generated-artifacts/windows-validation/release/v302-validation
   verify-and-publish:
-    needs: release
+    needs: build
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: windows-release
+          name: public-portable
           path: generated-artifacts/windows-validation/release
-      - name: "실제 GUI 실행·바로가기 확인 (업무 DB 실행 없음)"
+      - name: "GUI 실행 형식·한글 경로·바로가기 격리 검사"
         shell: pwsh
         run: ./scripts/windows-validation/check-windows-launcher.ps1
-      - name: "문자·Iriun 스크립트와 기존 업데이트 연결 복구 확인"
-        if: always()
-        shell: pwsh
-        run: ./scripts/windows-validation/check-v302-windows.ps1
-      - name: "자동 설치·교체·재실행·복구 왕복 확인 (업무 DB 없음)"
-        shell: pwsh
-        run: ./scripts/windows-validation/check-auto-update.ps1
-      - name: "검증된 실행 파일·ZIP·명세 첨부 후 정식 릴리스 게시"
+      - name: "지문 확인 후 공개 릴리스 게시"
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag }}
         run: |
           set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
           release=generated-artifacts/windows-validation/release
-          package=$(node -p "require('./$release/build-info.json').portable")
-          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --title "K99 스마트 접수 V3 · Windows x64 검정판 $TAG" --notes-file "$release/릴리스-안내.md"
+          (cd "$release" && sha256sum -c SHA256SUMS.txt)
+          printf '%s\n' \
+            '# K99 스마트 접수 V3 · ZIP 직접 실행판' \
+            '' \
+            'ZIP을 새 폴더에 모두 풀고 K99-V3-Verification.exe를 실행하세요. 설치기는 없습니다.' \
+            '큰 한글·행동 중심 매뉴얼 PNG 28장과 통합 교육 PDF 28쪽을 포함합니다.' \
+            '기존 업무를 저장·종료하고 적용하세요. 기존 매장 DB·사진 폴더에는 덮어 풀지 마세요.' \
+            '연결 대기·오류에도 로그인 입력 화면을 표시합니다. 계정·PIN 검증은 유지합니다.' \
+            'Windows 러너에서 DB 없는 GUI·한글 경로·바로가기 검사를 수행했습니다. 실제 매장 장비 검증과는 다릅니다.' \
+            '카메라·휴대폰·프린터와 실제 업무 자료는 각 매장에서 별도로 확인해야 합니다.' \
+            > "$RUNNER_TEMP/notes.md"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            test "$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" = true
+          else
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft \
+              --title "K99 스마트 접수 V3 · 직접 실행판 $TAG" --notes-file "$RUNNER_TEMP/notes.md"
           fi
-          draft=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)
-          if [ "$draft" != "true" ]; then
-            echo "이미 게시된 버전은 덮어쓰지 않습니다."
-            exit 1
-          fi
-          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --notes-file "$release/릴리스-안내.md"
           gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" \
-            "$release/K99-V3-Verification.exe" "$release/$package" \
-            "$release/SHA256SUMS.txt" "$release/K99-update.json" "$release/build-info.json" \
-            "$release/K99-auto-update.json" "$release/latest.yml"
-          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft=false --latest
+            "$release/K99-V3-Verification.exe" "$release"/K99-V3-Portable-win-x64-*.zip \
+            "$release/K99-V3-Education.pdf" "$release/SHA256SUMS.txt" "$release/build-info.json" \
+            "$release/K99-update.json" "$release/K99-auto-update.json" "$release/latest.yml"
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest

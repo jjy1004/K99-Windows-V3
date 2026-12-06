@@ -69,12 +69,15 @@ function centralOrigin(value: string) {
     throw new AccessFault("중앙 인증 서버의 HTTPS 기본 주소만 입력해 주세요.");
   return url.origin;
 }
+let initialDesktopStatePending = true;
 async function rpc(input: AccessRpcInput, auth: AccessCredentials, origin?: string) {
   if (runtime.transport && !origin) return runtime.transport(input, auth);
   const url = origin ?? readProfile().centralUrl;
   if (!url) throw new AccessFault("중앙 인증 서버 주소를 먼저 연결해 주세요.", 503);
+  const firstDesktopCheck = runtime.mode === "desktop" && input.operation === "state" && !auth.token && initialDesktopStatePending;
+  if (firstDesktopCheck) initialDesktopStatePending = false;
   const response = await fetch(`${centralOrigin(url)}/api/k99-auth/rpc`, {
-    method: "POST", redirect: "error", signal: AbortSignal.timeout(15000),
+    method: "POST", redirect: "error", signal: AbortSignal.timeout(firstDesktopCheck ? 2000 : 15000),
     headers: { "Content-Type": "application/json", ...(auth.token ? { Authorization: `Bearer ${auth.token}` } : {}), ...(auth.adminToken ? { "X-K99-Admin": auth.adminToken } : {}) },
     body: JSON.stringify(input),
   });

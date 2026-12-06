@@ -1,8 +1,12 @@
-# The format of this file is identical to `.dockerignore`.
-# It is used to reduce the size of deployed images to make the process of publishing faster.
-
-# No need to store the pnpm store twice.
-.local
-/local-data/
+node_modules/
+**/dist/
 /generated-artifacts/
-/attached_assets/회원_아이디_비번_관리자_자료_ver1_1796278249951.xlsx
+/local-data/
+.env*
+*.sqlite
+*.sqlite3
+*.db
+*.log
+*.zip
+*.exe
+*.pdf

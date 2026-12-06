@@ -106,27 +106,14 @@ function Brand({ sub }: { sub: string }) {
 
 function Wall({ q, state }: { q: Q; state: AccessState | undefined }) {
   let body: ReactNode;
-  if (!state && q.isLoading) {
-    body = (
-      <>
-        <Brand sub="사용자 인증 상태를 확인하는 중입니다" />
-        <div className="acx-skel" /><div className="acx-skel" style={{ width: "70%" }} /><div className="acx-skel" style={{ width: "45%" }} />
-      </>
-    );
-  } else if (q.isError || !state) {
-    body = (
-      <>
-        <Brand sub="인증 서버 연결 끊김" />
-        <div className="acx-alert" data-testid="text-access-error">
-          인증 서버와 연결되지 않아 업무 화면을 잠갔습니다.{"\n"}{errorText(q.error)}
-        </div>
-        <button className="acx-btn acx-btn-primary acx-wide" onClick={() => void q.refetch()} disabled={q.isFetching} data-testid="button-access-retry">
-          {q.isFetching ? "확인 중..." : "다시 연결"}
-        </button>
-      </>
-    );
-  } else if (state.mode === "desktop" && !state.configured) {
-    body = <ConnectForm state={state} />;
+  if (q.isError || !state || (state.mode === "desktop" && (!state.configured || !state.connected))) {
+    // 연결 여부는 로그인 입력 화면을 막지 않는다. 업무 허가는 Gate와 서버의 기존 검증을 그대로 따른다.
+    body = <LoginForms state={{
+      mode: "desktop", configured: true, connected: false, needsBootstrap: false, bootstrapReady: false,
+      rememberedPhone: state?.rememberedPhone || "", user: null, allowed: false, admin: null,
+      serverTime: new Date().toISOString(), today: new Date().toISOString().slice(0, 10),
+      message: "", centralUrl: "", leaseMs: 0, selfPinRecoverySupported: state?.selfPinRecoverySupported === true,
+    }} />;
   } else if (state.needsBootstrap) {
     body = <BootstrapForm state={state} />;
   } else if (state.mode === "central" && state.user && state.allowed) {

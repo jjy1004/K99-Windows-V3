@@ -27,6 +27,14 @@ async function main() {
   if (!sea.isSea()) throw new Error("패키징된 실행 파일로 실행해 주세요.");
   const args = process.argv.slice(2);
   const manifest = JSON.parse(sea.getAsset("manifest", "utf8"));
+  if (args[0] === "--k99-install-program") {
+    const installer = require("./nsis-install.cjs");
+    installer.assertInstallerOrigin();
+    const result = await installer.runInstallation({ manifest, getAsset: name => sea.getAsset(name), nativeShortcut: true });
+    installer.writeReceipt(path.dirname(process.execPath), result);
+    process.exitCode = result.ok ? 0 : 1;
+    return;
+  }
   if (args[0] === "--k99-apply-update") { await require("./auto-helper.cjs").applyJob(args[1]); return; }
   if (args[0] === "--k99-fixture-server") { await require("./auto-fixture.cjs").startFixture(args.slice(1), manifest); return; }
   if (args[0] === "--k99-check-candidate") {
@@ -43,9 +51,9 @@ async function main() {
   })) return;
   const smoke = process.argv.slice(2).includes("--smoke");
   if (!smoke && (process.platform !== "win32" || process.arch !== "x64")) throw new Error("Windows 10/11 64비트 검증용 프로그램입니다.");
-  if (process.platform === "win32" && !smoke && await installIfNeeded(manifest, name => sea.getAsset(name), args)) return;
+  if (process.platform === "win32" && !manifest.portable && !smoke && await installIfNeeded(manifest, name => sea.getAsset(name), args)) return;
   if (args.includes("--k99-shortcut-only")) {
-    const result = ensureDesktopShortcut(autoPaths.installRoot(), name => sea.getAsset(name), process.env.K99_VERIFY_SHORTCUT_DESKTOP);
+    const result = ensureDesktopShortcut(manifest.portable ? path.dirname(process.execPath) : autoPaths.installRoot(), name => sea.getAsset(name), process.env.K99_VERIFY_SHORTCUT_DESKTOP);
     if (!result.ok) throw Error("바탕화면 바로가기를 만들지 못했습니다. 바탕화면 쓰기 권한을 확인해 주세요.");
     return;
   }
@@ -58,7 +66,8 @@ async function main() {
   console.log("원본 V2 DB는 연결하지 않습니다. 실제 업무용으로 전환하지 마세요.");
   console.log("검증 데이터 위치: " + root);
   const release = extract(root, manifest, name => sea.getAsset(name));
-  if (!smoke) {
+  if (!smoke) require("./central-connection.cjs").ensureCentralConnection(root);
+  if (!smoke && !manifest.portable) {
     try { ensureDesktopShortcut(root, name => sea.getAsset(name)); } catch { /* 바로가기 실패가 접수를 막지 않는다. */ }
   }
   if (!smoke) {
@@ -75,12 +84,17 @@ async function main() {
   process.env.NODE_ENV = "production";
   delete process.env.K99_TEST_DATA_DIR;
   const firstLaunch = !fs.existsSync(path.join(root, "local-data", "k99-v3-preview", "preview.sqlite"));
+  const initialStorage = smoke ? undefined : require("./first-run-storage.cjs").firstRunStorage({ firstLaunch });
   const entry = await import(pathToFileURL(path.join(release, "server", "windows-validation.mjs")).href);
   let running;
-  const automatic = !smoke && process.platform === "win32" ? createAutoController({ profileRoot: root, manifest,
+  // 직접 실행판은 설치하지 않는다. 기존에 소유 표시가 있는 고정 설치본의 업데이트만 그대로 지원한다.
+  const managedUpdates = !manifest.portable || (process.platform === "win32"
+    && path.resolve(process.execPath).toLowerCase() === path.join(autoPaths.installRoot(), autoPaths.EXE).toLowerCase()
+    && fs.existsSync(path.join(autoPaths.installRoot(), "program-owner.json")));
+  const automatic = !smoke && managedUpdates && process.platform === "win32" ? createAutoController({ profileRoot: root, manifest,
     stop: async () => { if (!running) throw Error("프로그램 초기화가 아직 끝나지 않았습니다."); await running.close(); } }) : undefined;
   running = await entry.startVerificationServer({ profileRoot: root, webRoot: path.join(release, "public"),
-    sourceCommit: manifest.sourceCommit, payloadId: manifest.payloadId, smoke, firstLaunch, automatic });
+    sourceCommit: manifest.sourceCommit, payloadId: manifest.payloadId, smoke, firstLaunch, automatic, initialStorage });
   if (smoke) {
     try {
       const report = { ...(await running.verify()), bundledRuntime: sea.isSea(), payloadId: manifest.payloadId };

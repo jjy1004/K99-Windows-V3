@@ -14,6 +14,7 @@ import { createHelpImageMiddleware, HELP_DIRECTORY_NAME } from "@workspace/k99-c
 import { ensureIriun } from "./lib/k99-iriun";
 
 interface Options { profileRoot: string; webRoot: string; sourceCommit: string; payloadId: string; smoke: boolean; firstLaunch: boolean;
+  initialStorage?: { archiveRoot: string; intakePhotoPath: string; comparisonPhotoPath: string; backupPath: string };
   automatic?: Parameters<typeof configureLocalUpdates>[2] & { middleware(req: express.Request, res: express.Response, next: express.NextFunction): void } }
 export async function startVerificationServer(options: Options) {
   configureLocalUpdates(options.sourceCommit, options.webRoot, options.automatic);
@@ -27,10 +28,11 @@ export async function startVerificationServer(options: Options) {
   if (options.firstLaunch && process.platform === "win32") transaction(state => {
     if ((state.settings.settingsRevision ?? 0) !== 0) return;
     const root = fs.existsSync("D:\\") ? "D:\\K99" : "C:\\K99";
-    state.settings = { ...state.settings, archiveRoot: root,
-      intakePhotoPath: path.win32.join(root, "01_접수사진"),
-      comparisonPhotoPath: path.win32.join(root, "02_세탁전후사진"),
-      backupPath: path.win32.join(root, "04_백업", "V3_검증용"),
+    state.settings = { ...state.settings,
+      ...(options.initialStorage ?? { archiveRoot: root,
+        intakePhotoPath: path.win32.join(root, "01_접수사진"),
+        comparisonPhotoPath: path.win32.join(root, "02_세탁전후사진"),
+        backupPath: path.win32.join(root, "04_백업", "V3_검증용") }),
       labelPrinter: "TSC", laundryTagMode: "label", tagEnabled: true, tagMode: "print-dialog", settingsRevision: 1 };
   });
   const app = express();

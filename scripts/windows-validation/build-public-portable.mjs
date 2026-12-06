@@ -1,0 +1,150 @@
+import fs from "node:fs";
+import path from "node:path";
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { createRequire } from "node:module";
+import { pipeline } from "node:stream/promises";
+import { Readable } from "node:stream";
+import assert from "node:assert/strict";
+import { collectHelpZipEntries } from "../../lib/k99-core/help-images.mjs";
+
+// 깨끗한 공개 소스 체크아웃만으로 재현하는 직접 실행판. 업무 서버·DB를 실행하지 않는다.
+const root = process.cwd(), runtimeVersion = "24.22.3";
+assert.equal(process.versions.node, runtimeVersion);
+const version = (process.env.K99_RELEASE_VERSION || "3.2.0").replace(/^v/, "");
+assert.match(version, /^\d+\.\d+\.\d+$/);
+const sha = b => createHash("sha256").update(b).digest("hex");
+const require = createRequire(path.resolve("artifacts/api-server/package.json"));
+const { build } = require("esbuild"), { inject } = require("postject"), { zipSync, unzipSync } = require("fflate");
+const output = path.resolve("generated-artifacts/public-portable");
+const payload = path.join(output, "payload"), release = path.resolve("generated-artifacts/windows-validation/release");
+for (const dir of [output, payload, release]) fs.mkdirSync(dir, { recursive: true });
+const run = (command, args, env = {}) => execFileSync(command, args,
+  { cwd: root, env: { ...process.env, ...env }, stdio: "inherit", timeout: 300000 });
+const sourceCommit = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim();
+const preserveDirectories = ["artifacts/k99-v3/src", "artifacts/api-server/src", "lib/k99-core"];
+const walk = (folder, prefix = "") => fs.readdirSync(folder).sort().flatMap(name => {
+  const file = path.join(folder, name), relative = prefix + name, stat = fs.lstatSync(file);
+  assert.ok(!stat.isSymbolicLink(), "배포 자료에서 연결 파일을 제외합니다: " + file);
+  return stat.isDirectory() ? walk(file, relative + "/") : [relative];
+});
+const before = Object.fromEntries(preserveDirectories.flatMap(dir => walk(dir).map(n => {
+  const file = dir + "/" + n; return [file, sha(fs.readFileSync(file))];
+})));
+run("pnpm", ["--filter", "@workspace/api-server", "run", "build"], { K99_VERIFICATION_BUILD: "1" });
+fs.cpSync("generated-artifacts/windows-validation/payload/server", path.join(payload, "server"), { recursive: true });
+run("pnpm", ["--filter", "@workspace/k99-v3", "run", "build"], { NODE_ENV: "production", PORT: "47993", BASE_PATH: "/" });
+fs.rmSync(path.join(payload, "public"), { recursive: true, force: true });
+fs.cpSync("artifacts/k99-v3/dist/public", path.join(payload, "public"), { recursive: true });
+fs.writeFileSync(path.join(payload, "public/update-build.json"), JSON.stringify({ buildId: sourceCommit, builtAt: new Date().toISOString() }));
+const sumsResponse = await fetch(`https://nodejs.org/dist/v${runtimeVersion}/SHASUMS256.txt`);
+assert.ok(sumsResponse.ok);
+const official = (await sumsResponse.text()).split("\n").find(l => l.endsWith("  win-x64/node.exe"))?.split(/\s+/)[0];
+assert.match(official || "", /^[a-f0-9]{64}$/);
+const runtime = path.resolve(`generated-artifacts/windows-validation/node-v${runtimeVersion}-win-x64.exe`);
+if (!fs.existsSync(runtime) || sha(fs.readFileSync(runtime)) !== official) {
+  const response = await fetch(`https://nodejs.org/dist/v${runtimeVersion}/win-x64/node.exe`);
+  assert.ok(response.ok && response.body);
+  await pipeline(Readable.fromWeb(response.body), fs.createWriteStream(runtime + ".part"));
+  assert.equal(sha(fs.readFileSync(runtime + ".part")), official);
+  fs.renameSync(runtime + ".part", runtime);
+}
+const licenseResponse = await fetch(`https://raw.githubusercontent.com/nodejs/node/v${runtimeVersion}/LICENSE`);
+assert.ok(licenseResponse.ok);
+const notices = [`Node.js ${runtimeVersion}\n${await licenseResponse.text()}`];
+const store = path.resolve("node_modules/.pnpm");
+for (const name of fs.readdirSync(store).sort()) {
+  const modules = path.join(store, name, "node_modules");
+  if (!fs.existsSync(modules)) continue;
+  const packages = fs.readdirSync(modules).flatMap(n => n.startsWith("@")
+    ? fs.readdirSync(path.join(modules, n)).map(p => path.join(modules, n, p)) : [path.join(modules, n)]);
+  for (const dir of packages) {
+    const stat = fs.lstatSync(dir);
+    if (!stat.isDirectory() || stat.isSymbolicLink() || !fs.existsSync(path.join(dir, "package.json"))) continue;
+    const info = JSON.parse(fs.readFileSync(path.join(dir, "package.json")));
+    for (const f of fs.readdirSync(dir).filter(n => /^(?:licen[sc]e|copying|notice)(?:\.|$)/i.test(n))) {
+      const p = path.join(dir, f), s = fs.lstatSync(p);
+      if (s.isFile() && s.size < 512000) notices.push(`\n${info.name} ${info.version}\n${fs.readFileSync(p, "utf8")}`);
+    }
+  }
+}
+fs.writeFileSync(path.join(payload, "NOTICE.txt"), notices.join("\n\n"));
+const files = walk(payload).map(p => { const bytes = fs.readFileSync(path.join(payload, p)); return { path: p, bytes: bytes.length, sha256: sha(bytes) }; });
+assert.ok(files.some(f => f.path === "server/windows-validation.mjs"));
+assert.ok(files.reduce((n, f) => n + f.bytes, 0) < 64 * 1024 * 1024);
+const manual = JSON.parse(fs.readFileSync("docs/manuals/pages.json"));
+const helpFiles = files.filter(f => /^public\/help\/.*\.png$/i.test(f.path));
+assert.equal(helpFiles.length, manual.pageCount);
+const description = { sourceCommit, nodeVersion: runtimeVersion, portable: true, files };
+const manifest = { format: 1, version, ...description, payloadId: sha(JSON.stringify(description)) };
+const manifestFile = path.join(output, "manifest.json"); fs.writeFileSync(manifestFile, JSON.stringify(manifest, null, 2));
+const bootstrap = path.join(output, "bootstrap.cjs");
+await build({ entryPoints: [path.resolve("scripts/windows-validation/bootstrap.cjs")], outfile: bootstrap,
+  bundle: true, platform: "node", format: "cjs", target: "node24" });
+const shortcut = path.join(output, "desktop-shortcut.ps1");
+fs.writeFileSync(shortcut, "\uFEFF" + fs.readFileSync("scripts/windows-validation/create-desktop-shortcut.ps1", "utf8").replace(/^\uFEFF/, "").replace(/\r?\n/g, "\r\n"));
+const blob = path.join(output, "sea-prep.blob"), seaConfig = path.join(output, "sea-config.json");
+fs.writeFileSync(seaConfig, JSON.stringify({ main: bootstrap, output: blob, disableExperimentalSEAWarning: true,
+  useCodeCache: false, useSnapshot: false, execArgvExtension: "none", assets: {
+    manifest: manifestFile, "desktop-shortcut-script": shortcut,
+    "desktop-shortcut-icon": path.resolve("artifacts/k99-v3/public/icons/setakbaksa.ico"),
+    "desktop-shortcut-cmd": path.resolve("scripts/windows-validation/create-desktop-shortcut.cmd"),
+    ...Object.fromEntries(files.map(f => [f.path, path.join(payload, f.path)])),
+  } }));
+run(process.execPath, ["--experimental-sea-config", seaConfig]);
+const exe = path.join(release, "K99-V3-Verification.exe");
+fs.copyFileSync(runtime, exe);
+await inject(exe, "NODE_SEA_BLOB", fs.readFileSync(blob), { sentinelFuse: "NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2" });
+const binary = fs.readFileSync(exe), pe = binary.readUInt32LE(60);
+assert.equal(binary.readUInt16LE(pe + 4), 0x8664);
+binary.writeUInt16LE(2, pe + 24 + 68); binary.writeUInt32LE(0, pe + 24 + 64); fs.writeFileSync(exe, binary);
+const text = s => new TextEncoder().encode(s);
+const pdf = fs.readFileSync("generated-artifacts/education-renewal/K99-V3-Education.pdf");
+fs.writeFileSync(path.join(release, "K99-V3-Education.pdf"), pdf);
+const entries = {
+  ...collectHelpZipEntries("artifacts/k99-v3/public/help"),
+  "K99-V3-Verification.exe": new Uint8Array(binary),
+  "교육용매뉴얼/K99-V3-통합-교육용.pdf": new Uint8Array(pdf),
+  "세탁박사.ico": new Uint8Array(fs.readFileSync("artifacts/k99-v3/public/icons/setakbaksa.ico")),
+  "create-desktop-shortcut.ps1": new Uint8Array(fs.readFileSync(shortcut)),
+  "바탕화면-바로가기-만들기.cmd": text(fs.readFileSync("scripts/windows-validation/create-desktop-shortcut.cmd", "utf8").replace(/\r?\n/g, "\r\n")),
+  "먼저-읽어주세요.txt": text("K99 스마트 접수 V3 · ZIP 직접 실행판\n\n" +
+    "1. 기존 업무를 저장하고 기존 V3를 종료합니다. 숨김 서버가 남아 있으면 PC 재시작 후 기존 V3를 열지 말고 진행하세요.\n" +
+    "2. 매장 데이터 폴더가 아닌 새 폴더에 ZIP 전체를 풉니다.\n" +
+    "3. 압축 푼 폴더의 K99-V3-Verification.exe를 더블클릭합니다. 설치기는 없습니다.\n" +
+    "4. 도움말이미지 폴더의 PNG와 교육용매뉴얼 폴더의 통합 PDF를 함께 보관합니다.\n" +
+    "5. 기존 매장 DB·사진·설정 경로를 옮기거나 초기화하지 않습니다. D드라이브 없는 신규 PC만 C:\\K99스마트접수_데이터에 사진·백업 폴더를 준비합니다.\n" +
+    "6. 연결 대기·오류에도 로그인 입력 화면을 표시합니다. 계정 로그인·6자리 PIN 등 기존 인증 검증은 유지합니다.\n" +
+    "7. 출처와 SHA256을 확인한 파일만 실행하고 백신·학교 보안 정책을 끄지 마세요.\n"),
+  "NOTICE.txt": new Uint8Array(fs.readFileSync(path.join(payload, "NOTICE.txt"))),
+};
+entries["SHA256SUMS.txt"] = text(Object.keys(entries).sort().map(n => sha(entries[n]) + "  " + n + "\n").join(""));
+const packageName = `K99-V3-Portable-win-x64-v${version}.zip`;
+fs.writeFileSync(path.join(release, packageName), zipSync(entries, { level: 6 }));
+const packaged = unzipSync(fs.readFileSync(path.join(release, packageName)));
+assert.equal(sha(packaged["K99-V3-Verification.exe"]), sha(binary));
+assert.equal(sha(packaged["교육용매뉴얼/K99-V3-통합-교육용.pdf"]), sha(pdf));
+for (const n of Object.keys(entries).filter(n => /^도움말이미지\/.*\.png$/i.test(n))) assert.equal(sha(packaged[n]), sha(entries[n]));
+for (const [f, value] of Object.entries(before)) assert.equal(sha(fs.readFileSync(f)), value, "빌드 도중 기존 소스 변경: " + f);
+const releasedAt = new Date().toISOString();
+const releaseRoot = `https://github.com/jjy1004/K99-Windows-V3/releases/download/v${version}/`;
+const common = { platform: "win-x64", buildId: sourceCommit, releasedAt };
+fs.writeFileSync(path.join(release, "K99-update.json"), JSON.stringify({
+  ...common, product: "K99-Smart-Laundry-V3", url: releaseRoot + packageName,
+  bytes: fs.statSync(path.join(release, packageName)).size, sha256: sha(fs.readFileSync(path.join(release, packageName))),
+}, null, 2));
+fs.writeFileSync(path.join(release, "K99-auto-update.json"), JSON.stringify({
+  ...common, protocol: 1, product: "K99-Smart-Reception-Code", version,
+  url: releaseRoot + "K99-V3-Verification.exe", bytes: binary.length, sha256: sha(binary),
+}, null, 2));
+const sha512 = createHash("sha512").update(binary).digest("base64");
+fs.writeFileSync(path.join(release, "latest.yml"), `version: ${version}\nfiles:\n  - url: K99-V3-Verification.exe\n    sha512: ${sha512}\n    size: ${binary.length}\npath: K99-V3-Verification.exe\nsha512: ${sha512}\nreleaseDate: '${releasedAt}'\n`);
+const info = { version, target: "win-x64", sourceCommit, portable: packageName, portableExecution: true,
+  nodeVersion: runtimeVersion, executableSha256: sha(binary), zipSha256: sha(fs.readFileSync(path.join(release, packageName))),
+  pdfSha256: sha(pdf), payloadId: manifest.payloadId, helpPngCount: helpFiles.length, pdfPages: manual.pageCount,
+  programAutoInstall: false, authenticationBypass: false, businessDatabaseOpenedDuringBuild: false, officialNodeSha256: official };
+fs.writeFileSync(path.join(release, "build-info.json"), JSON.stringify(info, null, 2));
+fs.writeFileSync(path.join(release, "SHA256SUMS.txt"), ["K99-V3-Verification.exe", packageName, "K99-V3-Education.pdf",
+  "build-info.json", "K99-update.json", "K99-auto-update.json", "latest.yml"]
+  .map(n => sha(fs.readFileSync(path.join(release, n))) + "  " + n + "\n").join(""));
+console.log(JSON.stringify(info, null, 2));

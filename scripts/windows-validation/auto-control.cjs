@@ -10,6 +10,7 @@ function createAutoController({ profileRoot, manifest, stop, origin = "http://12
   const control = process.env.K99_AUTO_CONTROL_TOKEN || randomBytes(32).toString("hex");
   delete process.env.K99_AUTO_CONTROL_TOKEN;
   let active = 0, stopping = false, prepared = false, preparedFolder;
+  const installer = require("./installer-handoff.cjs").createInstallerHandoff({ root, control, origin, manifest });
   const controller = {
     downloadFolder: () => p.stage(root),
     receipt: () => {
@@ -20,10 +21,13 @@ function createAutoController({ profileRoot, manifest, stop, origin = "http://12
         || (record.state === "error" && record.previousBuild === manifest.sourceCommit) ? record : null;
     },
     middleware(req, res, next) {
+      if (req.url === "/__k99_installer/request" && (prepared || stopping)) { res.statusCode = 409; res.end("다른 프로그램 교체 작업이 진행 중입니다."); return; }
+      if (installer.handle(req, res)) return;
       if (req.url === "/__k99_auto_update/shutdown" && req.method === "POST") {
         const received = String(req.headers["x-k99-update-control"] || "");
         if (!/^[a-f0-9]{64}$/.test(received) || received.length !== control.length || !timingSafeEqual(Buffer.from(received), Buffer.from(control))) { res.statusCode = 403; res.end(); return; }
         if (active || stopping) { res.statusCode = 409; res.end("작업이 진행 중이어서 종료하지 않았습니다."); return; }
+        if (req.headers["x-k99-installer-stop"] === "1" && !installer.canStop()) { res.statusCode = 409; res.end("열린 화면의 미저장·저장 상태를 확인하고 있습니다."); return; }
         stopping = true; res.statusCode = 202; res.end();
         setImmediate(async () => {
           try { await stop(); process.exit(0); }

@@ -22,8 +22,12 @@ async function installIfNeeded(manifest, getAsset, args = []) {
     p.ownRoot(root); syncResources(root, manifest, getAsset); return false;
   }
   // 최초 설치는 실행 중인 옛 프로그램을 강제 종료하지 않는다.
-  let occupied = false;
-  try { const response = await fetch("http://127.0.0.1:47993/__k99_validation/health", { signal: AbortSignal.timeout(1200) }); occupied = response.ok; } catch {}
+  let occupied = false, previousHealth;
+  try { const response = await fetch("http://127.0.0.1:47993/__k99_validation/health", { signal: AbortSignal.timeout(1200) }); occupied = response.ok; if (occupied) previousHealth = await response.json(); } catch {}
+  if (occupied && args.includes("--k99-installer-sync") && fs.existsSync(root)) {
+    p.ownRoot(root);
+    if (await require("./installer-handoff.cjs").stopForInstallation(root, previousHealth)) occupied = false;
+  }
   if (occupied) throw Error("기존 접수 프로그램이 실행 중입니다. 작업을 저장하고 완전히 종료한 뒤 설치 파일을 다시 실행해 주세요. 처음 전환할 때 숨김 서버가 남으면 PC를 재시작해 주세요. 기존 자료는 변경하지 않았습니다.");
   p.ownRoot(root, true);
   if (fs.existsSync(target)) {
@@ -46,6 +50,8 @@ async function installIfNeeded(manifest, getAsset, args = []) {
     throw error;
   }
   syncResources(root, manifest, getAsset);
+  // NSIS 전용 경로는 설치·바로가기 검증을 동기 완료한 뒤 설치기가 직접 실행한다.
+  if (args.includes("--k99-installer-sync")) return true;
   const child = spawn(target, args.includes("--k99-shortcut-only") ? ["--k99-shortcut-only"] : [], { cwd: root, detached: true, windowsHide: true, stdio: "ignore" });
   child.on("error", () => require("./windows-launcher.cjs").notify("고정 폴더 설치를 마쳤지만 프로그램을 열지 못했습니다. 바탕화면 바로가기로 다시 실행해 주세요."));
   child.unref();

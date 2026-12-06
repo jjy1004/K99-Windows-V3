@@ -16,6 +16,7 @@ import CustomerDisplay from "@/pages/customer-display";
 import HelpPage from "@/pages/help";
 import { useTrackNavigation } from "@/hooks/use-k99-nav";
 import { AccessGate } from "@/components/access/AccessGate";
+import { DesktopInstallerGuard } from "@/components/desktop-installer-guard";
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { refetchOnWindowFocus: false, retry: 1 } } });
 
@@ -49,6 +50,7 @@ function RoutedErrorBoundary({ children }: { children: ReactNode }) {
 function App() {
   return (
     <QueryClientProvider client={queryClient}>
+      <DesktopInstallerGuard />
       <TooltipProvider>
         <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
           <AccessGate><Router /></AccessGate>
