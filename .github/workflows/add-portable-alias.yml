@@ -6,8 +6,8 @@ on:
         description: "최신 정식 릴리스 태그"
         required: true
         default: "v3.2.0"
-      source_url:
-        description: "이미 검증한 ZIP의 HTTPS 주소"
+      transfer_blob:
+        description: "검증된 ZIP 전송 자료의 GitHub 객체"
         required: true
       sha256:
         description: "검증한 ZIP의 SHA256"
@@ -25,18 +25,23 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.22.3
+      - name: ZIP 전송 도구 준비
+        run: npm install --prefix "$RUNNER_TEMP/portable-tools" --ignore-scripts --no-audit --no-fund fflate@0.8.2
       - name: 원본 지문 확인 후 동일한 ZIP 두 이름으로 첨부
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag }}
-          SOURCE_URL: ${{ inputs.source_url }}
+          TRANSFER_BLOB: ${{ inputs.transfer_blob }}
           EXPECTED_SHA256: ${{ inputs.sha256 }}
           PACKAGE_NAME: ${{ inputs.package_name }}
         run: |
           set -euo pipefail
           [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          [[ "$SOURCE_URL" == https://* ]]
+          [[ "$TRANSFER_BLOB" =~ ^[0-9a-f]{40}$ ]]
           [[ "$EXPECTED_SHA256" =~ ^[0-9a-f]{64}$ ]]
           [[ "$PACKAGE_NAME" =~ ^K99-V3-Portable-win-x64-[A-Za-z0-9.-]+\.zip$ ]]
           test "$PACKAGE_NAME" != K99-V3-Portable-win-x64-latest.zip
@@ -46,8 +51,34 @@ jobs:
           test "$release_id" = "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .id)"
           mkdir -p "$RUNNER_TEMP/portable-alias"
           cd "$RUNNER_TEMP/portable-alias"
-          curl --fail --location --retry 2 --connect-timeout 30 --max-time 240 \
-            --proto '=https' --proto-redir '=https' "$SOURCE_URL" --output "$PACKAGE_NAME"
+          gh api "repos/$GITHUB_REPOSITORY/git/blobs/$TRANSFER_BLOB" --jq .content | base64 --decode > transfer.json
+          node <<'NODE'
+          const fs = require("node:fs"), path = require("node:path"), crypto = require("node:crypto"), cp = require("node:child_process");
+          const { unzipSync, zipSync } = require(path.join(process.env.RUNNER_TEMP, "portable-tools/node_modules/fflate"));
+          const r = JSON.parse(fs.readFileSync("transfer.json", "utf8"));
+          const hash = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
+          const check = (ok, msg) => { if (!ok) throw Error(msg); };
+          check(r.format === 1 && r.targetSha256 === process.env.EXPECTED_SHA256, "전송 대상 지문이 다릅니다.");
+          check(r.baseUrl.startsWith("https://github.com/" + process.env.GITHUB_REPOSITORY + "/releases/download/"), "기준 파일 주소가 다릅니다.");
+          cp.execFileSync("curl", ["--fail", "--location", "--retry", "2", "--proto", "=https", "--proto-redir", "=https", r.baseUrl, "--output", "base.zip"], { stdio: "inherit" });
+          const base = fs.readFileSync("base.zip");
+          check(hash(base) === r.baseSha256, "기준 ZIP 지문이 다릅니다.");
+          const files = unzipSync(base), exe = "K99-V3-Verification.exe";
+          const work = path.resolve("byte-transfer"); fs.mkdirSync(work);
+          fs.writeFileSync(path.join(work, exe), files[exe]);
+          fs.writeFileSync(path.join(work, "transfer.patch"), Buffer.from(r.patch, "base64"));
+          cp.execFileSync("git", ["init", "--quiet"], { cwd: work });
+          cp.execFileSync("git", ["apply", "--binary", "transfer.patch"], { cwd: work });
+          const binary = fs.readFileSync(path.join(work, exe));
+          check(hash(binary) === r.exeSha256, "실행 파일 지문이 다릅니다.");
+          const output = {};
+          for (const name of r.order) output[name] = name === exe ? binary : r.extras[name] ? Buffer.from(r.extras[name], "base64") : files[name];
+          const [year, month, ...rest] = r.mtime;
+          const zip = zipSync(output, { level: 6, mtime: new Date(year, month - 1, ...rest) });
+          check(hash(zip) === process.env.EXPECTED_SHA256, "검증한 원본 ZIP과 내용이 다릅니다.");
+          fs.writeFileSync(process.env.PACKAGE_NAME, zip);
+          console.log("실행 파일·ZIP 원본과 동일한 SHA256을 확인했습니다. 재빌드하지 않았습니다.");
+          NODE
           printf '%s  %s\n' "$EXPECTED_SHA256" "$PACKAGE_NAME" | sha256sum -c -
           unzip -tq "$PACKAGE_NAME"
           cp "$PACKAGE_NAME" K99-V3-Portable-win-x64-latest.zip
