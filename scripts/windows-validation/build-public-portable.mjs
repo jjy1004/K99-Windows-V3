@@ -23,12 +23,13 @@ const run = (command, args, env = {}) => execFileSync(command, args,
   { cwd: root, env: { ...process.env, ...env }, stdio: "inherit", timeout: 300000 });
 const sourceCommit = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim();
 const preserveDirectories = ["artifacts/k99-v3/src", "artifacts/api-server/src", "lib/k99-core"];
-const walk = (folder, prefix = "") => fs.readdirSync(folder).sort().flatMap(name => {
+const walk = (folder, prefix = "", sourceOnly = false) => fs.readdirSync(folder).sort().flatMap(name => {
+  if (sourceOnly && (["node_modules", "dist"].includes(name) || name.endsWith(".tsbuildinfo"))) return [];
   const file = path.join(folder, name), relative = prefix + name, stat = fs.lstatSync(file);
   assert.ok(!stat.isSymbolicLink(), "배포 자료에서 연결 파일을 제외합니다: " + file);
-  return stat.isDirectory() ? walk(file, relative + "/") : [relative];
+  return stat.isDirectory() ? walk(file, relative + "/", sourceOnly) : [relative];
 });
-const before = Object.fromEntries(preserveDirectories.flatMap(dir => walk(dir).map(n => {
+const before = Object.fromEntries(preserveDirectories.flatMap(dir => walk(dir, "", true).map(n => {
   const file = dir + "/" + n; return [file, sha(fs.readFileSync(file))];
 })));
 run("pnpm", ["--filter", "@workspace/api-server", "run", "build"], { K99_VERIFICATION_BUILD: "1" });
