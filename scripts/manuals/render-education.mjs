@@ -56,15 +56,35 @@ const icon = kind => `<svg viewBox="0 0 160 110" aria-hidden="true"><g fill="non
   kind === "wifi" ? '<path d="M20 38q60-49 120 0M42 60q38-31 76 0M63 82q17-14 34 0"/><circle cx="80" cy="101" r="2"/>' :
   kind === "usb" ? '<path d="M65 10h30v28H65zM80 38v43q0 20 30 20M70 10V0m20 10V0"/>' :
   kind === "contacts" ? '<circle cx="80" cy="34" r="21"/><path d="M39 98q0-38 41-38t41 38"/>' :
-  kind === "kakao-friend" ? '<path d="M20 20h120v64H65L40 104V84H20z"/><path d="M48 50h64"/>' :
+  kind === "kakao-friend" || kind === "message" ? '<path d="M20 20h120v64H65L40 104V84H20z"/><path d="M48 50h64"/>' :
+  kind === "folder" ? '<path d="M16 26h48l13 16h68v58H16z"/><path d="M16 42h61"/>' :
+  kind === "pedal" ? '<rect x="9" y="27" width="39" height="72" rx="7"/><rect x="61" y="11" width="39" height="88" rx="7"/><rect x="113" y="27" width="39" height="72" rx="7"/><path d="M25 42h7m45-15h7m44 15h7"/>' :
+  kind === "phone" ? '<path d="M45 20h70M45 43h70M45 66h70M45 89h48"/>' :
   '<rect x="26" y="14" width="108" height="75" rx="8"/><path d="M64 102h32M80 89v13M57 44l19 16 29-28"/>'
 }</g></svg>`;
+const stepDevices = {
+  qr: ["phone", "phone", "pc", "phone", "phone", "phone", "phone"],
+  usb: ["phone", "phone", "both", "phone", "phone", "both", "pc"],
+  wifi: ["phone", "both", "phone", "pc", "both", "pc", "pc"],
+  "phone-link": ["pc", "pc", "pc", "phone", "phone", "phone", "pc"],
+  contacts: ["pc", "pc", "both", "both", "phone", "phone", "phone"],
+  "kakao-friend": ["phone", "phone", "phone", "phone", "phone", "pc", "pc"],
+  "settings/photos": Array(7).fill("pc"), "message/sms": Array(7).fill("pc"),
+  "photo/camera": Array(7).fill("pc"), "photo/pedal": Array(7).fill("pc"),
+  "photo/phone": ["pc", "pc", "both", "phone", "phone", "phone", "pc"],
+};
 function phoneCard(p, step, index) {
   if (p.screen === "qr" && index === 0) return `<figure><img class="qr" src="${installQr}" alt="Iriun 설치 QR"></figure>`;
-  const pc = /PC|폴더|영상|Windows/.test(step.title);
+  const device = stepDevices[p.screen]?.[index];
+  assert.ok(["phone", "pc", "both"].includes(device), "동작할 기기를 명시해야 합니다: " + p.screen);
+  const pc = device !== "phone";
   const kind = /비행기/.test(step.title) ? "plane" : /와이파이|공유기/.test(step.title) ? "wifi"
-    : /디버깅|허용|유지/.test(step.title) ? "toggle" : /촬영|카메라|미리보기|화면 확인/.test(step.title) ? "camera" : pc ? "pc" : p.screen;
-  return `<figure class="${pc ? "pc" : "phone"}"><div class="device-title">${pc ? "PC에서" : "휴대폰에서"}</div>${icon(kind)}
+    : /디버깅|허용|유지/.test(step.title) ? "toggle" : /페달/.test(step.title) ? "pedal"
+    : /촬영|카메라|미리보기|화면 확인|Iriun|스캔/.test(step.title) ? "camera"
+    : /폴더|파일|영상/.test(step.title) ? "folder" : /고객|친구|연락처|이름/.test(step.title) ? "contacts"
+    : /문자|메시지|문구|대화|본문|보내/.test(step.title) ? "message" : pc ? "pc" : "phone";
+  const label = device === "both" ? "PC와 휴대폰" : pc ? "PC에서" : "휴대폰에서";
+  return `<figure class="${pc ? "pc" : "phone"}"><div class="device-title">${label}</div>${icon(kind)}
     <div class="device-button">${esc(step.title)}</div></figure>`;
 }
 function illustration(p) {
