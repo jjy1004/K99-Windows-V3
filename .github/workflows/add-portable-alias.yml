@@ -1,0 +1,64 @@
+name: 검증된 ZIP 고정 다운로드 파일 게시
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "최신 정식 릴리스 태그"
+        required: true
+        default: "v3.2.0"
+      source_url:
+        description: "이미 검증한 ZIP의 HTTPS 주소"
+        required: true
+      sha256:
+        description: "검증한 ZIP의 SHA256"
+        required: true
+      package_name:
+        description: "버전별 ZIP 파일명"
+        required: true
+permissions:
+  contents: write
+concurrency:
+  group: portable-fixed-name-${{ inputs.tag }}
+  cancel-in-progress: false
+jobs:
+  attach:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: 원본 지문 확인 후 동일한 ZIP 두 이름으로 첨부
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          SOURCE_URL: ${{ inputs.source_url }}
+          EXPECTED_SHA256: ${{ inputs.sha256 }}
+          PACKAGE_NAME: ${{ inputs.package_name }}
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$SOURCE_URL" == https://* ]]
+          [[ "$EXPECTED_SHA256" =~ ^[0-9a-f]{64}$ ]]
+          [[ "$PACKAGE_NAME" =~ ^K99-V3-Portable-win-x64-[A-Za-z0-9.-]+\.zip$ ]]
+          test "$PACKAGE_NAME" != K99-V3-Portable-win-x64-latest.zip
+          release=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG")
+          test "$(jq -r '.draft or .prerelease' <<< "$release")" = false
+          release_id=$(jq -r .id <<< "$release")
+          test "$release_id" = "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .id)"
+          mkdir -p "$RUNNER_TEMP/portable-alias"
+          cd "$RUNNER_TEMP/portable-alias"
+          curl --fail --location --retry 2 --connect-timeout 30 --max-time 240 \
+            --proto '=https' --proto-redir '=https' "$SOURCE_URL" --output "$PACKAGE_NAME"
+          printf '%s  %s\n' "$EXPECTED_SHA256" "$PACKAGE_NAME" | sha256sum -c -
+          unzip -tq "$PACKAGE_NAME"
+          cp "$PACKAGE_NAME" K99-V3-Portable-win-x64-latest.zip
+          for name in "$PACKAGE_NAME" K99-V3-Portable-win-x64-latest.zip; do
+            existing=$(gh api "repos/$GITHUB_REPOSITORY/releases/$release_id/assets?per_page=100" \
+              --jq ".[] | select(.name == \"$name\") | .digest")
+            if [ -n "$existing" ]; then
+              test "$existing" = "sha256:$EXPECTED_SHA256"
+            else
+              gh release upload "$TAG" "$name" --repo "$GITHUB_REPOSITORY"
+            fi
+          done
+          gh api "repos/$GITHUB_REPOSITORY/releases/$release_id/assets?per_page=100" \
+            --jq '.[] | select(.name == "K99-V3-Portable-win-x64-latest.zip") | {name, size, digest, browser_download_url}'
