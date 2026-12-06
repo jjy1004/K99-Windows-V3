@@ -68,6 +68,10 @@ jobs:
           [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
           release=generated-artifacts/windows-validation/release
           (cd "$release" && sha256sum -c SHA256SUMS.txt)
+          package=$(node -p "require('./$release/build-info.json').portable")
+          test -f "$release/$package"
+          cp "$release/$package" "$release/K99-V3-Portable-win-x64-latest.zip"
+          (cd "$release" && sha256sum K99-V3-Portable-win-x64-latest.zip >> SHA256SUMS.txt)
           printf '%s\n' \
             '# K99 스마트 접수 V3 · ZIP 직접 실행판' \
             '' \
