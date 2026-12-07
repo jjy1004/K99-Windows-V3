@@ -12,6 +12,7 @@ import { DeliveryMessageComposer } from "@/components/delivery-message-composer"
 import { Camera } from "lucide-react";
 import { ComparisonDialog } from "@/components/comparison-dialog";
 import { ManualTagNumbers } from "@/components/manual-tag-numbers";
+import { OrderPaymentEditor } from "@/components/order-payment-editor";
 
 export function CustomerCaution({ note, testId = "customer-card-caution" }: { note: string; testId?: string }) {
   return <div className="rounded-md border border-[hsl(var(--brass))] bg-accent p-3 text-[hsl(30_60%_24%)]" data-testid={testId}>
@@ -20,7 +21,7 @@ export function CustomerCaution({ note, testId = "customer-card-caution" }: { no
   </div>;
 }
 
-export function CustomerOrderDialog({ orderId, onClose, inspection = false }: { orderId: string; onClose: () => void; inspection?: boolean }) {
+export function CustomerOrderDialog({ orderId, onClose, inspection = false, allowPaymentChange = false }: { orderId: string; onClose: () => void; inspection?: boolean; allowPaymentChange?: boolean }) {
   const q = useWorkspace();
   const [setup, setSetup] = useState(false);
   const [studio, setStudio] = useState<CaptureTarget | null>(null);
@@ -56,6 +57,7 @@ export function CustomerOrderDialog({ orderId, onClose, inspection = false }: { 
                 </tr>)}</tbody></table>
               <p className="text-right text-[16px] font-semibold num">{won(order.total)}</p>
               <OrderPaymentBadge order={order} />
+              {allowPaymentChange && <OrderPaymentEditor key={order.id} order={order} />}
               {order.historyImport && <p className="text-sm" data-testid="imported-history-details">엑셀 원본 방문수: {order.historyImport.visits ?? "미기재"} · 과거 품목·금액 조회용이며 새 수납·정액권 차감은 하지 않습니다.{!order.historyImport.receiptDateKnown && " 원접수일은 미기재로, 원본에 있는 완성일/출고일을 정렬 기준으로 사용했습니다."}<span className="block">{order.note}</span></p>}
               <div className="flex items-center gap-2 text-sm"><label className="flex items-center gap-2"><input type="checkbox" checked={delivery ?? order.delivery ?? false} onChange={e => setDelivery(e.target.checked)} disabled={update.isPending} />배달 여부</label><button className="chip" disabled={update.isPending || delivery === null || delivery === !!order.delivery} onClick={() => {
                 update.mutate({ id: order.id, data: { delivery: delivery ?? false } }, {

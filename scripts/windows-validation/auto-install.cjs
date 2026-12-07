@@ -2,6 +2,28 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { spawn } = require("node:child_process");
 const p = require("./auto-paths.cjs");
+function preserveUpdateConnection(root) {
+  const source = path.join(path.dirname(process.execPath), "K99-업데이트-연결.json");
+  if (!fs.existsSync(source)) return;
+  const target = path.join(root, "K99-업데이트-연결.json");
+  const read = file => {
+    p.plain(file);
+    if (fs.statSync(file).size > 8192) throw Error("기존 업데이트 연결 설정이 너무 커 자동 등록을 중단했습니다.");
+    const bytes = fs.readFileSync(file), feed = JSON.parse(bytes.toString("utf8")).feedUrl;
+    if (feed !== undefined && typeof feed !== "string") throw Error("기존 업데이트 연결 설정을 확인해 주세요.");
+    return { bytes, feed: (feed ?? "").trim() };
+  };
+  const previous = read(source);
+  if (fs.existsSync(target)) {
+    if (read(target).feed !== previous.feed) throw Error("기존 업데이트 연결 설정이 서로 달라 자동 등록을 중단했습니다. 기존 설정과 자료는 보존했습니다.");
+  } else fs.copyFileSync(source, target, fs.constants.COPYFILE_EXCL);
+}
+function startInstalled(root, args) {
+  if (args.includes("--k99-installer-sync")) return;
+  const child = spawn(path.join(root, p.EXE), args.includes("--k99-shortcut-only") ? ["--k99-shortcut-only"] : [], { cwd: root, detached: true, windowsHide: true, stdio: "ignore" });
+  child.on("error", () => require("./windows-launcher.cjs").notify("고정 폴더 등록을 마쳤지만 프로그램을 열지 못했습니다. 바탕화면 바로가기로 다시 실행해 주세요."));
+  child.unref();
+}
 function syncResources(root, manifest, getAsset) {
   const resources = {
     "세탁박사.ico": "desktop-shortcut-icon", "create-desktop-shortcut.ps1": "desktop-shortcut-script",
@@ -14,7 +36,10 @@ function syncResources(root, manifest, getAsset) {
     fs.writeFileSync(temporary, data, { flag: "wx" });
     fs.renameSync(temporary, file);
   }
-  p.writeJson(path.join(root, "program-info.json"), { version: manifest.version, buildId: manifest.sourceCommit });
+  const infoFile = path.join(root, "program-info.json");
+  const old = fs.existsSync(infoFile) ? p.readJson(infoFile) : null;
+  if (old?.version !== manifest.version || old?.buildId !== manifest.sourceCommit)
+    p.writeJson(infoFile, { version: manifest.version, buildId: manifest.sourceCommit });
 }
 async function installIfNeeded(manifest, getAsset, args = []) {
   const root = p.installRoot(), target = path.join(root, p.EXE);
@@ -30,19 +55,29 @@ async function installIfNeeded(manifest, getAsset, args = []) {
   }
   if (occupied) throw Error("기존 접수 프로그램이 실행 중입니다. 작업을 저장하고 완전히 종료한 뒤 설치 파일을 다시 실행해 주세요. 처음 전환할 때 숨김 서버가 남으면 PC를 재시작해 주세요. 기존 자료는 변경하지 않았습니다.");
   p.ownRoot(root, true);
+  preserveUpdateConnection(root);
+  require("./register-help-resources.cjs").preserveCustomHelp(path.dirname(process.execPath), root, manifest);
+  const sourceHash = p.hash(process.execPath);
   if (fs.existsSync(target)) {
     const info = path.join(root, "program-info.json");
-    if (!fs.existsSync(info) && p.hash(target) !== p.hash(process.execPath))
+    if (!fs.existsSync(info) && p.hash(target) !== sourceHash)
       throw Error("기존 프로그램의 버전을 확인하지 못해 교체하지 않았습니다.");
     if (fs.existsSync(info)) {
       const old = p.readJson(info).version, a = String(old).split(".").map(Number), b = manifest.version.split(".").map(Number);
       if (a.some((n, i) => n > b[i] && a.slice(0, i).every((x, j) => x === b[j])))
         throw Error("더 최신 프로그램이 설치되어 있어 이전 설치 파일로 바꾸지 않았습니다.");
     }
+    // 같은 ZIP을 다시 열어도 실행 파일·백업·임시 런처를 새로 만들지 않는다.
+    if (p.hash(target) === sourceHash) {
+      p.checkExe(target, sourceHash);
+      syncResources(root, manifest, getAsset);
+      startInstalled(root, args);
+      return true;
+    }
   }
   const folder = p.stage(root), temporary = path.join(folder, "install.exe");
   fs.copyFileSync(process.execPath, temporary, fs.constants.COPYFILE_EXCL);
-  p.checkExe(temporary, p.hash(process.execPath));
+  p.checkExe(temporary, sourceHash);
   if (fs.existsSync(target)) { p.checkExe(target); fs.renameSync(target, path.join(folder, "previous.exe")); }
   try { fs.renameSync(temporary, target); }
   catch (error) {
@@ -50,11 +85,7 @@ async function installIfNeeded(manifest, getAsset, args = []) {
     throw error;
   }
   syncResources(root, manifest, getAsset);
-  // NSIS 전용 경로는 설치·바로가기 검증을 동기 완료한 뒤 설치기가 직접 실행한다.
-  if (args.includes("--k99-installer-sync")) return true;
-  const child = spawn(target, args.includes("--k99-shortcut-only") ? ["--k99-shortcut-only"] : [], { cwd: root, detached: true, windowsHide: true, stdio: "ignore" });
-  child.on("error", () => require("./windows-launcher.cjs").notify("고정 폴더 설치를 마쳤지만 프로그램을 열지 못했습니다. 바탕화면 바로가기로 다시 실행해 주세요."));
-  child.unref();
+  startInstalled(root, args);
   return true;
 }
 module.exports = { installIfNeeded };

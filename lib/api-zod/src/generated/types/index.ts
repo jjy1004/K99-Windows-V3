@@ -39,6 +39,8 @@ export * from './backupStatus';
 export * from './captureCompletionInput';
 export * from './captureCompletionInputSource';
 export * from './captureCompletionStatus';
+export * from './captureCompletionStatusTagUnitsItem';
+export * from './captureCompletionStatusTagUnitsItemState';
 export * from './captureInput';
 export * from './captureInputKind';
 export * from './captureStorageStatus';

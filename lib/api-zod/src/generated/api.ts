@@ -2556,7 +2556,13 @@ export const GetCaptureCompletionResponse = zod.object({
   "orderStamp": zod.string(),
   "totalItems": zod.int(),
   "issuedItems": zod.int(),
-  "allIssued": zod.boolean()
+  "allIssued": zod.boolean(),
+  "tagUnits": zod.array(zod.object({
+  "itemId": zod.string(),
+  "unitIndex": zod.int(),
+  "state": zod.enum(['available', 'submitted', 'uncertain']),
+  "source": zod.string()
+})).optional()
 })
 
 
@@ -2568,7 +2574,7 @@ export const completeCaptureIntakeBodyExpectedOrderStampRegExp = new RegExp('^[a
 
 
 export const CompleteCaptureIntakeBody = zod.object({
-  "source": zod.enum(['button', 'all-tags']),
+  "source": zod.enum(['button', 'tag-button', 'all-tags']),
   "expectedOrderStamp": zod.string().regex(completeCaptureIntakeBodyExpectedOrderStampRegExp)
 })
 
@@ -3023,6 +3029,8 @@ export const PrintSilentItemTagParams = zod.object({
 
 export const printSilentItemTagBodyItemStampMax = 4096;
 
+export const printSilentItemTagBodyUnitIndexMax = 999;
+
 export const printSilentItemTagBodyPagesItemMax = 540000;
 
 export const printSilentItemTagBodyPagesMax = 1;
@@ -3032,6 +3040,7 @@ export const printSilentItemTagBodyPagesMax = 1;
 export const PrintSilentItemTagBody = zod.object({
   "silent": zod.literal(true),
   "itemStamp": zod.string().min(1).max(printSilentItemTagBodyItemStampMax),
+  "unitIndex": zod.int().min(1).max(printSilentItemTagBodyUnitIndexMax).optional(),
   "pages": zod.array(zod.string().max(printSilentItemTagBodyPagesItemMax)).min(1).max(printSilentItemTagBodyPagesMax)
 })
 

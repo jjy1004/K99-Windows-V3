@@ -51,13 +51,21 @@ function extract(root, manifest, getAsset) {
   const releases = path.join(root, "releases"); directory(releases);
   const release = path.join(releases, manifest.payloadId); directory(release);
   for (const f of manifest.files) {
+    if (!Number.isSafeInteger(f.bytes) || f.bytes < 0 || !/^[a-f0-9]{64}$/.test(f.sha256))
+      throw new Error("검증 실행 코드의 목록이 올바르지 않습니다.");
     const target = assetPath(release, f.path);
-    const bytes = Buffer.from(getAsset(f.path));
-    if (!Number.isSafeInteger(f.bytes) || f.bytes < 0 || bytes.length !== f.bytes || sha(bytes) !== f.sha256)
-      throw new Error("검증 실행 코드의 크기 또는 지문이 일치하지 않습니다.");
     const pieces = path.relative(release, path.dirname(target)).split(path.sep).filter(Boolean);
     let parent = release;
     for (const piece of pieces) { parent = path.join(parent, piece); directory(parent); }
+    if (fs.existsSync(target)) {
+      const stat = fs.lstatSync(target);
+      if (!stat.isFile() || stat.isSymbolicLink() || stat.size !== f.bytes || sha(fs.readFileSync(target)) !== f.sha256)
+        throw new Error("검증 실행 코드가 손상되었거나 다른 파일이 있습니다. 기존 데이터는 보존했습니다: " + target);
+      continue; // 캐시도 매번 지문을 확인하되 같은 내장 파일을 중복으로 읽거나 쓰지 않는다.
+    }
+    const bytes = Buffer.from(getAsset(f.path));
+    if (bytes.length !== f.bytes || sha(bytes) !== f.sha256)
+      throw new Error("검증 실행 코드의 크기 또는 지문이 일치하지 않습니다.");
     writeOnce(target, bytes);
   }
   return release;

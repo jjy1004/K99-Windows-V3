@@ -29,7 +29,10 @@ async function launch(target, job, token, rollback = false) {
   const child = spawn(target, args, { cwd: job.root, detached: true, windowsHide: true, stdio: "ignore",
     env: { ...process.env, K99_AUTO_CONTROL_TOKEN: token } });
   let failure; child.once("error", error => { failure = error; }); child.unref();
-  return () => failure;
+  child.once("exit", code => { if (code !== 0) failure = Error("새 실행 파일이 정상 준비 전에 종료되었습니다."); });
+  const status = () => failure;
+  status.pid = child.pid;
+  return status;
 }
 async function candidateCheck(file, job) {
   const output = path.join(job.folder, "candidate-check.json");
@@ -67,7 +70,7 @@ async function applyJob(jobFile) {
       folder: job.folder, version: job.expected.version, at: new Date().toISOString() });
   };
   window = await progressWindow(job.origin, async () => {
-    let moved = false, replaced = false, newStarted = false, stoppedOld = false;
+    let moved = false, replaced = false, newStarted = false, stoppedOld = false, newPid;
     const nextControl = randomBytes(32).toString("hex");
     try {
       await candidateCheck(candidate, job);
@@ -86,7 +89,7 @@ async function applyJob(jobFile) {
       try { await rename(candidate, target); replaced = true; }
       catch (error) { await rename(backup, target); moved = false; throw error; }
       p.checkExe(target, job.expected.sha256);
-      const failure = await launch(target, job, nextControl); newStarted = true;
+      const failure = await launch(target, job, nextControl); newStarted = true; newPid = failure.pid;
       await until(async () => {
         if (failure()) throw failure();
         const ready = await health(job.origin);
@@ -103,10 +106,14 @@ async function applyJob(jobFile) {
         try {
           if (newStarted) {
             const processBefore = await health(job.origin);
-            const response = await fetch(job.origin + "/__k99_auto_update/shutdown", { method: "POST",
-              headers: { "x-k99-update-control": nextControl }, signal: AbortSignal.timeout(3000) });
-            if (response.status !== 202) throw Error("새 프로그램을 강제 종료하지 않습니다.");
-            await until(async () => processBefore?.pid ? !alive(processBefore.pid) : !(await health(job.origin)), 100);
+            if (processBefore) {
+              const response = await fetch(job.origin + "/__k99_auto_update/shutdown", { method: "POST",
+                headers: { "x-k99-update-control": nextControl }, signal: AbortSignal.timeout(3000) });
+              if (response.status !== 202) throw Error("새 프로그램을 강제 종료하지 않습니다.");
+              await until(async () => processBefore.pid ? !alive(processBefore.pid) : !(await health(job.origin)), 100);
+            } else if (Number.isSafeInteger(newPid) && alive(newPid)) {
+              throw Error("새 실행 프로세스가 남아 있어 강제 종료·덮어쓰지 않습니다.");
+            }
           }
           if (replaced) {
             p.checkExe(target, job.expected.sha256);

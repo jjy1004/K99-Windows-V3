@@ -1,8 +1,8 @@
 export const TAG_COLORS = ["흰색", "유색"];
-export const TAG_MATERIALS = ["면", "울", "실크", "나일론", "폴리에스테르", "가죽"];
+export const TAG_MATERIALS = ["면", "울", "실크", "나일론", "폴리에스터"];
 
 export function tagItemOptions(item?: { material?: string; color?: string }) {
-  const material = item?.material === "폴리에스터" ? "폴리에스테르" : item?.material;
+  const material = item?.material === "폴리에스테르" ? "폴리에스터" : item?.material;
   return { material: TAG_MATERIALS.includes(material ?? "") ? material! : "",
     color: TAG_COLORS.includes(item?.color ?? "") ? item!.color! : "" };
 }

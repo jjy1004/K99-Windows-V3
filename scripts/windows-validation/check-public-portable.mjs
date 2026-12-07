@@ -22,9 +22,12 @@ assert.ok(source.includes('mode: "desktop", configured: true, connected: false')
 assert.ok(source.includes("user: null, allowed: false"));
 assert.ok(source.includes("const unlocked = !!state && !q.isError && state.allowed && !!state.user && !central;"));
 const bootstrap = fs.readFileSync("scripts/windows-validation/bootstrap.cjs", "utf8");
-assert.ok(bootstrap.includes('!manifest.portable && !smoke && await installIfNeeded'));
-assert.ok(bootstrap.includes("const managedUpdates = !manifest.portable"));
-assert.ok(bootstrap.includes('program-owner.json'));
+assert.ok(bootstrap.includes('process.platform === "win32" && !smoke && await installIfNeeded'));
+assert.ok(!bootstrap.includes("const managedUpdates = !manifest.portable"));
+assert.ok(bootstrap.includes('const automatic = !smoke && process.platform === "win32"'));
+const registration = fs.readFileSync("scripts/windows-validation/auto-install.cjs", "utf8");
+assert.ok(registration.includes("p.ownRoot(root, true)"));
+assert.ok(fs.readFileSync("scripts/windows-validation/auto-paths.cjs", "utf8").includes("program-owner.json"));
 const headers = {}, req = { method: "GET", url: "/help-images/index.json" };
 let result;
 createHelpImageMiddleware({ root: path.resolve("artifacts/k99-v3/public/help") })(req,

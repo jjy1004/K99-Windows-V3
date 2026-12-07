@@ -14,6 +14,11 @@ export interface ItemTagPrintInput {
      */
   itemStamp: string;
   /**
+     * @minimum 1
+     * @maximum 999
+     */
+  unitIndex?: number;
+  /**
      * @minItems 1
      * @maxItems 1
      * @items.maxLength 540000

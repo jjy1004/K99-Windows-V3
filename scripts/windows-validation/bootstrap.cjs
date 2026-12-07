@@ -63,13 +63,44 @@ async function main() {
     return;
   }
   startup.stage("실행 경로와 숨김 서버 분기 확인");
+  if (process.platform === "win32" && process.env.LOCALAPPDATA
+    && path.resolve(process.execPath).toLowerCase() !== path.join(autoPaths.installRoot(), autoPaths.EXE).toLowerCase()) {
+    // 최초 고정 경로 인계 전에 원래 GUI 부모의 바로가기 작업이 끝나야 옛 경로가 나중에 덮이지 않는다.
+    await shortcutTask;
+  }
   if (handleGuiLaunch(process.argv.slice(2), () => {
     if (process.env.K99_VERIFY_SHORTCUT_DESKTOP)
       return ensureDesktopShortcut(path.dirname(process.execPath), name => sea.getAsset(name), process.env.K99_VERIFY_SHORTCUT_DESKTOP);
   })) { await shortcutTask; return; }
   const smoke = process.argv.slice(2).includes("--smoke");
   if (!smoke && (process.platform !== "win32" || process.arch !== "x64")) throw new Error("Windows 10/11 64비트 검증용 프로그램입니다.");
-  if (process.platform === "win32" && !manifest.portable && !smoke && await installIfNeeded(manifest, name => sea.getAsset(name), args)) return;
+  if (!smoke && !process.env.LOCALAPPDATA) throw new Error("Windows 사용자 저장 폴더를 찾지 못했습니다.");
+  const root = smoke ? path.join(path.dirname(process.execPath), "smoke-data")
+    : path.join(process.env.LOCALAPPDATA, application);
+  // 재실행은 내장 자료를 다시 읽기 전에 같은 버전의 준비된 서버를 사용한다.
+  if (!smoke && !args.includes("--k99-shortcut-only") && !args.includes("--k99-installer-sync")) {
+    let existingServer = false;
+    try {
+      const response = await fetch("http://127.0.0.1:47993/__k99_validation/health", { signal: AbortSignal.timeout(1200) });
+      const health = await response.json();
+      if (health.application !== application || health.payloadId !== manifest.payloadId) throw new Error("다른 버전 또는 다른 프로그램이 검증 포트를 사용 중입니다.");
+      existingServer = health.ready === true;
+      if (!existingServer) throw Error("같은 버전의 시작이 아직 진행 중입니다. 잠시 후 다시 실행해 주세요.");
+    } catch (error) {
+      if (error.message.includes("다른 버전") || error.message.includes("시작이 아직 진행")) throw error;
+      startup.stage("기존 서버 확인 후 신규 시작", startup.describe(error));
+    }
+    if (existingServer) {
+      startup.stage("동일 버전 서버 확인 · 코드 재추출 생략");
+      await openBrowser("http://127.0.0.1:47993", root);
+      startup.ready("기존 동일 버전 서버의 화면 열기를 요청했습니다."); return;
+    }
+  }
+  // ZIP은 배포 형식이다. 실행 파일만 프로그램 전용 경로에 등록하고 자료 프로필은 그대로 쓴다.
+  if (process.platform === "win32" && !smoke && await installIfNeeded(manifest, name => sea.getAsset(name), args)) {
+    startup.ready("프로그램 전용 경로 등록 완료 · 고정 실행 파일의 시작을 요청했습니다.");
+    return;
+  }
   if (args.includes("--k99-shortcut-only")) {
     const result = ensureDesktopShortcut(manifest.portable ? path.dirname(process.execPath) : autoPaths.installRoot(), name => sea.getAsset(name), process.env.K99_VERIFY_SHORTCUT_DESKTOP);
     if (!result.ok) throw Error("바탕화면 바로가기를 만들지 못했습니다. 바탕화면 쓰기 권한을 확인해 주세요.");
@@ -78,9 +109,6 @@ async function main() {
   }
   if (autoPaths.fixtureRoot()) throw Error("격리 검사에서는 업무 서버를 실행하지 않습니다.");
   if (manifest.nodeVersion !== process.versions.node) throw new Error("내장 런타임 버전이 빌드 버전과 다릅니다.");
-  if (!smoke && !process.env.LOCALAPPDATA) throw new Error("Windows 사용자 저장 폴더를 찾지 못했습니다.");
-  const root = smoke ? path.join(path.dirname(process.execPath), "smoke-data")
-    : path.join(process.env.LOCALAPPDATA, application);
   startup.stage("프로그램 코드 폴더 준비", root);
   console.log("K99 스마트 접수 V3 · 장비 검증 전용");
   console.log("원본 V2 DB는 연결하지 않습니다. 실제 업무용으로 전환하지 마세요.");
@@ -96,24 +124,6 @@ async function main() {
   if (!smoke && !manifest.portable) {
     try { ensureDesktopShortcut(root, name => sea.getAsset(name)); } catch { /* 바로가기 실패가 접수를 막지 않는다. */ }
   }
-  if (!smoke) {
-    let existingServer = false;
-    try {
-      const response = await fetch("http://127.0.0.1:47993/__k99_validation/health", { signal: AbortSignal.timeout(1200) });
-      const health = await response.json();
-      if (health.application !== application || health.payloadId !== manifest.payloadId) throw new Error("다른 버전 또는 다른 프로그램이 검증 포트를 사용 중입니다.");
-      existingServer = true;
-    } catch (error) {
-      if (error.message.includes("다른 버전")) throw error;
-      startup.stage("기존 서버 확인 후 신규 시작", startup.describe(error));
-      // 이미 포트를 사용하는 다른 서버는 뒤의 listen 오류로 중지한다.
-    }
-    if (existingServer) {
-      startup.stage("동일 버전 서버 확인");
-      await openBrowser("http://127.0.0.1:47993", root);
-      startup.ready("기존 동일 버전 서버의 화면 열기를 요청했습니다."); return;
-    }
-  }
   process.env.NODE_ENV = "production";
   delete process.env.K99_TEST_DATA_DIR;
   startup.stage("기존 자료 경로 확인 시작");
@@ -124,11 +134,7 @@ async function main() {
   const entry = await import(pathToFileURL(path.join(release, "server", "windows-validation.mjs")).href);
   startup.stage("업무 서버 모듈 읽기 완료");
   let running;
-  // 직접 실행판은 설치하지 않는다. 기존에 소유 표시가 있는 고정 설치본의 업데이트만 그대로 지원한다.
-  const managedUpdates = !manifest.portable || (process.platform === "win32"
-    && path.resolve(process.execPath).toLowerCase() === path.join(autoPaths.installRoot(), autoPaths.EXE).toLowerCase()
-    && fs.existsSync(path.join(autoPaths.installRoot(), "program-owner.json")));
-  const automatic = !smoke && managedUpdates && process.platform === "win32" ? createAutoController({ profileRoot: root, manifest,
+  const automatic = !smoke && process.platform === "win32" ? createAutoController({ profileRoot: root, manifest,
     stop: async () => { if (!running) throw Error("프로그램 초기화가 아직 끝나지 않았습니다."); await running.close(); } }) : undefined;
   startup.stage("로컬 서버 시작");
   running = await entry.startVerificationServer({ profileRoot: root, webRoot: path.join(release, "public"),

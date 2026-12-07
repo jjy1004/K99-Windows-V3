@@ -11,5 +11,6 @@ export type CaptureCompletionInputSource = typeof CaptureCompletionInputSource[k
 
 export const CaptureCompletionInputSource = {
   button: 'button',
+  'tag-button': 'tag-button',
   'all-tags': 'all-tags',
 } as const;

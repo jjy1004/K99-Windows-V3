@@ -209,7 +209,7 @@ function Intake({ ws, unavailable = false }: { ws: Workspace; unavailable?: bool
   const [displayVideo, setDisplayVideo] = useState<DisplayPayload["video"] | null>(null);
   const [displayPricing, setDisplayPricing] = useState(false);
   const [displayProgram, setDisplayProgram] = useState<DisplayPayload["program"] | null>(null);
-  useEffect(() => { setDisplayPricing(items.length > 0); setDisplayProgram(null); }, [items]);
+  useEffect(() => { setDisplayPricing(items.length > 0); setDisplayProgram(null); setDisplayVideo(null); }, [items]);
   const monitorVideos = useMonitorVideos();
   const videoList = (["pricing", "laundry", "dry", "sneakers", "waiting"] as const).map(key => ({ key, label: monitorVideoTitle(key, monitorVideos.data) }));
   useEffect(() => {
@@ -1205,6 +1205,11 @@ function Intake({ ws, unavailable = false }: { ws: Workspace; unavailable?: bool
           baseline.current = snapshot(customerId, normItems(order.items), pay, note);
         }}
         onComplete={order => {
+          if (order.status !== "draft") {
+            setTagOrder(null); setStudio(null); setSetupOpen(false); clearAll(); setLoc("/inspection");
+            toast({ title: "접수 완료", description: "전체 수량 발행을 확인하고 같은 고객 카드로 세탁 검수에 이동했습니다." });
+            return;
+          }
           rememberAutoDraft(order); setEditingId(order.id);
           setTagOrder(null);
           const target = order.items.find(item => item.id === selItem) ?? order.items[0];

@@ -98,7 +98,7 @@ export default function DeliveryPage() {
   };
   const card = (o: Order) => {
     const b = isBusy(o.id), archived = !!o.archivedAt;
-    return <OrderGridCard order={o} emphasize subFullWidth flash={matchOrder(o, st.search)} busy={b} onOpen={() => setSelected(o.id)} onDelete={archived ? undefined : () => del(o)}
+    return <OrderGridCard order={o} paymentColors emphasize subFullWidth flash={matchOrder(o, st.search)} busy={b} onOpen={() => setSelected(o.id)} onDelete={archived ? undefined : () => del(o)}
       sub={<span className="flex min-w-0 items-center justify-between gap-1 whitespace-nowrap overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         <span className="truncate" title={o.status === "delivered" ? "출고 완료" : `보관 ${age(o)}일 · ${o.readyAt ? "완성일" : "접수일"} 기준`}>{o.status === "delivered" ? "출고 완료" : <>보관 <span className="num">{age(o)}</span>일 · {o.readyAt ? "완성일" : "접수일"} 기준</>}</span>
         <strong className="num shrink-0" title="총 세탁비" aria-label={`총 세탁비 ${o.total.toLocaleString("ko-KR")}원`} data-testid={`card-total-${o.id}`}>총 {o.total.toLocaleString("ko-KR")}원</strong>
@@ -139,7 +139,7 @@ export default function DeliveryPage() {
         <Pager idPrefix="bucket" page={Math.min(st.bpage, popPages - 1)} total={pop.length} onPage={p => patch({ bpage: p })} />
       </DialogContent>
     </Dialog>
-    {selected && <CustomerOrderDialog key={selected} orderId={selected} onClose={() => setSelected(null)} />}
+    {selected && <CustomerOrderDialog key={selected} orderId={selected} allowPaymentChange onClose={() => setSelected(null)} />}
     <Dialog open={!!message} onOpenChange={v => { if (!v) setMessage(null); }}>
       <DialogContent className="max-w-xl max-h-[90dvh] overflow-y-auto">
         <div className="flex items-center gap-3"><BackButton onClick={() => setMessage(null)} label="닫기" testId="button-message-back" /><DialogTitle>{messageTitle} · {message?.customerName}</DialogTitle></div>

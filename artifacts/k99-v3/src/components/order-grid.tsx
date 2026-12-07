@@ -66,9 +66,10 @@ export function OrderGrid({ orders, page, emptyText, render }: { orders: Order[]
   return <div className="kg-scroll"><ul className="kg-grid">{slice.map(o => <li key={o.id}>{render(o)}</li>)}</ul></div>;
 }
 
-export function OrderGridCard({ order, flash, busy, onOpen, onDelete, sub, actions, openLabel, emphasize = false, subFullWidth = false }: { order: Order; flash: boolean; busy: boolean; onOpen: () => void; onDelete?: () => void; sub?: ReactNode; actions: ReactNode; openLabel?: string; emphasize?: boolean; subFullWidth?: boolean }) {
+export function OrderGridCard({ order, flash, busy, onOpen, onDelete, sub, actions, openLabel, emphasize = false, subFullWidth = false, paymentColors = false }: { order: Order; flash: boolean; busy: boolean; onOpen: () => void; onDelete?: () => void; sub?: ReactNode; actions: ReactNode; openLabel?: string; emphasize?: boolean; subFullWidth?: boolean; paymentColors?: boolean }) {
   const count = order.items.reduce((n, i) => n + i.quantity, 0);
-  return <article className={`kg-card${flash ? " kg-flash" : ""}`} style={emphasize ? { ...orderCardStyle(order), borderWidth: "3px", ...(order.delivery ? { borderColor: "#b18400" } : order.paymentMethod !== "unpaid" ? { borderColor: "#214f91" } : {}) } : orderCardStyle(order)} aria-busy={busy} data-testid={`card-order-${order.id}`}>
+  const colors = orderCardStyle(paymentColors ? { ...order, delivery: false } : order);
+  return <article className={`kg-card${flash ? " kg-flash" : ""}`} style={emphasize ? { ...colors, borderWidth: "3px", ...(order.delivery ? { borderColor: "#b18400" } : order.paymentMethod !== "unpaid" ? { borderColor: "#214f91" } : {}) } : colors} aria-busy={busy} data-testid={`card-order-${order.id}`}>
     <button type="button" className="kg-open" onClick={onOpen} data-testid={`button-open-${order.id}`} aria-label={openLabel ?? `${order.customerName} 고객 상세`}>
       <span className="num kg-date">{krDate6(order.createdAt)}</span>
       <strong className="kg-name">{order.customerName}</strong>

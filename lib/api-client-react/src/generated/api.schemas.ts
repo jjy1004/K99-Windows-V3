@@ -1537,6 +1537,7 @@ export type CaptureCompletionInputSource = typeof CaptureCompletionInputSource[k
 
 export const CaptureCompletionInputSource = {
   button: 'button',
+  'tag-button': 'tag-button',
   'all-tags': 'all-tags',
 } as const;
 
@@ -1546,12 +1547,29 @@ export interface CaptureCompletionInput {
   expectedOrderStamp: string;
 }
 
+export type CaptureCompletionStatusTagUnitsItemState = typeof CaptureCompletionStatusTagUnitsItemState[keyof typeof CaptureCompletionStatusTagUnitsItemState];
+
+
+export const CaptureCompletionStatusTagUnitsItemState = {
+  available: 'available',
+  submitted: 'submitted',
+  uncertain: 'uncertain',
+} as const;
+
+export type CaptureCompletionStatusTagUnitsItem = {
+  itemId: string;
+  unitIndex: number;
+  state: CaptureCompletionStatusTagUnitsItemState;
+  source: string;
+};
+
 export interface CaptureCompletionStatus {
   order: Order;
   orderStamp: string;
   totalItems: number;
   issuedItems: number;
   allIssued: boolean;
+  tagUnits?: CaptureCompletionStatusTagUnitsItem[];
 }
 
 export interface DeliveryRestoreInput {
@@ -1712,6 +1730,11 @@ export interface ItemTagPrintInput {
      * @maxLength 4096
      */
   itemStamp: string;
+  /**
+     * @minimum 1
+     * @maximum 999
+     */
+  unitIndex?: number;
   /**
      * @minItems 1
      * @maxItems 1

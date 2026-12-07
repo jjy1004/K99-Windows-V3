@@ -12,17 +12,31 @@ import { buildNativeShortcut } from "./build-native-shortcut.mjs";
 // 깨끗한 공개 소스 체크아웃만으로 재현하는 직접 실행판. 업무 서버·DB를 실행하지 않는다.
 const root = process.cwd(), runtimeVersion = "24.22.3";
 assert.equal(process.versions.node, runtimeVersion);
-const version = (process.env.K99_RELEASE_VERSION || "3.2.0").replace(/^v/, "");
+const workingVerification = process.argv.includes("--uncommitted-verification");
+const version = (process.env.K99_RELEASE_VERSION || (workingVerification ? "3.2.2" : "3.2.0")).replace(/^v/, "");
 assert.match(version, /^\d+\.\d+\.\d+$/);
 const sha = b => createHash("sha256").update(b).digest("hex");
 const require = createRequire(path.resolve("artifacts/api-server/package.json"));
 const { build } = require("esbuild"), { inject } = require("postject"), { zipSync, unzipSync } = require("fflate");
-const output = path.resolve("generated-artifacts/public-portable");
-const payload = path.join(output, "payload"), release = path.resolve("generated-artifacts/windows-validation/release");
+function sourceSnapshot() {
+  const files = [...new Set(execFileSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard"], { encoding: "utf8" }).split("\0"))]
+    .filter(n => n && !/^(?:\.agents\/|\.local\/|\.config\/|\.conversation\/|attached_assets\/|local-data\/|generated-artifacts\/)/.test(n) && fs.existsSync(n)).sort();
+  const hash = createHash("sha256");
+  for (const file of files) {
+    assert.ok(!/(?:^|\/)\.env(?:\.|$)|\.(?:sqlite|db|mp4|exe|zip)$/i.test(file), "검정 소스 지문에서 업무·비밀 파일을 차단했습니다.");
+    const stat = fs.lstatSync(file); assert.ok(stat.isFile() && !stat.isSymbolicLink() && stat.size <= 64 * 1024 * 1024);
+    hash.update(file + "\0" + sha(fs.readFileSync(file)) + "\n");
+  }
+  return { sha256: hash.digest("hex"), files: files.length };
+}
+const snapshot = workingVerification ? sourceSnapshot() : null;
+const output = path.resolve(snapshot ? `generated-artifacts/verification-v${version}-${snapshot.sha256.slice(0, 12)}` : "generated-artifacts/public-portable");
+const payload = path.join(output, "payload"), release = snapshot ? path.join(output, "release") : path.resolve("generated-artifacts/windows-validation/release");
 for (const dir of [output, payload, release]) fs.mkdirSync(dir, { recursive: true });
 const run = (command, args, env = {}) => execFileSync(command, args,
   { cwd: root, env: { ...process.env, ...env }, stdio: "inherit", timeout: 300000 });
-const sourceCommit = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim();
+const baseCommit = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim();
+const sourceCommit = snapshot ? snapshot.sha256.slice(0, 40) : baseCommit;
 const preserveDirectories = ["artifacts/k99-v3/src", "artifacts/api-server/src", "lib/k99-core"];
 const walk = (folder, prefix = "", sourceOnly = false) => fs.readdirSync(folder).sort().flatMap(name => {
   if (sourceOnly && (["node_modules", "dist"].includes(name) || name.endsWith(".tsbuildinfo"))) return [];
@@ -120,7 +134,7 @@ const entries = {
   "먼저-읽어주세요.txt": text("K99 스마트 접수 V3 · ZIP 직접 실행판\n\n" +
     "1. 기존 업무를 저장하고 기존 V3를 종료합니다. 숨김 서버가 남아 있으면 PC 재시작 후 기존 V3를 열지 말고 진행하세요.\n" +
     "2. 매장 데이터 폴더가 아닌 새 폴더에 ZIP 전체를 풉니다.\n" +
-    "3. 압축 푼 폴더의 K99-V3-Verification.exe를 더블클릭합니다. 설치기는 없습니다.\n" +
+    "3. 압축 푼 폴더의 K99-V3-Verification.exe를 더블클릭합니다. 별도 설치기 없이 프로그램 파일만 사용자 프로그램 전용 경로에 자동 등록합니다. 기존 자료는 옮기지 않습니다.\n" +
     "4. 도움말이미지 폴더의 PNG와 교육용매뉴얼 폴더의 통합 PDF를 함께 보관합니다.\n" +
     "5. 기존 매장 DB·사진·설정 경로를 옮기거나 초기화하지 않습니다. D드라이브 없는 신규 PC만 C:\\K99스마트접수_데이터에 사진·백업 폴더를 준비합니다.\n" +
     "6. 연결 대기·오류에도 로그인 입력 화면을 표시합니다. 계정 로그인·6자리 PIN 등 기존 인증 검증은 유지합니다.\n" +
@@ -128,7 +142,20 @@ const entries = {
   "NOTICE.txt": new Uint8Array(fs.readFileSync(path.join(payload, "NOTICE.txt"))),
 };
 entries["SHA256SUMS.txt"] = text(Object.keys(entries).sort().map(n => sha(entries[n]) + "  " + n + "\n").join(""));
-const packageName = `K99-V3-Portable-win-x64-v${version}.zip`;
+if (snapshot) {
+  for (const [file, name] of [
+    ["generated-artifacts/update-cycle-check/report.json", "검정결과/업데이트-격리검증.json"],
+    ["generated-artifacts/field-seven-report.json", "검정결과/현장-보완검증.json"],
+  ]) {
+    const report = JSON.parse(fs.readFileSync(file, "utf8"));
+    assert.equal(report.passed, true, "통과한 격리 검사 결과만 검정판에 포함합니다.");
+    entries[name] = text(JSON.stringify(report, null, 2));
+  }
+  entries["미커밋-검정안내.txt"] = text("K99 스마트 접수 V3 · 로컬 검정판\nGit 커밋·푸시·릴리즈 게시·운영 배포 없이 현재 작업 소스로 만들었습니다.\n작업 소스 SHA256: " + snapshot.sha256 +
+    "\n업데이트 왕복은 격리 모의 환경에서 검사했습니다. 실제 Windows 매장·프린터·카메라·탐색기·백신 판정은 검증하지 않았습니다.\n과천 매장 PC에서 반복 설치 시험을 요구하지 않습니다. 기존 D:\\K99과천매장 자료를 이동하거나 덮어쓰지 마세요.\n");
+  entries["SHA256SUMS.txt"] = text(Object.keys(entries).filter(n => n !== "SHA256SUMS.txt").sort().map(n => sha(entries[n]) + "  " + n + "\n").join(""));
+}
+const packageName = snapshot ? `K99-V3-Verification-win-x64-v${version}-${snapshot.sha256.slice(0, 12)}.zip` : `K99-V3-Portable-win-x64-v${version}.zip`;
 fs.writeFileSync(path.join(release, packageName), zipSync(entries, { level: 6 }));
 const packaged = unzipSync(fs.readFileSync(path.join(release, packageName)));
 assert.equal(sha(packaged["K99-V3-Verification.exe"]), sha(binary));
@@ -148,12 +175,15 @@ fs.writeFileSync(path.join(release, "K99-auto-update.json"), JSON.stringify({
 }, null, 2));
 const sha512 = createHash("sha512").update(binary).digest("base64");
 fs.writeFileSync(path.join(release, "latest.yml"), `version: ${version}\nfiles:\n  - url: K99-V3-Verification.exe\n    sha512: ${sha512}\n    size: ${binary.length}\npath: K99-V3-Verification.exe\nsha512: ${sha512}\nreleaseDate: '${releasedAt}'\n`);
-const info = { version, target: "win-x64", sourceCommit, portable: packageName, portableExecution: true,
+const info = { version, target: "win-x64", sourceCommit, baseCommit, sourceKind: snapshot ? "working-tree" : "git-commit",
+  uncommittedVerification: workingVerification, sourceTreeSha256: snapshot?.sha256,
+  portable: packageName, portableExecution: false, zipDistribution: true,
   nodeVersion: runtimeVersion, executableSha256: sha(binary), zipSha256: sha(fs.readFileSync(path.join(release, packageName))),
   pdfSha256: sha(pdf), pcPdfSha256: sha(pcPdf), payloadId: manifest.payloadId, helpPngCount: helpFiles.length, pdfPages: manual.pageCount + 1, pcPdfPages: 3,
-  programAutoInstall: false, authenticationBypass: false, businessDatabaseOpenedDuringBuild: false, officialNodeSha256: official };
+  programAutoInstall: true, installerRequired: false, authenticationBypass: false, businessDatabaseOpenedDuringBuild: false, officialNodeSha256: official };
 fs.writeFileSync(path.join(release, "build-info.json"), JSON.stringify(info, null, 2));
 fs.writeFileSync(path.join(release, "SHA256SUMS.txt"), ["K99-V3-Verification.exe", packageName, "K99-V3-Education.pdf", "K99-V3-PC-Guide.pdf",
   "build-info.json", "K99-update.json", "K99-auto-update.json", "latest.yml"]
   .map(n => sha(fs.readFileSync(path.join(release, n))) + "  " + n + "\n").join(""));
+if (snapshot) assert.equal(sourceSnapshot().sha256, snapshot.sha256, "빌드 중 작업 소스가 바뀌어 검정판 전달을 중단했습니다.");
 console.log(JSON.stringify(info, null, 2));

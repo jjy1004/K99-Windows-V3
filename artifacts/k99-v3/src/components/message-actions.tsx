@@ -46,8 +46,7 @@ export function MessageActions({ recipient, text, image, disabled = false, hideC
       if (action === "kakao" && kakaoCardImage) {
         if (!image) throw new Error("접수증 카드가 준비되지 않았습니다. 문서가 표시된 뒤 다시 시도해 주세요.");
         await copyCardPng(image);
-        const r = await kakao.mutateAsync();
-        showLocalResult(r, "접수증 카드 전체를 가로 640px PNG로 복사했습니다. 고객 대화창에서 Ctrl+V로 붙여넣고 전송은 직접 확인해 주세요. ");
+        await openCopiedImage("접수증 카드 전체를 가로 640px PNG로 복사했습니다. 고객 대화창에서 Ctrl+V로 붙여넣고 전송은 직접 확인해 주세요.");
       } else if (action === "copy" || action === "kakao") {
         const hasText = !!text.trim();
         if (hasText) await navigator.clipboard.writeText(text);

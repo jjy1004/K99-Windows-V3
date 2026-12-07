@@ -1,16 +1,32 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { readState } from "./k99-store";
+import { dataRoot, readState } from "./k99-store";
+import { issueTagUnits } from "./k99-tag-issues";
 import { autoTagFilePath } from "./k99-tags";
 import { runDesktopScript } from "./k99-desktop";
 import { SILENT_TAG_SCRIPT } from "./k99-tag-silent-script";
 import { fail } from "./k99-types";
 import type { SilentTagInput, SilentTagResult } from "@workspace/api-zod";
 
+/** 입력 오류는 출력 시도 기록을 남기기 전에 거절한다. */
+export function validateSilentTagPages(pages: readonly string[]): Buffer[] {
+  let totalBytes = 0;
+  return pages.map(value => {
+    if (!/^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/.test(value)) throw fail("태그 PNG 이미지만 출력할 수 있습니다.");
+    const image = Buffer.from(value.slice(value.indexOf(",") + 1), "base64");
+    totalBytes += image.length;
+    if (image.length < 33 || image.length > 400000 || totalBytes > 32 * 1024 * 1024
+      || !image.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
+      || image.toString("ascii", 12, 16) !== "IHDR" || image.readUInt32BE(16) !== 354 || image.readUInt32BE(20) !== 709)
+      throw fail("30mm 세로 태그 이미지 크기·형식·용량을 확인해 주세요.");
+    return image;
+  });
+}
+
 /** 기존 첫 사진 발행 기록은 읽기만 한다. 무인 출력의 중복 방지는 태그 문서 옆 별도 기록으로 처리한다. */
 export async function printAutoTagSilently(id: string, input: SilentTagInput,
-  options: { platform?: string; run?: typeof runDesktopScript; itemDocument?: string } = {}): Promise<SilentTagResult> {
+  options: { platform?: string; run?: typeof runDesktopScript; itemDocument?: string; pageUnits?: number[] } = {}): Promise<SilentTagResult> {
   if ((options.platform ?? process.platform) !== "win32")
     return { state: "local-required", message: "태그 무인 출력은 매장 Windows PC에서만 가능합니다. 클라우드에서 인쇄창이나 대체 프린터를 열지 않았습니다." };
   if (input.silent !== true) throw fail("촬영 태그 무인 출력 요청만 사용할 수 있습니다.");
@@ -24,24 +40,22 @@ export async function printAutoTagSilently(id: string, input: SilentTagInput,
   const html = fs.readFileSync(documentPath, "utf8");
   const count = (html.match(/<section class="t">/g) ?? []).length;
   if (!count || input.pages.length !== count) throw fail("보관된 태그 문서와 출력 매수가 일치하지 않습니다.");
-  let totalBytes = 0;
-  const images = input.pages.map(value => {
-    if (!/^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/.test(value)) throw fail("태그 PNG 이미지만 출력할 수 있습니다.");
-    const image = Buffer.from(value.slice(value.indexOf(",") + 1), "base64");
-    totalBytes += image.length;
-    if (image.length < 33 || image.length > 400000 || totalBytes > 32 * 1024 * 1024
-      || !image.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
-      || image.toString("ascii", 12, 16) !== "IHDR" || image.readUInt32BE(16) !== 354 || image.readUInt32BE(20) !== 709)
-      throw fail("30mm 세로 태그 이미지 크기·형식·용량을 확인해 주세요.");
-    return image;
-  });
+  const images = validateSilentTagPages(input.pages);
+  if (!options.itemDocument && !options.pageUnits) {
+    const order = state.orders.find(value => value.id === tag!.orderId);
+    if (!order) throw fail("발행할 접수를 찾지 못했습니다.", 404);
+    return issueTagUnits(dataRoot, state, order, tag!.itemId, images.map((_, i) => i + 1), "촬영 자동 발행", documentPath,
+      units => printAutoTagSilently(id, input, { ...options, pageUnits: units }));
+  }
   const marker = documentPath.replace(/\.html$/, ".silent-print.json");
   try {
-    fs.writeFileSync(marker, JSON.stringify({ state: "started", requestedAt: new Date().toISOString() }), { flag: "wx", mode: 0o600 });
+    fs.writeFileSync(marker, JSON.stringify({ state: "started", units: options.pageUnits ?? images.map((_, i) => i + 1), requestedAt: new Date().toISOString() }), { flag: "wx", mode: 0o600 });
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-    let previous: { state?: string } = {};
+    let previous: { state?: string; units?: number[] } = {};
     try { previous = JSON.parse(fs.readFileSync(marker, "utf8")); } catch { /* 결과가 불명확한 기록도 재출력하지 않는다. */ }
+    if (previous.state === "submitted" && previous.units && options.pageUnits?.some(unit => !previous.units!.includes(unit)))
+      return { state: "failed", message: "기존 촬영 태그 발행 기록은 보존했습니다. 늘어난 수량은 품목별 태그 발행에서 선택해 주세요. 추가 출력하지 않았습니다." };
     return previous.state === "submitted"
       ? { state: "already-submitted", message: "이미 Windows 인쇄 대기열에 전달한 태그입니다. 중복 출력하지 않았습니다." }
       : { state: "uncertain", message: "이미 출력 시도 기록이 있습니다. 중복 출력 방지를 위해 다시 보내지 않았습니다. 프린터와 인쇄 대기열을 확인해 주세요." };
@@ -50,10 +64,11 @@ export async function printAutoTagSilently(id: string, input: SilentTagInput,
   let result: SilentTagResult;
   try {
     temporary = fs.mkdtempSync(path.join(os.tmpdir(), "k99-label-"));
-    const files = images.map((image, index) => {
+    const files = images.flatMap((image, index) => {
+      if (options.pageUnits && !options.pageUnits.includes(index + 1)) return [];
       const file = path.join(temporary!, `${index + 1}.png`);
       fs.writeFileSync(file, image, { flag: "wx", mode: 0o600 });
-      return file;
+      return [file];
     });
     const raw = JSON.parse(await (options.run ?? runDesktopScript)(SILENT_TAG_SCRIPT,
       { silent: true, printer: typeof state.settings.labelPrinter === "string" ? state.settings.labelPrinter.trim() : "", pages: files })) as SilentTagResult;
@@ -64,6 +79,6 @@ export async function printAutoTagSilently(id: string, input: SilentTagInput,
   } finally {
     if (temporary) fs.rmSync(temporary, { recursive: true, force: true });
   }
-  fs.writeFileSync(marker, JSON.stringify({ state: result.state, message: result.message, updatedAt: new Date().toISOString() }), { mode: 0o600 });
+  fs.writeFileSync(marker, JSON.stringify({ state: result.state, message: result.message, units: options.pageUnits ?? images.map((_, i) => i + 1), updatedAt: new Date().toISOString() }), { mode: 0o600 });
   return result;
 }
