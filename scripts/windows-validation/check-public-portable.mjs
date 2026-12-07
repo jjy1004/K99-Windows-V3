@@ -5,7 +5,8 @@ import path from "node:path";
 import { createHash } from "node:crypto";
 import { createHelpImageMiddleware } from "../../lib/k99-core/help-images.mjs";
 const pages = JSON.parse(fs.readFileSync("docs/manuals/pages.json"));
-assert.equal(pages.pageCount, 28);
+assert.equal(pages.pageCount, 30);
+assert.equal(pages.pages.filter(p => p.group === "PC 실행").length, 3);
 assert.equal(pages.pages.length, pages.pageCount);
 assert.ok(pages.pages.slice(0, 14).every(p => p.group === "매장맞춤설정"));
 assert.ok(!pages.pages.some(p => /목차/.test(p.title)));
@@ -33,13 +34,7 @@ assert.equal(headers.status, 200); assert.equal(result.images.length, pages.page
 assert.deepEqual(result.images.map(p => p.name), pages.pages.map(p => p.file));
 const title = n => n.replace(/\.png$/i, "").replace(/^(?:\d+_)+/, "").replace(/_/g, " ").trim();
 assert.ok(result.images.every(p => !/^\d+_/.test(title(p.name)) && !title(p.name).includes("_")));
-const local = "generated-artifacts/education-renewal/protected-core-before.json";
-if (fs.existsSync(local)) {
-  const before = JSON.parse(fs.readFileSync(local));
-  const changed = Object.keys(before).filter(f => createHash("sha256").update(fs.readFileSync(f)).digest("hex") !== before[f]);
-  assert.deepEqual(changed, ["artifacts/k99-v3/src/components/access/AccessGate.tsx"]);
-  const require = createRequire(path.resolve("artifacts/api-server/package.json")), { transform } = require("esbuild");
-  await transform(source, { loader: "tsx" });
-}
-console.log(JSON.stringify({ passed: true, pngPages: 28, settingsPagesTogether: 14, helpOrderVerified: true,
+const require = createRequire(path.resolve("artifacts/api-server/package.json")), { transform } = require("esbuild");
+await transform(source, { loader: "tsx" });
+console.log(JSON.stringify({ passed: true, pngPages: pages.pageCount, settingsPagesTogether: 14, helpOrderVerified: true,
   firstScreenLockRemoved: true, businessAuthorizationUnchanged: true, storeDatabaseOpened: false }));

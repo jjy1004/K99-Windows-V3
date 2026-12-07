@@ -36,7 +36,7 @@ export function FinanceSummaryTable({ a, label }: { a: FinanceAnalysis; label: s
   ];
   const split: [string, number | undefined, string][] = [
     ["내점 접수", c.walkInTotal, "매장에서 직접 맡긴 금액"], ["수거·배달", c.deliveryTotal, "수거·배달 접수 금액"],
-    ["정액권 결제", c.voucherTotal, "정액권에서 차감된 금액"], ["그 외 결제", c.nonVoucherTotal, "카드·현금·이체·미수 등"],
+    ["정액권 결제", c.voucherTotal, "정액권에서 차감된 금액"], ["그 외 접수", c.nonVoucherTotal, "일반 접수·미수 등"],
   ];
   const hasSplit = split.some(([, v]) => fin(v));
   return <Shell step="1" title="핵심 지표 요약" desc={`${label} 기간의 요약입니다. 값이 0이면 실제로 0인 것입니다.`} testId="table-finance-summary">

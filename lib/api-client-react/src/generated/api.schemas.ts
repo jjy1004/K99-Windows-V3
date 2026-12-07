@@ -653,6 +653,15 @@ export interface PhotoAnnotation {
   color: string;
 }
 
+export type ComparisonDraftLayout = typeof ComparisonDraftLayout[keyof typeof ComparisonDraftLayout];
+
+
+export const ComparisonDraftLayout = {
+  split: 'split',
+  before: 'before',
+  after: 'after',
+} as const;
+
 export type ComparisonMarkKind = typeof ComparisonMarkKind[keyof typeof ComparisonMarkKind];
 
 
@@ -709,16 +718,16 @@ export interface ComparisonMark {
 }
 
 export interface ComparisonDraft {
-  /**
-     * @minLength 1
-     * @maxLength 100
-     */
+  /** @maxLength 100 */
   beforePhotoId: string;
-  /**
-     * @minLength 1
-     * @maxLength 100
-     */
+  /** @maxLength 100 */
   afterPhotoId: string;
+  layout?: ComparisonDraftLayout;
+  /**
+     * @minimum 0.15
+     * @maximum 0.85
+     */
+  splitRatio?: number;
   /** @maxItems 60 */
   marks: ComparisonMark[];
   /** @maxLength 3000 */
@@ -841,11 +850,80 @@ export interface FinanceRankedCustomer {
   averageRevisitDays: number | null;
 }
 
+export interface FinanceItemBreakdown {
+  key: string;
+  name: string;
+  category: string;
+  amountClass: string;
+  itemCount: number;
+  /** @nullable */
+  revenue: number | null;
+  /** @nullable */
+  averageItemPrice: number | null;
+}
+
+export interface FinanceItemComparison {
+  label: string;
+  period: string;
+  itemCount: number;
+  /** @nullable */
+  revenue: number | null;
+  /** @nullable */
+  averageItemPrice: number | null;
+  itemCountChange: number;
+  /** @nullable */
+  itemCountPercent: number | null;
+  /** @nullable */
+  revenueChange: number | null;
+  /** @nullable */
+  revenuePercent: number | null;
+}
+
+export interface FinancePopularItem {
+  rank: number;
+  item: FinanceItemBreakdown;
+  comparisons: FinanceItemComparison[];
+}
+
+export interface FinanceCustomerComparison {
+  label: string;
+  period: string;
+  total: number;
+  itemCount: number;
+  orderCount: number;
+  visits: number;
+  averageItemPrice: number;
+  amount: number;
+  /** @nullable */
+  percent: number | null;
+  share: number;
+  shareChange: number;
+  /** @nullable */
+  contributionImpact: number | null;
+}
+
+export type FinanceVipCustomer = FinanceRankedCustomer & ({
+  /** @nullable */
+  rank: number | null;
+  orderCount: number;
+  averageItemPrice: number;
+  share: number;
+  items: FinanceItemBreakdown[];
+  comparisons: FinanceCustomerComparison[];
+});
+
+export interface FinanceAnalysisDetails {
+  popularItems: FinancePopularItem[];
+  vipCustomers: FinanceVipCustomer[];
+  changingCustomers: FinanceVipCustomer[];
+}
+
 export interface FinanceAnalysis {
   current: FinanceMetrics;
   comparisons: FinanceComparison[];
   topCustomers: FinanceRankedCustomer[];
   notes: string[];
+  details?: FinanceAnalysisDetails;
 }
 
 export interface FinanceReport {

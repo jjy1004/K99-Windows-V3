@@ -21,7 +21,7 @@ const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mu
 const issued = new Set<string>(), pending: { id: string; itemId: string; orderId: string }[] = [];
 let releasePhoto: (() => void) | undefined;
 const bridge = {
-  stream, workspace, scenario, posts: 0, transitions: 0, prints: 0, completionGets: 0, callbacks: 0, get issued() { return [...issued]; },
+  stream, workspace, scenario, posts: 0, transitions: 0, prints: 0, completionGets: 0, callbacks: 0, pendingPhotos: 0, get issued() { return [...issued]; },
   failCompletion: scenario === "error", holdPhoto: scenario === "pending", raceOnLast: scenario === "race",
   queueRemaining() {
     for (const item of order.items) if (!issued.has(item.id) && !pending.some(tag => tag.itemId === item.id)) pending.push({ id: `tag-${item.id}`, itemId: item.id, orderId: order.id });
@@ -49,7 +49,7 @@ window.fetch = async (input, init) => {
     bridge.posts++;
     await new Promise(resolve => setTimeout(resolve, 80));
     if (bridge.failCompletion) return response({ error: "가상 정액권 잔액 부족 · 출력 기록 보존" }, 409);
-    if (body.source === "all-tags" && issued.size !== order.items.length) return response({ error: "미발행 품목" }, 409);
+    if (body.source !== "button") return response({ error: "촬영창의 접수 완료 버튼을 눌러 주세요." }, 409);
     if (order.status === "draft") {
       order.status = "received"; bridge.transitions++; workspace.customers[0]!.visits++;
       workspace.customers[0]!.balance -= order.total;
@@ -57,7 +57,11 @@ window.fetch = async (input, init) => {
     return response(order);
   }
   if (url.pathname.endsWith("/capture") && method === "POST") {
-    if (bridge.holdPhoto) await new Promise<void>(resolve => { releasePhoto = resolve; });
+    if (bridge.holdPhoto) {
+      bridge.pendingPhotos++;
+      try { await new Promise<void>(resolve => { releasePhoto = resolve; }); }
+      finally { bridge.pendingPhotos--; }
+    }
     const photo = { id: crypto.randomUUID(), itemId: body.itemId, kind: body.kind, material: body.material, color: body.color,
       url: body.dataUrl, archivePath: "가상 검사 사진", createdAt: new Date().toISOString() };
     order.photos.push(photo);

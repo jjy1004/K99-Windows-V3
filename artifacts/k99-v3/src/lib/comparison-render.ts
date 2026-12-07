@@ -13,7 +13,17 @@ export const BLACK = "#111111" as const;
 export const MAX_MARKS = 60;
 const PAPER = "#f5efe3", INK = "#1d2840", BRASS = "#b8862f";
 
-export type RenderInput = { before: HTMLImageElement | null; after: HTMLImageElement | null; marks: ComparisonMark[]; header: string };
+export type ComparisonLayout = "split" | "before" | "after";
+export type RenderInput = { before: HTMLImageElement | null; after: HTMLImageElement | null; marks: ComparisonMark[]; header: string; layout?: ComparisonLayout; splitRatio?: number };
+
+export function comparisonPanels(input: Pick<RenderInput, "before" | "after" | "layout" | "splitRatio">): { before: Box | null; after: Box | null } {
+  const full = { x: 40, y: 100, w: 1120, h: 608 };
+  if (input.layout === "before" || (input.before && !input.after)) return { before: full, after: null };
+  if (input.layout === "after" || (input.after && !input.before)) return { before: null, after: full };
+  if (input.splitRatio === undefined) return { before: BEFORE_BOX, after: AFTER_BOX };
+  const edge = 40 + 1120 * Math.max(0.15, Math.min(0.85, input.splitRatio));
+  return { before: { x: 40, y: 116, w: edge - 56, h: 576 }, after: { x: edge + 16, y: 100, w: 1144 - edge, h: 608 } };
+}
 
 export const markFont = (size: number) => `700 ${size}px 'IBM Plex Sans KR', 'Apple SD Gothic Neo', sans-serif`;
 
@@ -84,10 +94,13 @@ export function renderComparison(ctx: CanvasRenderingContext2D, input: RenderInp
   ctx.fillStyle = BRASS; ctx.fillRect(40, 30, 6, 34);
   ctx.fillStyle = INK; ctx.font = markFont(26); ctx.textBaseline = "middle";
   ctx.fillText(input.header, 58, 48, 600); // 상단 글자 기본 위치(x≥684)와 겹치지 않도록 폭 제한
-  drawPanel(ctx, input.before, BEFORE_BOX, false);
-  drawPanel(ctx, input.after, AFTER_BOX, true);
-  // 화살표 연결 표시
-  ctx.fillStyle = BRASS; ctx.beginPath(); ctx.moveTo(536, 390); ctx.lineTo(552, 404); ctx.lineTo(536, 418); ctx.closePath(); ctx.fill();
+  const panels = comparisonPanels(input);
+  if (panels.before) drawPanel(ctx, input.before, panels.before, false);
+  if (panels.after) drawPanel(ctx, input.after, panels.after, true);
+  if (panels.before && panels.after) {
+    const mid = (panels.before.x + panels.before.w + panels.after.x) / 2;
+    ctx.fillStyle = BRASS; ctx.beginPath(); ctx.moveTo(mid - 6, 390); ctx.lineTo(mid + 10, 404); ctx.lineTo(mid - 6, 418); ctx.closePath(); ctx.fill();
+  }
   const overflow: string[] = [];
   for (const m of input.marks) {
     const x = m.x * CW, y = m.y * CH, w = m.w * CW, h = m.h * CH;

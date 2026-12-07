@@ -844,6 +844,9 @@ export const queryFinanceResponseOrdersItemOnePhotosItemComparisonDraftBeforePho
 
 export const queryFinanceResponseOrdersItemOnePhotosItemComparisonDraftAfterPhotoIdMax = 100;
 
+export const queryFinanceResponseOrdersItemOnePhotosItemComparisonDraftSplitRatioMin = 0.15;
+export const queryFinanceResponseOrdersItemOnePhotosItemComparisonDraftSplitRatioMax = 0.85;
+
 export const queryFinanceResponseOrdersItemOnePhotosItemComparisonDraftMarksItemIdMax = 100;
 
 export const queryFinanceResponseOrdersItemOnePhotosItemComparisonDraftMarksItemXMin = 0;
@@ -958,8 +961,10 @@ export const QueryFinanceResponse = zod.object({
   "color": zod.string().regex(queryFinanceResponseOrdersItemOnePhotosItemAnnotationsItemColorRegExp)
 })).optional(),
   "comparisonDraft": zod.object({
-  "beforePhotoId": zod.string().min(1).max(queryFinanceResponseOrdersItemOnePhotosItemComparisonDraftBeforePhotoIdMax),
-  "afterPhotoId": zod.string().min(1).max(queryFinanceResponseOrdersItemOnePhotosItemComparisonDraftAfterPhotoIdMax),
+  "beforePhotoId": zod.string().max(queryFinanceResponseOrdersItemOnePhotosItemComparisonDraftBeforePhotoIdMax),
+  "afterPhotoId": zod.string().max(queryFinanceResponseOrdersItemOnePhotosItemComparisonDraftAfterPhotoIdMax),
+  "layout": zod.enum(['split', 'before', 'after']).optional(),
+  "splitRatio": zod.number().min(queryFinanceResponseOrdersItemOnePhotosItemComparisonDraftSplitRatioMin).max(queryFinanceResponseOrdersItemOnePhotosItemComparisonDraftSplitRatioMax).optional(),
   "marks": zod.array(zod.object({
   "id": zod.string().min(1).max(queryFinanceResponseOrdersItemOnePhotosItemComparisonDraftMarksItemIdMax),
   "kind": zod.enum(['rectangle', 'ellipse', 'text']),
@@ -1046,7 +1051,108 @@ export const QueryFinanceResponse = zod.object({
   "returning": zod.boolean(),
   "averageRevisitDays": zod.number().nullable()
 })),
-  "notes": zod.array(zod.string())
+  "notes": zod.array(zod.string()),
+  "details": zod.object({
+  "popularItems": zod.array(zod.object({
+  "rank": zod.int(),
+  "item": zod.object({
+  "key": zod.string(),
+  "name": zod.string(),
+  "category": zod.string(),
+  "amountClass": zod.string(),
+  "itemCount": zod.int(),
+  "revenue": zod.number().nullable(),
+  "averageItemPrice": zod.number().nullable()
+}),
+  "comparisons": zod.array(zod.object({
+  "label": zod.string(),
+  "period": zod.string(),
+  "itemCount": zod.int(),
+  "revenue": zod.number().nullable(),
+  "averageItemPrice": zod.number().nullable(),
+  "itemCountChange": zod.int(),
+  "itemCountPercent": zod.number().nullable(),
+  "revenueChange": zod.number().nullable(),
+  "revenuePercent": zod.number().nullable()
+}))
+})),
+  "vipCustomers": zod.array(zod.object({
+  "customerId": zod.string(),
+  "name": zod.string(),
+  "phone": zod.string(),
+  "total": zod.number(),
+  "visits": zod.int(),
+  "itemCount": zod.int(),
+  "returning": zod.boolean(),
+  "averageRevisitDays": zod.number().nullable()
+}).and(zod.object({
+  "rank": zod.int().nullable(),
+  "orderCount": zod.int(),
+  "averageItemPrice": zod.number(),
+  "share": zod.number(),
+  "items": zod.array(zod.object({
+  "key": zod.string(),
+  "name": zod.string(),
+  "category": zod.string(),
+  "amountClass": zod.string(),
+  "itemCount": zod.int(),
+  "revenue": zod.number().nullable(),
+  "averageItemPrice": zod.number().nullable()
+})),
+  "comparisons": zod.array(zod.object({
+  "label": zod.string(),
+  "period": zod.string(),
+  "total": zod.number(),
+  "itemCount": zod.int(),
+  "orderCount": zod.int(),
+  "visits": zod.int(),
+  "averageItemPrice": zod.number(),
+  "amount": zod.number(),
+  "percent": zod.number().nullable(),
+  "share": zod.number(),
+  "shareChange": zod.number(),
+  "contributionImpact": zod.number().nullable()
+}))
+}))),
+  "changingCustomers": zod.array(zod.object({
+  "customerId": zod.string(),
+  "name": zod.string(),
+  "phone": zod.string(),
+  "total": zod.number(),
+  "visits": zod.int(),
+  "itemCount": zod.int(),
+  "returning": zod.boolean(),
+  "averageRevisitDays": zod.number().nullable()
+}).and(zod.object({
+  "rank": zod.int().nullable(),
+  "orderCount": zod.int(),
+  "averageItemPrice": zod.number(),
+  "share": zod.number(),
+  "items": zod.array(zod.object({
+  "key": zod.string(),
+  "name": zod.string(),
+  "category": zod.string(),
+  "amountClass": zod.string(),
+  "itemCount": zod.int(),
+  "revenue": zod.number().nullable(),
+  "averageItemPrice": zod.number().nullable()
+})),
+  "comparisons": zod.array(zod.object({
+  "label": zod.string(),
+  "period": zod.string(),
+  "total": zod.number(),
+  "itemCount": zod.int(),
+  "orderCount": zod.int(),
+  "visits": zod.int(),
+  "averageItemPrice": zod.number(),
+  "amount": zod.number(),
+  "percent": zod.number().nullable(),
+  "share": zod.number(),
+  "shareChange": zod.number(),
+  "contributionImpact": zod.number().nullable()
+}))
+})))
+}).optional()
 }).optional()
 })
 
@@ -1415,6 +1521,9 @@ export const getWorkspaceResponseOrdersItemPhotosItemComparisonDraftBeforePhotoI
 
 export const getWorkspaceResponseOrdersItemPhotosItemComparisonDraftAfterPhotoIdMax = 100;
 
+export const getWorkspaceResponseOrdersItemPhotosItemComparisonDraftSplitRatioMin = 0.15;
+export const getWorkspaceResponseOrdersItemPhotosItemComparisonDraftSplitRatioMax = 0.85;
+
 export const getWorkspaceResponseOrdersItemPhotosItemComparisonDraftMarksItemIdMax = 100;
 
 export const getWorkspaceResponseOrdersItemPhotosItemComparisonDraftMarksItemXMin = 0;
@@ -1650,8 +1759,10 @@ export const GetWorkspaceResponse = zod.object({
   "color": zod.string().regex(getWorkspaceResponseOrdersItemPhotosItemAnnotationsItemColorRegExp)
 })).optional(),
   "comparisonDraft": zod.object({
-  "beforePhotoId": zod.string().min(1).max(getWorkspaceResponseOrdersItemPhotosItemComparisonDraftBeforePhotoIdMax),
-  "afterPhotoId": zod.string().min(1).max(getWorkspaceResponseOrdersItemPhotosItemComparisonDraftAfterPhotoIdMax),
+  "beforePhotoId": zod.string().max(getWorkspaceResponseOrdersItemPhotosItemComparisonDraftBeforePhotoIdMax),
+  "afterPhotoId": zod.string().max(getWorkspaceResponseOrdersItemPhotosItemComparisonDraftAfterPhotoIdMax),
+  "layout": zod.enum(['split', 'before', 'after']).optional(),
+  "splitRatio": zod.number().min(getWorkspaceResponseOrdersItemPhotosItemComparisonDraftSplitRatioMin).max(getWorkspaceResponseOrdersItemPhotosItemComparisonDraftSplitRatioMax).optional(),
   "marks": zod.array(zod.object({
   "id": zod.string().min(1).max(getWorkspaceResponseOrdersItemPhotosItemComparisonDraftMarksItemIdMax),
   "kind": zod.enum(['rectangle', 'ellipse', 'text']),
@@ -1908,6 +2019,9 @@ export const createOrderResponsePhotosItemComparisonDraftBeforePhotoIdMax = 100;
 
 export const createOrderResponsePhotosItemComparisonDraftAfterPhotoIdMax = 100;
 
+export const createOrderResponsePhotosItemComparisonDraftSplitRatioMin = 0.15;
+export const createOrderResponsePhotosItemComparisonDraftSplitRatioMax = 0.85;
+
 export const createOrderResponsePhotosItemComparisonDraftMarksItemIdMax = 100;
 
 export const createOrderResponsePhotosItemComparisonDraftMarksItemXMin = 0;
@@ -2021,8 +2135,10 @@ export const CreateOrderResponse = zod.object({
   "color": zod.string().regex(createOrderResponsePhotosItemAnnotationsItemColorRegExp)
 })).optional(),
   "comparisonDraft": zod.object({
-  "beforePhotoId": zod.string().min(1).max(createOrderResponsePhotosItemComparisonDraftBeforePhotoIdMax),
-  "afterPhotoId": zod.string().min(1).max(createOrderResponsePhotosItemComparisonDraftAfterPhotoIdMax),
+  "beforePhotoId": zod.string().max(createOrderResponsePhotosItemComparisonDraftBeforePhotoIdMax),
+  "afterPhotoId": zod.string().max(createOrderResponsePhotosItemComparisonDraftAfterPhotoIdMax),
+  "layout": zod.enum(['split', 'before', 'after']).optional(),
+  "splitRatio": zod.number().min(createOrderResponsePhotosItemComparisonDraftSplitRatioMin).max(createOrderResponsePhotosItemComparisonDraftSplitRatioMax).optional(),
   "marks": zod.array(zod.object({
   "id": zod.string().min(1).max(createOrderResponsePhotosItemComparisonDraftMarksItemIdMax),
   "kind": zod.enum(['rectangle', 'ellipse', 'text']),
@@ -2119,6 +2235,9 @@ export const updateOrderResponsePhotosItemAnnotationsItemColorRegExp = new RegEx
 export const updateOrderResponsePhotosItemComparisonDraftBeforePhotoIdMax = 100;
 
 export const updateOrderResponsePhotosItemComparisonDraftAfterPhotoIdMax = 100;
+
+export const updateOrderResponsePhotosItemComparisonDraftSplitRatioMin = 0.15;
+export const updateOrderResponsePhotosItemComparisonDraftSplitRatioMax = 0.85;
 
 export const updateOrderResponsePhotosItemComparisonDraftMarksItemIdMax = 100;
 
@@ -2233,8 +2352,10 @@ export const UpdateOrderResponse = zod.object({
   "color": zod.string().regex(updateOrderResponsePhotosItemAnnotationsItemColorRegExp)
 })).optional(),
   "comparisonDraft": zod.object({
-  "beforePhotoId": zod.string().min(1).max(updateOrderResponsePhotosItemComparisonDraftBeforePhotoIdMax),
-  "afterPhotoId": zod.string().min(1).max(updateOrderResponsePhotosItemComparisonDraftAfterPhotoIdMax),
+  "beforePhotoId": zod.string().max(updateOrderResponsePhotosItemComparisonDraftBeforePhotoIdMax),
+  "afterPhotoId": zod.string().max(updateOrderResponsePhotosItemComparisonDraftAfterPhotoIdMax),
+  "layout": zod.enum(['split', 'before', 'after']).optional(),
+  "splitRatio": zod.number().min(updateOrderResponsePhotosItemComparisonDraftSplitRatioMin).max(updateOrderResponsePhotosItemComparisonDraftSplitRatioMax).optional(),
   "marks": zod.array(zod.object({
   "id": zod.string().min(1).max(updateOrderResponsePhotosItemComparisonDraftMarksItemIdMax),
   "kind": zod.enum(['rectangle', 'ellipse', 'text']),
@@ -2294,6 +2415,9 @@ export const getCaptureCompletionResponseOrderPhotosItemAnnotationsItemColorRegE
 export const getCaptureCompletionResponseOrderPhotosItemComparisonDraftBeforePhotoIdMax = 100;
 
 export const getCaptureCompletionResponseOrderPhotosItemComparisonDraftAfterPhotoIdMax = 100;
+
+export const getCaptureCompletionResponseOrderPhotosItemComparisonDraftSplitRatioMin = 0.15;
+export const getCaptureCompletionResponseOrderPhotosItemComparisonDraftSplitRatioMax = 0.85;
 
 export const getCaptureCompletionResponseOrderPhotosItemComparisonDraftMarksItemIdMax = 100;
 
@@ -2409,8 +2533,10 @@ export const GetCaptureCompletionResponse = zod.object({
   "color": zod.string().regex(getCaptureCompletionResponseOrderPhotosItemAnnotationsItemColorRegExp)
 })).optional(),
   "comparisonDraft": zod.object({
-  "beforePhotoId": zod.string().min(1).max(getCaptureCompletionResponseOrderPhotosItemComparisonDraftBeforePhotoIdMax),
-  "afterPhotoId": zod.string().min(1).max(getCaptureCompletionResponseOrderPhotosItemComparisonDraftAfterPhotoIdMax),
+  "beforePhotoId": zod.string().max(getCaptureCompletionResponseOrderPhotosItemComparisonDraftBeforePhotoIdMax),
+  "afterPhotoId": zod.string().max(getCaptureCompletionResponseOrderPhotosItemComparisonDraftAfterPhotoIdMax),
+  "layout": zod.enum(['split', 'before', 'after']).optional(),
+  "splitRatio": zod.number().min(getCaptureCompletionResponseOrderPhotosItemComparisonDraftSplitRatioMin).max(getCaptureCompletionResponseOrderPhotosItemComparisonDraftSplitRatioMax).optional(),
   "marks": zod.array(zod.object({
   "id": zod.string().min(1).max(getCaptureCompletionResponseOrderPhotosItemComparisonDraftMarksItemIdMax),
   "kind": zod.enum(['rectangle', 'ellipse', 'text']),
@@ -2483,6 +2609,9 @@ export const completeCaptureIntakeResponsePhotosItemAnnotationsItemColorRegExp =
 export const completeCaptureIntakeResponsePhotosItemComparisonDraftBeforePhotoIdMax = 100;
 
 export const completeCaptureIntakeResponsePhotosItemComparisonDraftAfterPhotoIdMax = 100;
+
+export const completeCaptureIntakeResponsePhotosItemComparisonDraftSplitRatioMin = 0.15;
+export const completeCaptureIntakeResponsePhotosItemComparisonDraftSplitRatioMax = 0.85;
 
 export const completeCaptureIntakeResponsePhotosItemComparisonDraftMarksItemIdMax = 100;
 
@@ -2597,8 +2726,10 @@ export const CompleteCaptureIntakeResponse = zod.object({
   "color": zod.string().regex(completeCaptureIntakeResponsePhotosItemAnnotationsItemColorRegExp)
 })).optional(),
   "comparisonDraft": zod.object({
-  "beforePhotoId": zod.string().min(1).max(completeCaptureIntakeResponsePhotosItemComparisonDraftBeforePhotoIdMax),
-  "afterPhotoId": zod.string().min(1).max(completeCaptureIntakeResponsePhotosItemComparisonDraftAfterPhotoIdMax),
+  "beforePhotoId": zod.string().max(completeCaptureIntakeResponsePhotosItemComparisonDraftBeforePhotoIdMax),
+  "afterPhotoId": zod.string().max(completeCaptureIntakeResponsePhotosItemComparisonDraftAfterPhotoIdMax),
+  "layout": zod.enum(['split', 'before', 'after']).optional(),
+  "splitRatio": zod.number().min(completeCaptureIntakeResponsePhotosItemComparisonDraftSplitRatioMin).max(completeCaptureIntakeResponsePhotosItemComparisonDraftSplitRatioMax).optional(),
   "marks": zod.array(zod.object({
   "id": zod.string().min(1).max(completeCaptureIntakeResponsePhotosItemComparisonDraftMarksItemIdMax),
   "kind": zod.enum(['rectangle', 'ellipse', 'text']),
@@ -2667,6 +2798,9 @@ export const restoreDeliveryResponsePhotosItemAnnotationsItemColorRegExp = new R
 export const restoreDeliveryResponsePhotosItemComparisonDraftBeforePhotoIdMax = 100;
 
 export const restoreDeliveryResponsePhotosItemComparisonDraftAfterPhotoIdMax = 100;
+
+export const restoreDeliveryResponsePhotosItemComparisonDraftSplitRatioMin = 0.15;
+export const restoreDeliveryResponsePhotosItemComparisonDraftSplitRatioMax = 0.85;
 
 export const restoreDeliveryResponsePhotosItemComparisonDraftMarksItemIdMax = 100;
 
@@ -2781,8 +2915,10 @@ export const RestoreDeliveryResponse = zod.object({
   "color": zod.string().regex(restoreDeliveryResponsePhotosItemAnnotationsItemColorRegExp)
 })).optional(),
   "comparisonDraft": zod.object({
-  "beforePhotoId": zod.string().min(1).max(restoreDeliveryResponsePhotosItemComparisonDraftBeforePhotoIdMax),
-  "afterPhotoId": zod.string().min(1).max(restoreDeliveryResponsePhotosItemComparisonDraftAfterPhotoIdMax),
+  "beforePhotoId": zod.string().max(restoreDeliveryResponsePhotosItemComparisonDraftBeforePhotoIdMax),
+  "afterPhotoId": zod.string().max(restoreDeliveryResponsePhotosItemComparisonDraftAfterPhotoIdMax),
+  "layout": zod.enum(['split', 'before', 'after']).optional(),
+  "splitRatio": zod.number().min(restoreDeliveryResponsePhotosItemComparisonDraftSplitRatioMin).max(restoreDeliveryResponsePhotosItemComparisonDraftSplitRatioMax).optional(),
   "marks": zod.array(zod.object({
   "id": zod.string().min(1).max(restoreDeliveryResponsePhotosItemComparisonDraftMarksItemIdMax),
   "kind": zod.enum(['rectangle', 'ellipse', 'text']),
@@ -3351,6 +3487,9 @@ export const saveCaptureResponseComparisonDraftBeforePhotoIdMax = 100;
 
 export const saveCaptureResponseComparisonDraftAfterPhotoIdMax = 100;
 
+export const saveCaptureResponseComparisonDraftSplitRatioMin = 0.15;
+export const saveCaptureResponseComparisonDraftSplitRatioMax = 0.85;
+
 export const saveCaptureResponseComparisonDraftMarksItemIdMax = 100;
 
 export const saveCaptureResponseComparisonDraftMarksItemXMin = 0;
@@ -3397,8 +3536,10 @@ export const SaveCaptureResponse = zod.object({
   "color": zod.string().regex(saveCaptureResponseAnnotationsItemColorRegExp)
 })).optional(),
   "comparisonDraft": zod.object({
-  "beforePhotoId": zod.string().min(1).max(saveCaptureResponseComparisonDraftBeforePhotoIdMax),
-  "afterPhotoId": zod.string().min(1).max(saveCaptureResponseComparisonDraftAfterPhotoIdMax),
+  "beforePhotoId": zod.string().max(saveCaptureResponseComparisonDraftBeforePhotoIdMax),
+  "afterPhotoId": zod.string().max(saveCaptureResponseComparisonDraftAfterPhotoIdMax),
+  "layout": zod.enum(['split', 'before', 'after']).optional(),
+  "splitRatio": zod.number().min(saveCaptureResponseComparisonDraftSplitRatioMin).max(saveCaptureResponseComparisonDraftSplitRatioMax).optional(),
   "marks": zod.array(zod.object({
   "id": zod.string().min(1).max(saveCaptureResponseComparisonDraftMarksItemIdMax),
   "kind": zod.enum(['rectangle', 'ellipse', 'text']),
@@ -3487,6 +3628,9 @@ export const getPhotoLibraryResponseOneComparisonDraftBeforePhotoIdMax = 100;
 
 export const getPhotoLibraryResponseOneComparisonDraftAfterPhotoIdMax = 100;
 
+export const getPhotoLibraryResponseOneComparisonDraftSplitRatioMin = 0.15;
+export const getPhotoLibraryResponseOneComparisonDraftSplitRatioMax = 0.85;
+
 export const getPhotoLibraryResponseOneComparisonDraftMarksItemIdMax = 100;
 
 export const getPhotoLibraryResponseOneComparisonDraftMarksItemXMin = 0;
@@ -3533,8 +3677,10 @@ export const GetPhotoLibraryResponseItem = zod.object({
   "color": zod.string().regex(getPhotoLibraryResponseOneAnnotationsItemColorRegExp)
 })).optional(),
   "comparisonDraft": zod.object({
-  "beforePhotoId": zod.string().min(1).max(getPhotoLibraryResponseOneComparisonDraftBeforePhotoIdMax),
-  "afterPhotoId": zod.string().min(1).max(getPhotoLibraryResponseOneComparisonDraftAfterPhotoIdMax),
+  "beforePhotoId": zod.string().max(getPhotoLibraryResponseOneComparisonDraftBeforePhotoIdMax),
+  "afterPhotoId": zod.string().max(getPhotoLibraryResponseOneComparisonDraftAfterPhotoIdMax),
+  "layout": zod.enum(['split', 'before', 'after']).optional(),
+  "splitRatio": zod.number().min(getPhotoLibraryResponseOneComparisonDraftSplitRatioMin).max(getPhotoLibraryResponseOneComparisonDraftSplitRatioMax).optional(),
   "marks": zod.array(zod.object({
   "id": zod.string().min(1).max(getPhotoLibraryResponseOneComparisonDraftMarksItemIdMax),
   "kind": zod.enum(['rectangle', 'ellipse', 'text']),
@@ -3619,6 +3765,9 @@ export const savePhotoAnnotationsResponseComparisonDraftBeforePhotoIdMax = 100;
 
 export const savePhotoAnnotationsResponseComparisonDraftAfterPhotoIdMax = 100;
 
+export const savePhotoAnnotationsResponseComparisonDraftSplitRatioMin = 0.15;
+export const savePhotoAnnotationsResponseComparisonDraftSplitRatioMax = 0.85;
+
 export const savePhotoAnnotationsResponseComparisonDraftMarksItemIdMax = 100;
 
 export const savePhotoAnnotationsResponseComparisonDraftMarksItemXMin = 0;
@@ -3665,8 +3814,10 @@ export const SavePhotoAnnotationsResponse = zod.object({
   "color": zod.string().regex(savePhotoAnnotationsResponseAnnotationsItemColorRegExp)
 })).optional(),
   "comparisonDraft": zod.object({
-  "beforePhotoId": zod.string().min(1).max(savePhotoAnnotationsResponseComparisonDraftBeforePhotoIdMax),
-  "afterPhotoId": zod.string().min(1).max(savePhotoAnnotationsResponseComparisonDraftAfterPhotoIdMax),
+  "beforePhotoId": zod.string().max(savePhotoAnnotationsResponseComparisonDraftBeforePhotoIdMax),
+  "afterPhotoId": zod.string().max(savePhotoAnnotationsResponseComparisonDraftAfterPhotoIdMax),
+  "layout": zod.enum(['split', 'before', 'after']).optional(),
+  "splitRatio": zod.number().min(savePhotoAnnotationsResponseComparisonDraftSplitRatioMin).max(savePhotoAnnotationsResponseComparisonDraftSplitRatioMax).optional(),
   "marks": zod.array(zod.object({
   "id": zod.string().min(1).max(savePhotoAnnotationsResponseComparisonDraftMarksItemIdMax),
   "kind": zod.enum(['rectangle', 'ellipse', 'text']),
@@ -3714,6 +3865,9 @@ export const quarantinePhotoResponseComparisonDraftBeforePhotoIdMax = 100;
 
 export const quarantinePhotoResponseComparisonDraftAfterPhotoIdMax = 100;
 
+export const quarantinePhotoResponseComparisonDraftSplitRatioMin = 0.15;
+export const quarantinePhotoResponseComparisonDraftSplitRatioMax = 0.85;
+
 export const quarantinePhotoResponseComparisonDraftMarksItemIdMax = 100;
 
 export const quarantinePhotoResponseComparisonDraftMarksItemXMin = 0;
@@ -3760,8 +3914,10 @@ export const QuarantinePhotoResponse = zod.object({
   "color": zod.string().regex(quarantinePhotoResponseAnnotationsItemColorRegExp)
 })).optional(),
   "comparisonDraft": zod.object({
-  "beforePhotoId": zod.string().min(1).max(quarantinePhotoResponseComparisonDraftBeforePhotoIdMax),
-  "afterPhotoId": zod.string().min(1).max(quarantinePhotoResponseComparisonDraftAfterPhotoIdMax),
+  "beforePhotoId": zod.string().max(quarantinePhotoResponseComparisonDraftBeforePhotoIdMax),
+  "afterPhotoId": zod.string().max(quarantinePhotoResponseComparisonDraftAfterPhotoIdMax),
+  "layout": zod.enum(['split', 'before', 'after']).optional(),
+  "splitRatio": zod.number().min(quarantinePhotoResponseComparisonDraftSplitRatioMin).max(quarantinePhotoResponseComparisonDraftSplitRatioMax).optional(),
   "marks": zod.array(zod.object({
   "id": zod.string().min(1).max(quarantinePhotoResponseComparisonDraftMarksItemIdMax),
   "kind": zod.enum(['rectangle', 'ellipse', 'text']),
@@ -3965,6 +4121,9 @@ export const getComparisonSourcesResponseOneComparisonDraftBeforePhotoIdMax = 10
 
 export const getComparisonSourcesResponseOneComparisonDraftAfterPhotoIdMax = 100;
 
+export const getComparisonSourcesResponseOneComparisonDraftSplitRatioMin = 0.15;
+export const getComparisonSourcesResponseOneComparisonDraftSplitRatioMax = 0.85;
+
 export const getComparisonSourcesResponseOneComparisonDraftMarksItemIdMax = 100;
 
 export const getComparisonSourcesResponseOneComparisonDraftMarksItemXMin = 0;
@@ -4011,8 +4170,10 @@ export const GetComparisonSourcesResponseItem = zod.object({
   "color": zod.string().regex(getComparisonSourcesResponseOneAnnotationsItemColorRegExp)
 })).optional(),
   "comparisonDraft": zod.object({
-  "beforePhotoId": zod.string().min(1).max(getComparisonSourcesResponseOneComparisonDraftBeforePhotoIdMax),
-  "afterPhotoId": zod.string().min(1).max(getComparisonSourcesResponseOneComparisonDraftAfterPhotoIdMax),
+  "beforePhotoId": zod.string().max(getComparisonSourcesResponseOneComparisonDraftBeforePhotoIdMax),
+  "afterPhotoId": zod.string().max(getComparisonSourcesResponseOneComparisonDraftAfterPhotoIdMax),
+  "layout": zod.enum(['split', 'before', 'after']).optional(),
+  "splitRatio": zod.number().min(getComparisonSourcesResponseOneComparisonDraftSplitRatioMin).max(getComparisonSourcesResponseOneComparisonDraftSplitRatioMax).optional(),
   "marks": zod.array(zod.object({
   "id": zod.string().min(1).max(getComparisonSourcesResponseOneComparisonDraftMarksItemIdMax),
   "kind": zod.enum(['rectangle', 'ellipse', 'text']),
@@ -4062,6 +4223,9 @@ export const importComparisonSourcesResponseOneComparisonDraftBeforePhotoIdMax =
 
 export const importComparisonSourcesResponseOneComparisonDraftAfterPhotoIdMax = 100;
 
+export const importComparisonSourcesResponseOneComparisonDraftSplitRatioMin = 0.15;
+export const importComparisonSourcesResponseOneComparisonDraftSplitRatioMax = 0.85;
+
 export const importComparisonSourcesResponseOneComparisonDraftMarksItemIdMax = 100;
 
 export const importComparisonSourcesResponseOneComparisonDraftMarksItemXMin = 0;
@@ -4108,8 +4272,10 @@ export const ImportComparisonSourcesResponseItem = zod.object({
   "color": zod.string().regex(importComparisonSourcesResponseOneAnnotationsItemColorRegExp)
 })).optional(),
   "comparisonDraft": zod.object({
-  "beforePhotoId": zod.string().min(1).max(importComparisonSourcesResponseOneComparisonDraftBeforePhotoIdMax),
-  "afterPhotoId": zod.string().min(1).max(importComparisonSourcesResponseOneComparisonDraftAfterPhotoIdMax),
+  "beforePhotoId": zod.string().max(importComparisonSourcesResponseOneComparisonDraftBeforePhotoIdMax),
+  "afterPhotoId": zod.string().max(importComparisonSourcesResponseOneComparisonDraftAfterPhotoIdMax),
+  "layout": zod.enum(['split', 'before', 'after']).optional(),
+  "splitRatio": zod.number().min(importComparisonSourcesResponseOneComparisonDraftSplitRatioMin).max(importComparisonSourcesResponseOneComparisonDraftSplitRatioMax).optional(),
   "marks": zod.array(zod.object({
   "id": zod.string().min(1).max(importComparisonSourcesResponseOneComparisonDraftMarksItemIdMax),
   "kind": zod.enum(['rectangle', 'ellipse', 'text']),
@@ -4147,6 +4313,9 @@ export const saveComparisonBodyDraftBeforePhotoIdMax = 100;
 
 export const saveComparisonBodyDraftAfterPhotoIdMax = 100;
 
+export const saveComparisonBodyDraftSplitRatioMin = 0.15;
+export const saveComparisonBodyDraftSplitRatioMax = 0.85;
+
 export const saveComparisonBodyDraftMarksItemIdMax = 100;
 
 export const saveComparisonBodyDraftMarksItemXMin = 0;
@@ -4177,8 +4346,10 @@ export const SaveComparisonBody = zod.object({
   "itemId": zod.string().min(1).max(saveComparisonBodyItemIdMax),
   "dataUrl": zod.string().max(saveComparisonBodyDataUrlMax).regex(saveComparisonBodyDataUrlRegExp),
   "draft": zod.object({
-  "beforePhotoId": zod.string().min(1).max(saveComparisonBodyDraftBeforePhotoIdMax),
-  "afterPhotoId": zod.string().min(1).max(saveComparisonBodyDraftAfterPhotoIdMax),
+  "beforePhotoId": zod.string().max(saveComparisonBodyDraftBeforePhotoIdMax),
+  "afterPhotoId": zod.string().max(saveComparisonBodyDraftAfterPhotoIdMax),
+  "layout": zod.enum(['split', 'before', 'after']).optional(),
+  "splitRatio": zod.number().min(saveComparisonBodyDraftSplitRatioMin).max(saveComparisonBodyDraftSplitRatioMax).optional(),
   "marks": zod.array(zod.object({
   "id": zod.string().min(1).max(saveComparisonBodyDraftMarksItemIdMax),
   "kind": zod.enum(['rectangle', 'ellipse', 'text']),
@@ -4215,6 +4386,9 @@ export const saveComparisonResponseAnnotationsItemColorRegExp = new RegExp('^#[0
 export const saveComparisonResponseComparisonDraftBeforePhotoIdMax = 100;
 
 export const saveComparisonResponseComparisonDraftAfterPhotoIdMax = 100;
+
+export const saveComparisonResponseComparisonDraftSplitRatioMin = 0.15;
+export const saveComparisonResponseComparisonDraftSplitRatioMax = 0.85;
 
 export const saveComparisonResponseComparisonDraftMarksItemIdMax = 100;
 
@@ -4262,8 +4436,10 @@ export const SaveComparisonResponse = zod.object({
   "color": zod.string().regex(saveComparisonResponseAnnotationsItemColorRegExp)
 })).optional(),
   "comparisonDraft": zod.object({
-  "beforePhotoId": zod.string().min(1).max(saveComparisonResponseComparisonDraftBeforePhotoIdMax),
-  "afterPhotoId": zod.string().min(1).max(saveComparisonResponseComparisonDraftAfterPhotoIdMax),
+  "beforePhotoId": zod.string().max(saveComparisonResponseComparisonDraftBeforePhotoIdMax),
+  "afterPhotoId": zod.string().max(saveComparisonResponseComparisonDraftAfterPhotoIdMax),
+  "layout": zod.enum(['split', 'before', 'after']).optional(),
+  "splitRatio": zod.number().min(saveComparisonResponseComparisonDraftSplitRatioMin).max(saveComparisonResponseComparisonDraftSplitRatioMax).optional(),
   "marks": zod.array(zod.object({
   "id": zod.string().min(1).max(saveComparisonResponseComparisonDraftMarksItemIdMax),
   "kind": zod.enum(['rectangle', 'ellipse', 'text']),

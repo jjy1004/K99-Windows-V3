@@ -1208,6 +1208,73 @@ components:
         comparisons: { type: array, items: { $ref: "#/components/schemas/FinanceComparison" } }
         topCustomers: { type: array, items: { $ref: "#/components/schemas/FinanceRankedCustomer" } }
         notes: { type: array, items: { type: string } }
+        details: { $ref: "#/components/schemas/FinanceAnalysisDetails" }
+    FinanceItemBreakdown:
+      type: object
+      required: [key, name, category, amountClass, itemCount, revenue, averageItemPrice]
+      properties:
+        key: { type: string }
+        name: { type: string }
+        category: { type: string }
+        amountClass: { type: string }
+        itemCount: { type: integer }
+        revenue: { type: [number, "null"] }
+        averageItemPrice: { type: [number, "null"] }
+    FinanceItemComparison:
+      type: object
+      required: [label, period, itemCount, revenue, averageItemPrice, itemCountChange, itemCountPercent, revenueChange, revenuePercent]
+      properties:
+        label: { type: string }
+        period: { type: string }
+        itemCount: { type: integer }
+        revenue: { type: [number, "null"] }
+        averageItemPrice: { type: [number, "null"] }
+        itemCountChange: { type: integer }
+        itemCountPercent: { type: [number, "null"] }
+        revenueChange: { type: [number, "null"] }
+        revenuePercent: { type: [number, "null"] }
+    FinancePopularItem:
+      type: object
+      required: [rank, item, comparisons]
+      properties:
+        rank: { type: integer }
+        item: { $ref: "#/components/schemas/FinanceItemBreakdown" }
+        comparisons: { type: array, items: { $ref: "#/components/schemas/FinanceItemComparison" } }
+    FinanceCustomerComparison:
+      type: object
+      required: [label, period, total, itemCount, orderCount, visits, averageItemPrice, amount, percent, share, shareChange, contributionImpact]
+      properties:
+        label: { type: string }
+        period: { type: string }
+        total: { type: number }
+        itemCount: { type: integer }
+        orderCount: { type: integer }
+        visits: { type: integer }
+        averageItemPrice: { type: number }
+        amount: { type: number }
+        percent: { type: [number, "null"] }
+        share: { type: number }
+        shareChange: { type: number }
+        contributionImpact: { type: [number, "null"] }
+    FinanceVipCustomer:
+      allOf:
+        - { $ref: "#/components/schemas/FinanceRankedCustomer" }
+        - type: object
+          required: [rank, orderCount, averageItemPrice, share, items, comparisons]
+          properties:
+            rank: { type: [integer, "null"] }
+            orderCount: { type: integer }
+            averageItemPrice: { type: number }
+            share: { type: number }
+            items: { type: array, items: { $ref: "#/components/schemas/FinanceItemBreakdown" } }
+            comparisons: { type: array, items: { $ref: "#/components/schemas/FinanceCustomerComparison" } }
+    FinanceAnalysisDetails:
+      type: object
+      required: [popularItems, vipCustomers, changingCustomers]
+      properties:
+        popularItems: { type: array, items: { $ref: "#/components/schemas/FinancePopularItem" } }
+        vipCustomers: { type: array, items: { $ref: "#/components/schemas/FinanceVipCustomer" } }
+        changingCustomers: { type: array, items: { $ref: "#/components/schemas/FinanceVipCustomer" } }
     FinanceOrder:
       allOf:
         - { $ref: "#/components/schemas/Order" }
@@ -1273,8 +1340,10 @@ components:
       type: object
       required: [beforePhotoId, afterPhotoId, marks, message]
       properties:
-        beforePhotoId: { type: string, minLength: 1, maxLength: 100 }
-        afterPhotoId: { type: string, minLength: 1, maxLength: 100 }
+        beforePhotoId: { type: string, maxLength: 100 }
+        afterPhotoId: { type: string, maxLength: 100 }
+        layout: { type: string, enum: [split, before, after] }
+        splitRatio: { type: number, minimum: 0.15, maximum: 0.85 }
         marks: { type: array, maxItems: 60, items: { $ref: "#/components/schemas/ComparisonMark" } }
         message: { type: string, maxLength: 3000 }
     ComparisonInput:

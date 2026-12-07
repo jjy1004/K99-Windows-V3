@@ -4,7 +4,7 @@ import { useUpdateSafety } from "@/lib/update-safety";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   Search, MessageSquareText, Plus, Copy as CopyIcon, Trash2, Shirt, Footprints, PenLine,
-  CreditCard, Banknote, Landmark, Ticket, CircleDashed, CheckCircle2, Save, Send, Eye, Tag, Camera, Wallet, WalletCards, RotateCcw, Images, X, FilePlus2,
+  Ticket, CheckCircle2, Save, Send, Eye, Tag, Camera, Wallet, WalletCards, Images, X, FilePlus2,
   ScanSearch, TriangleAlert, MapPin, Clapperboard, MonitorUp, Lock,
 } from "lucide-react";
 import {
@@ -75,8 +75,6 @@ function Act({ icon: Icon, label, onClick, primary, disabled, on, title, testid 
   );
 }
 
-const PAY_ICON: Record<OrderInputPaymentMethod, typeof Plus> = { card: CreditCard, cash: Banknote, transfer: Landmark, voucher: Ticket, unpaid: CircleDashed };
-const PAYS: OrderInputPaymentMethod[] = ["card", "cash", "transfer", "voucher", "unpaid"];
 
 export default function IntakePage() {
   const q = useWorkspace();
@@ -1116,13 +1114,12 @@ function Intake({ ws, unavailable = false }: { ws: Workspace; unavailable?: bool
                 <button type="button" role="radio" aria-checked={prepaid} className="ki-seg" data-on={prepaid} onClick={() => { if (!prepaid) setPay("card"); }} data-testid="button-pay-prepaid">선불</button>
                 <button type="button" role="radio" aria-checked={!prepaid} className="ki-seg" data-on={!prepaid} onClick={() => setPay("unpaid")} data-testid="button-pay-postpaid">후불 · {payLabel("unpaid")}</button>
               </div>
-              {prepaid && (
-                <div className="act-grid ki-act-4 mt-1.5">
-                  {PAYS.filter((p) => p !== "unpaid").map((p) => (
-                    <Act key={p} icon={PAY_ICON[p]} label={p === "transfer" ? "이체" : PAY_LABEL[p]} on={pay === p} onClick={() => setPay(p)} testid={`button-pay-${p}`} />
-                  ))}
-                </div>
-              )}
+              <div className="grid grid-cols-2 gap-1.5 mt-1.5 [&>button]:!h-auto [&>button]:!min-h-14 [&>button]:!whitespace-normal [&>button]:!px-2 [&>button]:!py-2 [&>button>svg]:shrink-0" data-testid="intake-priority-actions">
+                <button type="button" className="ki-tool ki-tool-brass" onClick={() => { if (guard()) setSendOpen(true); }} data-testid="button-send-receipt"><Send aria-hidden="true" className="w-[18px] h-[18px]" />접수증 보내기</button>
+                <button type="button" className="ki-tool ki-tool-ok" onClick={tagDoc} title="품목 선택 후 30mm 세로 태그 1장 발행" data-testid="button-tag-preview"><Tag className="w-[18px] h-[18px]" />태그 발행</button>
+                <button type="button" className="ki-tool" disabled={!customer} onClick={() => { pickupDrafts.set("pickupEstimate", pickupTemplate.text, pickupTemplate.text); setPickupText(pickupTemplate.text); }} data-testid="button-send-pickup"><MessageSquareText className="w-[18px] h-[18px]" />수거 세탁비 견적 안내</button>
+                <Act icon={Ticket} label="정액권" on={pay === "voucher"} onClick={() => setPay("voucher")} testid="button-pay-voucher" />
+              </div>
               {pay === "voucher" && customer && quoteComplete && (
                 <p className={`text-[12px] mt-1.5 ${voucherAvailable < total ? "text-destructive" : "text-muted-foreground"}`} data-testid="text-voucher-draft-payment">
                   정액권 잔액 {won(customer.balance)} · {editing?.voucherDraftPaid
@@ -1134,7 +1131,7 @@ function Intake({ ws, unavailable = false }: { ws: Workspace; unavailable?: bool
 
 
             <div className="grid grid-cols-2 gap-1.5">
-              <button type="button" className="ki-big ki-big-primary" disabled={busy} onClick={() => submit("received")} data-testid="button-submit-received"><CheckCircle2 className="w-5 h-5" />{busy ? "저장 중" : "접수 완료"}</button>
+              <button type="button" className="ki-big ki-big-primary" disabled={busy} onClick={() => capture()} title="촬영창을 열고 접수 완료 버튼에서 최종 확정합니다." data-testid="button-submit-received"><CheckCircle2 className="w-5 h-5" />{busy ? "저장 중" : "접수 완료"}</button>
               <button type="button" className="ki-big" disabled={busy} onClick={() => submit("draft")} data-testid="button-save-draft"><Save className="w-5 h-5" />{editing ? "가접수 수정" : "가접수 저장"}</button>
             </div>
 
@@ -1162,16 +1159,12 @@ function Intake({ ws, unavailable = false }: { ws: Workspace; unavailable?: bool
             </div>
 
             <div className="flex flex-col gap-1.5">
-              <button type="button" className="ki-tool ki-tool-brass" onClick={() => { if (guard()) setSendOpen(true); }} data-testid="button-send-receipt"><Send aria-hidden="true" className="w-[18px] h-[18px]" />접수증 보내기</button>
-              <button type="button" className="ki-tool" disabled={!customer} onClick={() => { pickupDrafts.set("pickupEstimate", pickupTemplate.text, pickupTemplate.text); setPickupText(pickupTemplate.text); }} data-testid="button-send-pickup"><MessageSquareText className="w-[18px] h-[18px]" />{pickupTemplate.label}</button>
               {!!editing?.photos.length && <div className="rounded-md border p-2" data-testid="restored-draft-photos">
                 <p className="text-xs mb-2">저장된 촬영 사진 {editing.photos.length}장 · 품목 연결 유지</p>
                 <div className="flex gap-1 overflow-x-auto">{editing.photos.map(p => <a key={p.id} href={p.url} target="_blank" rel="noreferrer" title={editing.items.find(i => i.id === p.itemId)?.name ?? "촬영 사진"}>
                   <img src={p.url} alt="가접수 촬영 사진" className="h-12 w-12 max-w-none rounded object-cover border" />
                 </a>)}</div>
               </div>}
-              <button type="button" className="ki-tool ki-tool-ok" onClick={tagDoc} title="품목 선택 후 30mm 세로 태그 1장 발행" data-testid="button-tag-preview"><Tag className="w-[18px] h-[18px]" />태그 발행</button>
-              <button type="button" className="chip inline-flex items-center justify-center gap-1.5" disabled={busy} onClick={newIntake} data-testid="button-reset"><RotateCcw className="w-3.5 h-3.5" />새 접수</button>
             </div>
           </Sector>
         </div>
@@ -1211,9 +1204,11 @@ function Intake({ ws, unavailable = false }: { ws: Workspace; unavailable?: bool
           setTagOrder(order); setItems(normItems(order.items));
           baseline.current = snapshot(customerId, normItems(order.items), pay, note);
         }}
-        onComplete={() => {
-          setTagOrder(null); clearAll(); setLoc("/inspection");
-          toast({ title: "전체 품목 출력 확인 완료", description: "접수 완료 처리 후 세탁 검수로 이동했습니다." });
+        onComplete={order => {
+          rememberAutoDraft(order); setEditingId(order.id);
+          setTagOrder(null);
+          const target = order.items.find(item => item.id === selItem) ?? order.items[0];
+          if (target) setStudio({ itemId: target.id, material: target.material, color: target.color, kind: "intake" });
         }} />}
       <NewCustomerDialog open={newOpen} onOpenChange={setNewOpen} initial={query} busy={unavailable || createCustomer.isPending}
         onSubmit={(d) => {

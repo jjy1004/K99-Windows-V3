@@ -5,19 +5,20 @@
  * K99 스마트 접수 V3 독립 개발 API
  * OpenAPI spec version: 3.0.0
  */
+import type { ComparisonDraftLayout } from './comparisonDraftLayout';
 import type { ComparisonMark } from './comparisonMark';
 
 export interface ComparisonDraft {
-  /**
-     * @minLength 1
-     * @maxLength 100
-     */
+  /** @maxLength 100 */
   beforePhotoId: string;
-  /**
-     * @minLength 1
-     * @maxLength 100
-     */
+  /** @maxLength 100 */
   afterPhotoId: string;
+  layout?: ComparisonDraftLayout;
+  /**
+     * @minimum 0.15
+     * @maximum 0.85
+     */
+  splitRatio?: number;
   /** @maxItems 60 */
   marks: ComparisonMark[];
   /** @maxLength 3000 */

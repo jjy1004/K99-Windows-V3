@@ -45,14 +45,15 @@ export function getCaptureCompletion(orderId: string) {
   return captureCompletionStatus(state, findOrder(state, orderId));
 }
 export function completeCaptureIntake(orderId: string, input: { source: "button" | "all-tags"; expectedOrderStamp: string }) {
+  // 과거 클라이언트의 전량 라벨 발행 요청도 접수 확정으로 처리하지 않는다.
+  if (input.source !== "button")
+    throw fail("사진 촬영창의 접수 완료 버튼을 눌러 확정해 주세요. 라벨 발행만으로는 세탁 검수로 이동하지 않습니다.", 409);
   // 판정과 draft→received를 같은 SQLite 쓰기 트랜잭션에서 실행한다.
   // 이미 확정된 건은 기존 방문/정액권 정산 로직에 다시 진입하지 않는다.
   return updateOrder(orderId, { status: "received" }, (state, order) => {
     if (order.archivedAt || order.inspectionErrorAt) throw fail("보관·오류 접수는 먼저 복원한 뒤 처리해 주세요.", 409);
     if (order.status !== "draft") return false;
     if (captureOrderStamp(order) !== input.expectedOrderStamp) throw fail("접수 품목·결제 정보가 변경되었습니다. 현재 내용을 확인한 뒤 접수 완료를 다시 눌러 주세요.", 409);
-    if (input.source === "all-tags" && !captureCompletionStatus(state, order).allIssued)
-      throw fail("아직 모든 품목의 라벨 대기열 전달 성공이 확인되지 않았습니다. 재인쇄하지 말고 발행 상태를 확인해 주세요.", 409);
     return;
   });
 }

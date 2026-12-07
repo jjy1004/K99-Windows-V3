@@ -5,6 +5,7 @@
  * K99 스마트 접수 V3 독립 개발 API
  * OpenAPI spec version: 3.0.0
  */
+import type { FinanceAnalysisDetails } from './financeAnalysisDetails';
 import type { FinanceComparison } from './financeComparison';
 import type { FinanceMetrics } from './financeMetrics';
 import type { FinanceRankedCustomer } from './financeRankedCustomer';
@@ -14,4 +15,5 @@ export interface FinanceAnalysis {
   comparisons: FinanceComparison[];
   topCustomers: FinanceRankedCustomer[];
   notes: string[];
+  details?: FinanceAnalysisDetails;
 }

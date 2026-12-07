@@ -7,6 +7,7 @@ import { pipeline } from "node:stream/promises";
 import { Readable } from "node:stream";
 import assert from "node:assert/strict";
 import { collectHelpZipEntries } from "../../lib/k99-core/help-images.mjs";
+import { buildNativeShortcut } from "./build-native-shortcut.mjs";
 
 // 깨끗한 공개 소스 체크아웃만으로 재현하는 직접 실행판. 업무 서버·DB를 실행하지 않는다.
 const root = process.cwd(), runtimeVersion = "24.22.3";
@@ -76,18 +77,22 @@ assert.ok(files.reduce((n, f) => n + f.bytes, 0) < 64 * 1024 * 1024);
 const manual = JSON.parse(fs.readFileSync("docs/manuals/pages.json"));
 const helpFiles = files.filter(f => /^public\/help\/.*\.png$/i.test(f.path));
 assert.equal(helpFiles.length, manual.pageCount);
-const description = { sourceCommit, nodeVersion: runtimeVersion, portable: true, files };
-const manifest = { format: 1, version, ...description, payloadId: sha(JSON.stringify(description)) };
+const description = { sourceCommit, nodeVersion: runtimeVersion, files };
+const manifest = { format: 1, version, portable: true, automaticDesktopShortcut: true, ...description, payloadId: sha(JSON.stringify(description)) };
 const manifestFile = path.join(output, "manifest.json"); fs.writeFileSync(manifestFile, JSON.stringify(manifest, null, 2));
+// GUI 진입 검사와 별도로, 실제 시작부가 사용하는 목록·추출 계약을 포장 전에 검증한다. DB는 열지 않는다.
+require(path.resolve("scripts/windows-validation/safe-files.cjs")).extract(
+  path.join(output, "preflight-extracted-code"), manifest, name => fs.readFileSync(path.join(payload, name)));
 const bootstrap = path.join(output, "bootstrap.cjs");
 await build({ entryPoints: [path.resolve("scripts/windows-validation/bootstrap.cjs")], outfile: bootstrap,
   bundle: true, platform: "node", format: "cjs", target: "node24" });
 const shortcut = path.join(output, "desktop-shortcut.ps1");
 fs.writeFileSync(shortcut, "\uFEFF" + fs.readFileSync("scripts/windows-validation/create-desktop-shortcut.ps1", "utf8").replace(/^\uFEFF/, "").replace(/\r?\n/g, "\r\n"));
 const blob = path.join(output, "sea-prep.blob"), seaConfig = path.join(output, "sea-config.json");
+const nativeShortcut = buildNativeShortcut(path.join(output, "native-shortcut.exe"));
 fs.writeFileSync(seaConfig, JSON.stringify({ main: bootstrap, output: blob, disableExperimentalSEAWarning: true,
   useCodeCache: false, useSnapshot: false, execArgvExtension: "none", assets: {
-    manifest: manifestFile, "desktop-shortcut-script": shortcut,
+    manifest: manifestFile, "desktop-shortcut-script": shortcut, "desktop-shortcut-native": nativeShortcut,
     "desktop-shortcut-icon": path.resolve("artifacts/k99-v3/public/icons/setakbaksa.ico"),
     "desktop-shortcut-cmd": path.resolve("scripts/windows-validation/create-desktop-shortcut.cmd"),
     ...Object.fromEntries(files.map(f => [f.path, path.join(payload, f.path)])),
@@ -100,12 +105,15 @@ const binary = fs.readFileSync(exe), pe = binary.readUInt32LE(60);
 assert.equal(binary.readUInt16LE(pe + 4), 0x8664);
 binary.writeUInt16LE(2, pe + 24 + 68); binary.writeUInt32LE(0, pe + 24 + 64); fs.writeFileSync(exe, binary);
 const text = s => new TextEncoder().encode(s);
-const pdf = fs.readFileSync("generated-artifacts/education-renewal/K99-V3-Education.pdf");
+const pdf = fs.readFileSync("generated-artifacts/education-renewal/K99-V3-Education-Complete.pdf");
+const pcPdf = fs.readFileSync("generated-artifacts/education-renewal/K99-V3-PC-Guide.pdf");
 fs.writeFileSync(path.join(release, "K99-V3-Education.pdf"), pdf);
+fs.writeFileSync(path.join(release, "K99-V3-PC-Guide.pdf"), pcPdf);
 const entries = {
   ...collectHelpZipEntries("artifacts/k99-v3/public/help"),
   "K99-V3-Verification.exe": new Uint8Array(binary),
   "교육용매뉴얼/K99-V3-통합-교육용.pdf": new Uint8Array(pdf),
+  "교육용매뉴얼/K99-V3-PC-설치실행-안내.pdf": new Uint8Array(pcPdf),
   "세탁박사.ico": new Uint8Array(fs.readFileSync("artifacts/k99-v3/public/icons/setakbaksa.ico")),
   "create-desktop-shortcut.ps1": new Uint8Array(fs.readFileSync(shortcut)),
   "바탕화면-바로가기-만들기.cmd": text(fs.readFileSync("scripts/windows-validation/create-desktop-shortcut.cmd", "utf8").replace(/\r?\n/g, "\r\n")),
@@ -142,10 +150,10 @@ const sha512 = createHash("sha512").update(binary).digest("base64");
 fs.writeFileSync(path.join(release, "latest.yml"), `version: ${version}\nfiles:\n  - url: K99-V3-Verification.exe\n    sha512: ${sha512}\n    size: ${binary.length}\npath: K99-V3-Verification.exe\nsha512: ${sha512}\nreleaseDate: '${releasedAt}'\n`);
 const info = { version, target: "win-x64", sourceCommit, portable: packageName, portableExecution: true,
   nodeVersion: runtimeVersion, executableSha256: sha(binary), zipSha256: sha(fs.readFileSync(path.join(release, packageName))),
-  pdfSha256: sha(pdf), payloadId: manifest.payloadId, helpPngCount: helpFiles.length, pdfPages: manual.pageCount,
+  pdfSha256: sha(pdf), pcPdfSha256: sha(pcPdf), payloadId: manifest.payloadId, helpPngCount: helpFiles.length, pdfPages: manual.pageCount + 1, pcPdfPages: 3,
   programAutoInstall: false, authenticationBypass: false, businessDatabaseOpenedDuringBuild: false, officialNodeSha256: official };
 fs.writeFileSync(path.join(release, "build-info.json"), JSON.stringify(info, null, 2));
-fs.writeFileSync(path.join(release, "SHA256SUMS.txt"), ["K99-V3-Verification.exe", packageName, "K99-V3-Education.pdf",
+fs.writeFileSync(path.join(release, "SHA256SUMS.txt"), ["K99-V3-Verification.exe", packageName, "K99-V3-Education.pdf", "K99-V3-PC-Guide.pdf",
   "build-info.json", "K99-update.json", "K99-auto-update.json", "latest.yml"]
   .map(n => sha(fs.readFileSync(path.join(release, n))) + "  " + n + "\n").join(""));
 console.log(JSON.stringify(info, null, 2));

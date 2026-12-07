@@ -14,6 +14,13 @@
 @layer k99-legibility {
   @media screen {
     .k99-capture-studio[role="dialog"] { max-height: 96dvh !important; }
+    .k99-capture-studio .k99-studio-controls :is([data-testid="button-next-item"], [data-testid="button-complete-capture"]) {
+      min-height: 72px !important;
+    }
+    .k99-capture-studio .k99-studio-controls [data-testid="button-complete-capture"] > svg {
+      width: 32px !important;
+      height: 32px !important;
+    }
   }
 }
 .k99-capture-studio .k99-studio-connection {
@@ -54,16 +61,29 @@
 }
 .k99-capture-studio .k99-studio-bottom {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
   align-items: center;
   gap: 12px;
+}
+.k99-capture-studio .k99-studio-controls {
+  display: grid;
+  grid-template-columns: auto auto auto auto minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  width: 100%;
+}
+.k99-capture-studio .k99-studio-next { min-height: 64px; }
+.k99-capture-studio .k99-studio-completion-message { grid-column: 1 / -1; }
+@media (max-width: 600px) {
+  .k99-capture-studio .k99-studio-controls { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .k99-capture-studio .k99-studio-next,
+  .k99-capture-studio [data-testid="button-complete-capture"] { grid-column: span 2; font-size: 20px; }
 }
 .k99-capture-studio .k99-studio-items { min-width: 0; }
 .k99-capture-studio .k99-studio-item-list {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  max-height: 110px;
+  max-height: 48px;
   overflow: auto;
   padding: 2px;
 }

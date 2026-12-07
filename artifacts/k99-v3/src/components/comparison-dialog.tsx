@@ -3,7 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Camera, Circle, FolderInput, Save, Square, Trash2, Type, Undo2 } from "lucide-react";
 import {
   getGetCaptureStorageQueryKey, getGetComparisonSourcesQueryKey, useGetCaptureStorage, useGetComparisonSources,
-  useImportComparisonSources, useSaveComparison,
+  useSaveComparison,
   type ComparisonMark, type ComparisonMarkColor, type ComparisonMarkKind, type ManagedPhoto, type Order, type Photo,
 } from "@workspace/api-client-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
@@ -14,7 +14,7 @@ import { photoSrc } from "@/components/photo-manager";
 import { MessageActions } from "@/components/message-actions";
 import { CaptureSetupDialog, CaptureStudio, type CaptureTarget } from "@/components/capture";
 import { ComparisonStage } from "@/components/comparison-stage";
-import { AFTER_BOX, BLACK, BLUE, CH, CW, MAX_MARKS, RED, clampMark, exportComparisonPng, loadImage } from "@/lib/comparison-render";
+import { AFTER_BOX, BLACK, BLUE, CH, CW, MAX_MARKS, RED, clampMark, exportComparisonPng, loadImage, type ComparisonLayout } from "@/lib/comparison-render";
 
 type ImgState = { id: string; img: HTMLImageElement | null; error: boolean };
 const sig = (o: unknown) => JSON.stringify(o);
@@ -51,7 +51,6 @@ export function ComparisonDialog({ order: orderProp, onClose }: { order: Order; 
   const srcKey = getGetComparisonSourcesQueryKey(order.id);
   const sources = useGetComparisonSources(order.id, { query: { queryKey: srcKey, staleTime: 0, refetchOnWindowFocus: true, refetchInterval: 5000 } });
   const storage = useGetCaptureStorage({ query: { queryKey: getGetCaptureStorageQueryKey(), staleTime: 0, refetchInterval: 15000 } });
-  const importer = useImportComparisonSources();
   const saver = useSaveComparison();
 
   const [beforeId, setBeforeId] = useState("");
@@ -72,9 +71,16 @@ export function ComparisonDialog({ order: orderProp, onClose }: { order: Order; 
   const savingRef = useRef(false);
   const [allBefore, setAllBefore] = useState(false);
   const [allAfter, setAllAfter] = useState(false);
+  const [localPhotos, setLocalPhotos] = useState<ManagedPhoto[]>([]);
+  const localUrls = useRef<string[]>([]);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [selectedPhoto, setSelectedPhoto] = useState<"before" | "after">("after");
+  const [layout, setLayout] = useState<ComparisonLayout>("split");
+  const [splitRatio, setSplitRatio] = useState<number | undefined>();
+  useEffect(() => () => { localUrls.current.forEach(url => URL.revokeObjectURL(url)); }, []);
   const pending = useRef<{ sig: string; requestId: string; dataUrl: string } | null>(null);
 
-  const list = sources.data ?? [];
+  const list = [...(sources.data ?? []), ...localPhotos];
   const pool = list.filter(p => !p.comparisonDraft);
   const beforeList = allBefore ? pool : pool.filter(p => p.kind !== "comparison");
   const afterList = allAfter ? pool : pool.filter(p => p.kind === "comparison");
@@ -95,12 +101,15 @@ export function ComparisonDialog({ order: orderProp, onClose }: { order: Order; 
     const valid = (id?: string) => !!id && order.items.some(i => i.id === id);
     const item = valid(a?.itemId) ? a!.itemId : valid(itemId) ? itemId : order.items[0]?.id ?? "";
     const name = order.items.find(i => i.id === item)?.name ?? "";
-    const msg = defaultMessage(order, name, store);
+    const caption = b && (!a || a.id === b.id) ? "세탁 전 사진입니다. 표시한 부분을 중심으로 확인해 주세요."
+      : !b && a ? "세탁 후 사진입니다. 표시한 부분을 중심으로 확인해 주세요."
+      : "왼쪽은 세탁 전, 오른쪽은 세탁 후 사진입니다. 표시한 부분을 중심으로 확인해 주세요.";
+    const msg = defaultMessage(order, name, store).replace("왼쪽은 세탁 전, 오른쪽은 세탁 후 사진입니다. 표시한 부분을 중심으로 확인해 주세요.", caption);
     setItemId(item); setMessage(msg);
-    setBaseline(sig({ b: b?.id ?? "", a: a && a.id !== b?.id ? a.id : "", m: [], msg, i: item }));
+    setBaseline(sig({ b: b?.id ?? "", a: a && a.id !== b?.id ? a.id : "", m: [], msg, i: item, layout: "split", splitRatio: undefined }));
   }, [sources.data]);
 
-  const current = { b: beforeId, a: afterId, m: marks, msg: message, i: itemId };
+  const current = { b: beforeId, a: afterId, m: marks, msg: message, i: itemId, layout, splitRatio };
   const curSig = sig(current);
   const initialSig = useRef(curSig);
   const dirty = curSig !== (baseline || initialSig.current);
@@ -114,7 +123,15 @@ export function ComparisonDialog({ order: orderProp, onClose }: { order: Order; 
   const savedFresh = !!saved && saved.sig === curSig;
 
   const header = `${store} · ${order.customerName} 고객님`;
-  const input = useMemo(() => ({ before: bImg?.img ?? null, after: aImg?.img ?? null, marks, header }), [bImg, aImg, marks, header]);
+  const input = useMemo(() => ({ before: bImg?.img ?? null, after: aImg?.img ?? null, marks, header, layout, splitRatio }), [bImg, aImg, marks, header, layout, splitRatio]);
+  const photoCaption = layout === "before" || (before && !after) ? "세탁 전 사진입니다. 표시한 부분을 중심으로 확인해 주세요."
+    : layout === "after" || (after && !before) ? "세탁 후 사진입니다. 표시한 부분을 중심으로 확인해 주세요."
+    : "왼쪽은 세탁 전, 오른쪽은 세탁 후 사진입니다. 표시한 부분을 중심으로 확인해 주세요.";
+  useEffect(() => {
+    const captions = ["왼쪽은 세탁 전, 오른쪽은 세탁 후 사진입니다. 표시한 부분을 중심으로 확인해 주세요.",
+      "세탁 전 사진입니다. 표시한 부분을 중심으로 확인해 주세요.", "세탁 후 사진입니다. 표시한 부분을 중심으로 확인해 주세요."];
+    setMessage(msg => msg.split("\n").map(line => captions.includes(line) ? photoCaption : line).join("\n"));
+  }, [photoCaption]);
 
   const sel = marks.find(m => m.id === selId) ?? null;
   const pushHist = useCallback(() => setHistory(h => [...h.slice(-49), marks]), [marks]);
@@ -142,11 +159,14 @@ export function ComparisonDialog({ order: orderProp, onClose }: { order: Order; 
     const d = p.comparisonDraft!;
     if (savingRef.current) return;
     if (dirty && !window.confirm("저장하지 않은 수정이 있습니다. 버리고 저장된 결과를 불러올까요?")) return;
-    const s = { b: d.beforePhotoId, a: d.afterPhotoId, m: d.marks, msg: d.message.split("\n").filter(line => line.trim() !== `접수번호 ${order.number}`).join("\n"), i: p.itemId };
+    const s = { b: d.beforePhotoId, a: d.afterPhotoId, m: d.marks, msg: d.message.split("\n").filter(line => line.trim() !== `접수번호 ${order.number}`).join("\n"), i: p.itemId, layout: d.layout ?? "split" as ComparisonLayout, splitRatio: d.splitRatio };
     setBeforeId(s.b); setAfterId(s.a); setMarks(s.m); setMessage(s.msg); setItemId(s.i); setHistory([]); setSelId(null);
+    setLayout(s.layout); setSplitRatio(s.splitRatio);
     // 이전 이미지에 접수번호가 남을 수 있어 번호 없는 새 사본 저장 후 발송한다.
     setBaseline(sig(s)); setSaved(null); pending.current = null;
     toast({ title: "저장된 비교 결과를 불러왔습니다", description: "번호 없는 새 비교 사진으로 저장한 뒤 발송해 주세요. 기존 결과는 보존됩니다." });
+    if ([s.b, s.a].some(id => id.startsWith("local:") && !localPhotos.some(p => p.id === id)))
+      toast({ title: "폴더에서 선택한 원본을 다시 불러와 주세요", description: "원본 파일을 보관하거나 변경하지 않으므로 다시 편집하려면 사진을 선택해 주세요. 저장된 완성 사진은 그대로 남아 있습니다." });
   };
 
   // 잠금 사유
@@ -155,11 +175,13 @@ export function ComparisonDialog({ order: orderProp, onClose }: { order: Order; 
     if (storage.data && !storage.data.ready) return `${storage.data.message} 저장은 매장 Windows PC의 로컬 실행에서만 가능합니다.`;
     if (!storage.data) return "저장 경로를 확인하는 중입니다.";
     if (sources.isError) return "원본 사진 목록을 불러오지 못했습니다.";
-    if (!before || !after) return "세탁 전 사진과 세탁 후 사진을 모두 선택해 주세요.";
-    if (before.id === after.id) return "같은 사진을 전후에 함께 쓸 수 없습니다.";
-    if (before.quarantinedAt || after.quarantinedAt) return "격리된 사진이 선택되어 있습니다. 다른 사진을 선택해 주세요.";
+    if ((beforeId && !before) || (afterId && !after)) return "폴더에서 선택한 원본을 다시 불러오거나 해당 사진 선택을 해제해 주세요.";
+    if (!before && !after) return "세탁 전 또는 세탁 후 사진을 한 장 이상 선택해 주세요.";
+    if (before && after && before.id === after.id) return "같은 사진을 전후에 함께 쓸 수 없습니다.";
+    if ((layout === "before" && !before) || (layout === "after" && !after)) return "전체로 표시할 사진을 선택하거나 두 장 보기로 바꿔 주세요.";
+    if (before?.quarantinedAt || after?.quarantinedAt) return "격리된 사진이 선택되어 있습니다. 다른 사진을 선택해 주세요.";
     if (bImg?.error || aImg?.error) return "선택한 원본 사진 파일을 찾지 못했습니다. 폴더 불러오기로 확인하거나 다른 사진을 선택해 주세요.";
-    if (!bImg?.img || !aImg?.img) return "원본 사진을 불러오는 중입니다.";
+    if ((before && !bImg?.img) || (after && !aImg?.img)) return "원본 사진을 불러오는 중입니다.";
     if (!order.items.some(i => i.id === itemId)) return "이 접수의 품목을 선택해 주세요.";
     if (overflow.length) return "상자를 넘는 글자가 있습니다. 상자를 키우거나 글자를 줄여 주세요.";
     if (marks.some(m => m.kind === "text" && !m.text.trim())) return "비어 있는 글자 표시가 있습니다.";
@@ -172,7 +194,7 @@ export function ComparisonDialog({ order: orderProp, onClose }: { order: Order; 
     savingRef.current = true; setSaving(true);
     setSaveError("");
     const snap = curSig;
-    const draft = { beforePhotoId: beforeId, afterPhotoId: afterId, marks: marks.map(m => ({ ...m, text: m.kind === "text" ? m.text.slice(0, 300) : "" })), message: message.slice(0, 3000) };
+    const draft = { beforePhotoId: beforeId, afterPhotoId: afterId, layout, splitRatio, marks: marks.map(m => ({ ...m, text: m.kind === "text" ? m.text.slice(0, 300) : "" })), message: message.slice(0, 3000) };
     try {
       if (!pending.current || pending.current.sig !== snap) pending.current = { sig: snap, requestId: newId(), dataUrl: await exportComparisonPng(input) };
       const p = pending.current;
@@ -187,9 +209,24 @@ export function ComparisonDialog({ order: orderProp, onClose }: { order: Order; 
     } finally { savingRef.current = false; setSaving(false); }
   };
 
-  const doImport = async () => {
-    try { const r = await importer.mutateAsync({ id: order.id }); await qc.invalidateQueries({ queryKey: srcKey }); toast({ title: "고객 폴더 사진을 확인했습니다", description: `연결된 사진 ${r.length}장` }); }
-    catch (e) { toast({ variant: "destructive", title: "폴더 불러오기 실패", description: `${errMsg(e)} 로컬 실행에서만 가능합니다.` }); }
+  const doImport = () => fileInput.current?.click();
+  const loadFiles = (files: FileList | null) => {
+    if (!files?.length) return;
+    const added: ManagedPhoto[] = [];
+    for (const file of Array.from(files).slice(0, 30)) {
+      if (!/\.(png|jpe?g|webp)$/i.test(file.name) || !["image/png", "image/jpeg", "image/webp"].includes(file.type) || file.size > 20 * 1024 * 1024) {
+        toast({ variant: "destructive", title: "사진을 불러오지 못했습니다", description: `${file.name}: 20MB 이하의 PNG·JPG·WEBP 사진을 선택해 주세요.` }); continue;
+      }
+      const url = URL.createObjectURL(file); localUrls.current.push(url);
+      added.push({ id: `local:${newId()}`, itemId, url, archivePath: "", createdAt: new Date().toISOString(),
+        kind: selectedPhoto === "before" ? "intake" : "comparison", orderId: order.id, orderNumber: order.number, customerName: order.customerName, itemName: file.name });
+    }
+    setLocalPhotos(p => [...p, ...added]);
+    if (added[0]) {
+      if (selectedPhoto === "before") setBeforeId(added[0].id); else setAfterId(added[0].id);
+      if ((layout === "before" && selectedPhoto === "after") || (layout === "after" && selectedPhoto === "before")) setLayout("split");
+      toast({ title: `${selectedPhoto === "before" ? "세탁 전" : "세탁 후"} 사진을 불러왔습니다`, description: `${added.length}장 · 원본은 읽기만 하며 저장·이동하지 않습니다.` });
+    }
   };
 
   const savedRef = useRef(saved); savedRef.current = saved;
@@ -212,6 +249,7 @@ export function ComparisonDialog({ order: orderProp, onClose }: { order: Order; 
   const renderThumbs = ({ items, value, other, onPick, label, tid, all, setAll }: { items: ManagedPhoto[]; value: string; other: string; onPick: (id: string) => void; label: string; tid: string; all: boolean; setAll: (v: boolean) => void }) => (
     <fieldset className="min-w-0" aria-label={label} data-testid={`list-${tid}`}>
       <legend className="label mb-1.5 flex w-full items-center gap-2">{label} <span className="num">{items.length}</span>
+        <button type="button" className="chip" disabled={!value || saving} onClick={() => { onPick(""); setLayout("split"); }} data-testid={`button-${tid}-clear`}>선택 해제</button>
         <label className="ml-auto inline-flex items-center gap-1 font-normal"><input type="checkbox" checked={all} onChange={e => setAll(e.target.checked)} data-testid={`toggle-${tid}-all`} />전체 원본 보기</label></legend>
       {sources.isLoading ? <div className="grid grid-cols-3 gap-1.5">{[0, 1, 2].map(i => <div key={i} className="aspect-square rounded bg-muted animate-pulse" />)}</div>
         : items.length === 0 ? <p className="rounded-md border border-dashed p-3 text-[12px] text-muted-foreground">사진이 없습니다. 촬영하거나 폴더에서 불러와 주세요.</p>
@@ -245,9 +283,12 @@ export function ComparisonDialog({ order: orderProp, onClose }: { order: Order; 
           <aside className="grid grid-cols-2 gap-2 min-w-0 order-3 lg:col-start-2 lg:row-start-2">
             <div className="flex flex-wrap gap-1.5 col-span-2">
               <button type="button" className="chip inline-flex items-center gap-1" onClick={() => setSetup(true)} data-testid="button-comparison-capture"><Camera className="w-3.5 h-3.5" />세탁 후 사진 촬영</button>
-              <button type="button" className="chip inline-flex items-center gap-1" disabled={importer.isPending || !storage.data?.ready} onClick={() => void doImport()} data-testid="button-comparison-import"><FolderInput className="w-3.5 h-3.5" />{importer.isPending ? "확인 중" : "폴더 불러오기"}</button>
+              <select className="field" style={{ width: "auto", fontSize: 16 }} value={selectedPhoto} onChange={e => setSelectedPhoto(e.target.value as "before" | "after")} aria-label="불러올 사진 위치" data-testid="select-comparison-import-side"><option value="before">세탁 전 사진으로</option><option value="after">세탁 후 사진으로</option></select>
+              <button type="button" className="chip inline-flex items-center gap-1" disabled={saving} onClick={doImport} data-testid="button-comparison-import"><FolderInput className="w-3.5 h-3.5" />폴더 불러오기</button>
+              <input ref={fileInput} type="file" accept="image/png,image/jpeg,image/webp" multiple hidden onChange={e => { loadFiles(e.target.files); e.target.value = ""; }} data-testid="input-comparison-files" />
             </div>
-            {!storage.data?.ready && <p className="col-span-2 text-[11.5px] text-muted-foreground">폴더 불러오기·저장은 매장 Windows PC에서 사용할 수 있습니다.</p>}
+            <p className="col-span-2 text-[13px] font-semibold">사진 위치를 고른 뒤 폴더 불러오기 → 원하는 폴더에서 사진 선택. 원본은 바뀌지 않습니다.</p>
+            {!storage.data?.ready && <p className="col-span-2 text-[11.5px] text-muted-foreground">새 파일 저장은 매장 Windows PC에서 사용할 수 있습니다.</p>}
             {sources.isError && <div role="alert" className="col-span-2 rounded-md border border-destructive/40 p-2 text-[12px]">원본 사진 목록을 불러오지 못했습니다. <button className="chip ml-1" onClick={() => sources.refetch()} data-testid="button-sources-retry">다시 시도</button></div>}
             {renderThumbs({ items: beforeList, value: beforeId, other: afterId, onPick: setBeforeId, label: "세탁 전 (왼쪽)", tid: "before", all: allBefore, setAll: setAllBefore })}
             {renderThumbs({ items: afterList, value: afterId, other: beforeId, onPick: id => { setAfterId(id); const p = list.find(x => x.id === id); if (p && order.items.some(i => i.id === p.itemId)) setItemId(p.itemId); }, label: "세탁 후 (오른쪽)", tid: "after", all: allAfter, setAll: setAllAfter })}
@@ -259,7 +300,13 @@ export function ComparisonDialog({ order: orderProp, onClose }: { order: Order; 
 
           {/* 무대 */}
           <section className="min-w-0 space-y-2 order-1 lg:col-start-2 lg:row-start-1">
-            <div className="mx-auto w-full max-w-[60dvh]"><ComparisonStage input={input} selectedId={selId} onSelect={setSelId} onBegin={pushHist} onLive={setMarks} onOverflow={ids => setOverflow(o => sig(o) === sig(ids) ? o : ids)} /></div>
+            <div className="flex flex-wrap gap-2" role="group" aria-label="사진 표시 방법">
+              {(["before", "after"] as const).map(side => <button key={side} type="button" className="chip" style={{ fontSize: 16, fontWeight: 700, border: selectedPhoto === side ? "3px solid #2563eb" : undefined }} aria-pressed={selectedPhoto === side} onClick={() => { setSelectedPhoto(side); setSelId(null); }} data-testid={`button-select-photo-${side}`}>{side === "before" ? "세탁 전" : "세탁 후"} 사진 선택{selectedPhoto === side ? " ✓" : ""}</button>)}
+              <button type="button" className="chip" style={{ fontSize: 16, fontWeight: 700 }} disabled={!input[selectedPhoto]} aria-pressed={layout === selectedPhoto} onClick={() => setLayout(l => l === selectedPhoto ? "split" : selectedPhoto)} data-testid="button-photo-expand">{layout === selectedPhoto ? "두 장 보기로 돌아가기" : "선택 사진 전체로"}</button>
+              <button type="button" className="chip" onClick={() => { setLayout("split"); setSplitRatio(undefined); }} data-testid="button-photo-split-reset">두 장 기본 배치</button>
+            </div>
+            <p role="status" className="text-[14px] font-semibold" data-testid="text-comparison-layout">{layout === "before" || (before && !after) ? "세탁 전 한 장 전체 보기" : layout === "after" || (after && !before) ? "세탁 후 한 장 전체 보기" : "두 장 보기 · 가운데 파란 경계를 끌면 크기가 바뀝니다. 끝까지 끌면 한 장 전체 보기"}</p>
+            <div className="mx-auto w-full max-w-[60dvh]"><ComparisonStage input={input} selectedId={selId} onSelect={setSelId} onBegin={pushHist} onLive={setMarks} selectedPhoto={selectedPhoto} onPhotoSelect={side => setSelectedPhoto(side)} onSplit={(ratio, full) => { setSplitRatio(ratio); setLayout(full ?? "split"); if (full) setSelectedPhoto(full); }} onOverflow={ids => setOverflow(o => sig(o) === sig(ids) ? o : ids)} /></div>
             {(bImg?.error || aImg?.error) && <p role="alert" className="text-[12px] text-destructive" data-testid="text-source-error">선택한 원본 파일을 열 수 없습니다. 파일이 옮겨졌거나 등록되지 않았을 수 있습니다.</p>}
             {overflow.length > 0 && <p role="alert" className="text-[12px] text-destructive" data-testid="text-overflow">글자 {overflow.length}개가 상자를 넘습니다. 모서리를 끌어 상자를 키우거나 글자 크기를 줄여 주세요. 이 상태로는 저장되지 않습니다.</p>}
             <p className="text-[11.5px] text-muted-foreground">도형을 끌어 이동 · 변·모서리 핸들로 크기 조절 · 표시 {marks.length}/{MAX_MARKS}</p>
@@ -301,7 +348,7 @@ export function ComparisonDialog({ order: orderProp, onClose }: { order: Order; 
             </button>
             {saved && <p className="text-[11.5px] text-muted-foreground break-all" data-testid="text-saved-path">{savedFresh ? "저장 완료 · " : "저장 후 수정됨 · 다시 저장해야 전송할 수 있습니다 · "}{saved.photo.archivePath}</p>}
             <MessageActions recipient={order.customerPhone} text={saved?.photo.comparisonDraft?.message ?? message} image={savedImage} disabled={!savedFresh || saving} />
-            <button type="button" className="chip w-full" onClick={() => setMessage(defaultMessage(order, itemName, store))} data-testid="button-message-default">기본 문구로 다시 쓰기</button>
+            <button type="button" className="chip w-full" onClick={() => setMessage(defaultMessage(order, itemName, store).replace("왼쪽은 세탁 전, 오른쪽은 세탁 후 사진입니다. 표시한 부분을 중심으로 확인해 주세요.", photoCaption))} data-testid="button-message-default">기본 문구로 다시 쓰기</button>
             <p className="text-[11.5px] text-muted-foreground">02_세탁전후사진에 새 사본 저장 · 원본 보존</p>
             <button type="button" className="chip w-full" onClick={tryClose} disabled={saving} data-testid="button-comparison-close">고객 카드로 돌아가기</button>
           </aside>

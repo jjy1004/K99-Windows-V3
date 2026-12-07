@@ -1,5 +1,6 @@
 import type { FinanceFilterInput, FinanceMetrics, FinanceAnalysis } from "@workspace/api-zod";
 import type { PreviewState } from "./k99-types";
+import { financeDetails } from "./k99-finance-details";
 type Order = PreviewState["orders"][number];
 const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
 const countItems = (orders: Order[]) => sum(orders.map(o => sum(o.items.map(i => i.quantity))));
@@ -75,7 +76,10 @@ export function financeAnalysis(state: PreviewState, filter: FinanceFilterInput,
   const periods = filter.mode === "year" ? [{ label: "전년", period: comparisonPeriod(filter.period, -12) }]
     : [{ label: filter.mode === "day" ? "전월 같은 날" : "전월", period: comparisonPeriod(filter.period, -1) },
       { label: filter.mode === "day" ? "전년 같은 날" : "전년 동월", period: comparisonPeriod(filter.period, -12) }];
-  return { current: now, comparisons: periods.map(({ label, period }) => {
+  return { current: now,
+    details: financeDetails(current, periods.map(p => ({ ...p, orders: base.filter(o => salesDay(o).startsWith(p.period)) })),
+      orders => customerRows(orders).map(({ gaps: _gaps, ...row }) => row)),
+    comparisons: periods.map(({ label, period }) => {
     const previous = metrics(base.filter(o => salesDay(o).startsWith(period)));
     return { label, period, metrics: previous, changes: definitions.map(([key, title, unit]) => {
       const a = now[key], b = previous[key], amount = a === null || b === null ? null : round(a - b);
@@ -90,5 +94,8 @@ export function financeAnalysis(state: PreviewState, filter: FinanceFilterInput,
       "이용 횟수는 한국 날짜별 방문 수입니다. 평균 재방문 간격은 선택 기간 방문과 그 직전 방문 사이의 일수 평균이며 같은 날 여러 접수는 한 번으로 계산합니다.",
       "순위의 누적 금액·이용 횟수·점수는 선택 기간 기준입니다. 비교 기준이 0이거나 간격 이력이 없으면 증감률·간격을 계산 불가로 표시합니다.",
       "내점·수거배달은 접수 방식별 구분이고 정액권·그 외 결제는 결제 방식별 구분입니다. 두 구분을 서로 더하지 않으며 정액권 충전액을 세탁 금액에 다시 합산하지 않습니다.",
+      "품목별 매출·점당 가격은 할인 후 확정 접수 금액을 품목의 할인 전 금액 비율로 원 단위 배분한 참고값입니다. 배분 기준이 없는 기록은 계산 불가이며 원본 금액·명품 가격은 변경하지 않습니다.",
+      "기여도는 기간 총 세탁 금액에서 해당 고객 금액이 차지하는 비율입니다. 기여도 영향(%p)은 고객별 증감액을 비교 기간 전체 금액으로 나눈 값으로, 실제 원인이나 수납을 뜻하지 않습니다.",
+      "인기 품목은 점수 상위 5종, VIP는 기간 금액 상위 10명입니다. 기여도 변동 고객은 첫 비교 기간 대비 증감액 절대값 상위 10명이며 현재 이용이 없는 이전 고객도 포함합니다.",
     ] };
 }

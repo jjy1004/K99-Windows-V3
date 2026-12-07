@@ -5,7 +5,7 @@ on:
       tag:
         description: "게시할 새 버전"
         required: true
-        default: "v3.2.0"
+        default: "v3.2.1"
 permissions:
   contents: write
 concurrency:
@@ -24,6 +24,9 @@ jobs:
         with:
           node-version: 24.22.3
           cache: pnpm
+      - uses: goto-bus-stop/setup-zig@v2
+        with:
+          version: 0.11.0
       - run: pnpm install --frozen-lockfile
       - run: pnpm run typecheck:libs
       - run: pnpm --filter @workspace/api-server run typecheck
@@ -40,6 +43,7 @@ jobs:
             generated-artifacts/windows-validation/release/K99-V3-Verification.exe
             generated-artifacts/windows-validation/release/K99-V3-Portable-win-x64-*.zip
             generated-artifacts/windows-validation/release/K99-V3-Education.pdf
+            generated-artifacts/windows-validation/release/K99-V3-PC-Guide.pdf
             generated-artifacts/windows-validation/release/SHA256SUMS.txt
             generated-artifacts/windows-validation/release/build-info.json
             generated-artifacts/windows-validation/release/K99-update.json
@@ -76,7 +80,9 @@ jobs:
             '# K99 스마트 접수 V3 · ZIP 직접 실행판' \
             '' \
             'ZIP을 새 폴더에 모두 풀고 K99-V3-Verification.exe를 실행하세요. 설치기는 없습니다.' \
-            '큰 한글·행동 중심 매뉴얼 PNG 28장과 통합 교육 PDF 28쪽을 포함합니다.' \
+            '접수창 업무 버튼 재배치, 촬영 완료 버튼의 단독 확정, 2단 정산 분석과 실제 PDF 다운로드를 포함합니다.' \
+            '카드·현금·이체별 표시는 제외하며 기존 기록의 매출 총액과 정액권 처리는 보존합니다.' \
+            '리뉴얼 도움말 PNG 30장, PC 설치·실행 PDF, 전체 목차를 포함한 통합 매뉴얼 PDF를 포함합니다.' \
             '기존 업무를 저장·종료하고 적용하세요. 기존 매장 DB·사진 폴더에는 덮어 풀지 마세요.' \
             '연결 대기·오류에도 로그인 입력 화면을 표시합니다. 계정·PIN 검증은 유지합니다.' \
             'Windows 러너에서 DB 없는 GUI·한글 경로·바로가기 검사를 수행했습니다. 실제 매장 장비 검증과는 다릅니다.' \
@@ -90,6 +96,6 @@ jobs:
           fi
           gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" \
             "$release/K99-V3-Verification.exe" "$release"/K99-V3-Portable-win-x64-*.zip \
-            "$release/K99-V3-Education.pdf" "$release/SHA256SUMS.txt" "$release/build-info.json" \
+            "$release/K99-V3-Education.pdf" "$release/K99-V3-PC-Guide.pdf" "$release/SHA256SUMS.txt" "$release/build-info.json" \
             "$release/K99-update.json" "$release/K99-auto-update.json" "$release/latest.yml"
           gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest

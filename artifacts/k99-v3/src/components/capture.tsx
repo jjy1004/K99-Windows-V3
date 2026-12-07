@@ -325,9 +325,6 @@ export function CaptureStudio({ order, initial, footKey, open, onClose, onComple
         <DialogDescription className="sr-only">세탁물 촬영 및 저장</DialogDescription>
         <p className="px-4 py-1.5 bg-white/5 text-xs" data-testid="capture-kind-status">{target.kind === "comparison" ? "완성·세탁 후 사진 → 세탁전후사진 폴더" : "접수·세탁 전 사진 → 고객세탁사진 폴더"} · 3/C/F7/F9 촬영 · 1/A/F6 확대 · 2/B/F8 다음 품목 · 기본키 우선</p>
         <CaptureInputSignal open={open} />
-        {open && onComplete && initial.kind !== "comparison" && <CaptureCompletionControl order={order}
-          canFinish={() => queued.current === 0 && readingFiles.current === 0}
-          setFinishing={value => { finishing.current = value; }} onComplete={onComplete} />}
         <div className="flex items-center gap-3 px-4 h-12 border-b border-white/10 text-[12.5px]">
           <span className="num text-[hsl(var(--brass))]">{order.number}</span>
           <span>{order.customerName}</span>
@@ -398,7 +395,10 @@ export function CaptureStudio({ order, initial, footKey, open, onClose, onComple
               <button className="p-2 rounded-full hover:bg-white/10 disabled:opacity-30" disabled={zoom >= 4} onClick={zoomIn} data-testid="button-zoom-in"><ZoomIn className="w-[18px] h-[18px]" /></button>
               <button onClick={shoot} disabled={camState !== "live" || save.isPending} data-testid="button-shoot" aria-label="사진 촬영 · 기본 F7 / F9"
                 className="mx-2 w-14 h-14 rounded-full bg-[hsl(40_30%_96%)] ring-4 ring-white/25 text-[hsl(222_34%_14%)] grid place-items-center active:scale-90 transition-transform disabled:opacity-40"><Camera className="w-[18px] h-[18px]" /><span className="text-[12px] leading-none">촬영</span></button>
-              <button className="px-3 py-2 rounded-full hover:bg-white/10 text-[12px] inline-flex items-center gap-1.5 whitespace-nowrap" onClick={next} data-testid="button-next-item"><SkipForward className="w-[18px] h-[18px]" />다음 품목</button>
+              <button className="k99-studio-next inline-flex items-center justify-center gap-2 rounded-lg border-2 border-white/40 px-3 py-3 text-xl font-bold hover:bg-white/10" onClick={next} data-testid="button-next-item"><SkipForward aria-hidden="true" className="h-8 w-8 shrink-0" />다음 품목</button>
+              {open && onComplete && initial.kind !== "comparison" && <CaptureCompletionControl order={order}
+                canFinish={() => queued.current === 0 && readingFiles.current === 0}
+                setFinishing={value => { finishing.current = value; }} onComplete={onComplete} />}
             </div>
           </div>
             <section className="k99-studio-photos" data-testid="studio-photos">

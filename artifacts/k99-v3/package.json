@@ -80,6 +80,7 @@
   },
   "dependencies": {
     "@e965/xlsx": "0.20.3",
-    "@workspace/k99-core": "workspace:*"
+    "@workspace/k99-core": "workspace:*",
+    "jspdf": "^4.2.1"
   }
 }

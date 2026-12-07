@@ -110,9 +110,16 @@ export function saveComparison(orderId: string, input: ComparisonInput, runtime:
       }
       const item = order.items.find(i => i.id === input.itemId);
       if (!item) throw fail("현재 접수의 세탁물 품목을 선택해 주세요.");
-      if (input.draft.beforePhotoId === input.draft.afterPhotoId) throw fail("세탁 전·후는 서로 다른 사진을 선택해 주세요.");
+      if (!input.draft.beforePhotoId && !input.draft.afterPhotoId) throw fail("사진을 한 장 이상 선택해 주세요.");
+      if (input.draft.beforePhotoId && input.draft.beforePhotoId === input.draft.afterPhotoId) throw fail("세탁 전·후는 서로 다른 사진을 선택해 주세요.");
+      if ((input.draft.layout === "before" && !input.draft.beforePhotoId) ||
+          (input.draft.layout === "after" && !input.draft.afterPhotoId))
+        throw fail("전체로 표시할 사진을 선택해 주세요.");
       const sources = comparisonSources(orderId);
       for (const id of [input.draft.beforePhotoId, input.draft.afterPhotoId]) {
+        // 파일 선택 창에서 사용자가 읽은 사진은 편집 중 브라우저에만 보관한다.
+        // 원본을 등록·이동·복사하지 않고 검증된 결과 PNG만 새 파일로 저장한다.
+        if (!id || /^local:[0-9a-f-]{36}$/i.test(id)) continue;
         if (!sources.some(p => p.id === id)) throw fail("같은 고객의 격리되지 않은 원본 사진을 선택해 주세요.", 409);
         getPhoto(id);
       }

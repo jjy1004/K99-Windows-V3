@@ -118,6 +118,11 @@ export default function HelpPage() {
         }
       />
 
+      <div className="flex flex-wrap gap-2" aria-label="매뉴얼 PDF 다운로드">
+        <a className={btn} href={base() + "manuals/K99-PC-Guide.pdf"} download="K99-V3-PC-설치실행-안내.pdf" data-testid="download-pc-guide-pdf">PC 설치·실행 안내 PDF 받기</a>
+        <a className={btn} href={base() + "manuals/K99-Education-Complete.pdf"} download="K99-V3-전체목차-리뉴얼-통합매뉴얼.pdf" data-testid="download-complete-manual-pdf">전체 목차·통합 매뉴얼 PDF 받기</a>
+      </div>
+
       {index && (
         <div className="flex flex-wrap items-center gap-2 text-[15px] text-muted-foreground" data-testid="text-help-folder">
           <FolderOpen className="w-5 h-5" aria-hidden />

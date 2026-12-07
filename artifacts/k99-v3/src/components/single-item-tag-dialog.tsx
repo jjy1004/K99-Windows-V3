@@ -52,18 +52,10 @@ export function SingleItemTagDialog({ initial, onUpdated, onComplete, onClose }:
     const { current } = await currentOrder();
     adopt(current);
     if (!allTagsConfirmed(current.items, progress)) throw new Error("품목 정보가 변경되었거나 미확인 태그가 있습니다. 목록에서 확인해 주세요.");
-    if (current.status === "draft") {
-      try { await update.mutateAsync({ id: current.id, data: { status: "received" } }); }
-      catch (e) {
-        const recovered = await currentOrder();
-        if (recovered.current.status === "draft") throw e;
-        adopt(recovered.current);
-      }
-    }
     const latest = await getWorkspace();
     const saved = latest.orders.find(candidate => candidate.id === initial.id);
-    if (!saved || saved.archivedAt || saved.inspectionErrorAt || !["received", "washing"].includes(saved.status) || !allTagsConfirmed(saved.items, progress))
-      throw new Error("검수 이동 결과를 확인하지 못했습니다. 태그를 재인쇄하지 말고 이동을 다시 시도해 주세요.");
+    if (!saved || !printable(saved) || !allTagsConfirmed(saved.items, progress))
+      throw new Error("현재 발행 상태를 확인하지 못했습니다. 태그를 재인쇄하지 말고 촬영창 열기를 다시 시도해 주세요.");
     client.setQueryData(getGetWorkspaceQueryKey(), latest);
     onComplete(saved);
   };
@@ -86,7 +78,7 @@ export function SingleItemTagDialog({ initial, onUpdated, onComplete, onClose }:
       setConfirmed(progress);
       if (allTagsConfirmed(saved.items, progress)) {
         try { await transfer(progress); }
-        catch (e) { setError(`${errMsg(e)} · 대기열에 전달한 태그를 다시 인쇄하지 말고 검수 이동을 다시 시도해 주세요.`); }
+        catch (e) { setError(`${errMsg(e)} · 대기열에 전달한 태그를 다시 인쇄하지 말고 촬영창 열기를 다시 시도해 주세요.`); }
       } else setNotice("선택 품목의 태그를 인쇄창 없이 대기열에 전달했습니다. 다음 품목을 선택해 주세요.");
     } catch (e) { setError(errMsg(e)); }
     finally { lock.current = false; setBusy(false); }
@@ -151,11 +143,11 @@ export function SingleItemTagDialog({ initial, onUpdated, onComplete, onClose }:
           </>}
         </div>
       </div>
-      {complete && <button type="button" className="chip !h-12 font-bold" disabled={locked} onClick={() => void retryTransfer()} data-testid="button-retry-tag-transfer">전체 발행 완료 · 검수 이동 다시 시도</button>}
+      {complete && <button type="button" className="chip !h-12 font-bold" disabled={locked} onClick={() => void retryTransfer()} data-testid="button-retry-tag-transfer">전체 발행 완료 · 촬영창에서 접수 완료</button>}
       {!loaded && <button type="button" className="chip" onClick={loadConfirmations}>발행 확인 기록 다시 읽기</button>}
       {error && <p role="alert" className="text-destructive" data-testid="text-single-tag-error">{error}</p>}
       {notice && <p role="status">{notice}</p>}
-      <p className="text-sm text-muted-foreground">수량이 여러 점이어도 한 번 누르면 30×60mm 세로 태그 1장만 무인 출력합니다. 전체 품목을 인쇄 대기열에 전달하면 접수 완료 처리 후 세탁 검수로 이동합니다. 실제 출력물은 프린터에서 확인해 주세요.</p>
+      <p className="text-sm text-muted-foreground">수량이 여러 점이어도 한 번 누르면 30×60mm 세로 태그 1장만 무인 출력합니다. 전체 품목 발행 후에도 가접수로 유지되며, 촬영창의 「접수 완료」를 눌러야 세탁 검수로 이동합니다. 실제 출력물은 프린터에서 확인해 주세요.</p>
       <button type="button" className="chip" disabled={busy} onClick={onClose}>닫기</button>
     </DialogContent>
   </Dialog>;
