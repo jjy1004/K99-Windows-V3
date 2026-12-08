@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { randomUUID } from "node:crypto";
 
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), "k99-zone-test-"));
-process.env.K99_DATA_DIR = dir;
+const dir = path.resolve("generated-artifacts", `storage-zone-${randomUUID()}`);
+process.env.NODE_ENV = "test";
+process.env.K99_TEST_DATA_DIR = dir;
 
 const store = await import("./k99-store");
 

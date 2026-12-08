@@ -75,7 +75,14 @@ export async function startVerificationServer(options: Options) {
   ready = true;
   return {
     origin,
-    close: async () => { await closeMobile(); await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve())); },
+    close: async () => {
+      await closeMobile();
+      await new Promise<void>((resolve, reject) => {
+        server.close(error => error ? reject(error) : resolve());
+        server.closeIdleConnections?.();
+        server.closeAllConnections?.();
+      });
+    },
     async verify() {
       const stateHash = () => createHash("sha256").update(JSON.stringify(readState())).digest("hex");
       const before = stateHash();

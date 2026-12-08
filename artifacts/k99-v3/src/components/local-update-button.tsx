@@ -235,9 +235,15 @@ export function LocalUpdateButton() {
           })}
         </ol>}
 
-        {(locked || state === "ready") && !failed && !handoffError && <div className="rounded-xl border-4 border-orange-700 bg-orange-50 p-4 text-orange-950" data-testid="text-update-restart">
+        {locked && !failed && !handoffError && <div className="rounded-xl border-4 border-orange-700 bg-orange-50 p-4 text-orange-950" data-testid="text-update-restart">
           <p className="text-2xl font-black">프로그램이 잠시 꺼졌다가 다시 켜집니다</p>
           <p className="mt-1 text-xl font-bold leading-relaxed">교체가 끝나면 자동으로 다시 실행되어 원래 화면으로 돌아옵니다. 그동안 컴퓨터를 끄지 말고 기다려 주세요. 촬영 버튼(F7·F9)은 잠시 멈춥니다.</p>
+        </div>}
+
+        {state === "ready" && !failed && !handoffError && <div className="rounded-xl border-4 border-emerald-700 bg-emerald-50 p-4 text-emerald-950" data-testid="text-update-manual-ready">
+          <p className="text-2xl font-black">새 버전 파일 준비 완료 · 수동 실행 안내</p>
+          <p className="mt-1 text-xl font-bold leading-relaxed">이 창을 닫고 프로그램을 종료한 뒤, 내려받은 파일의 압축을 새 폴더에 풀어 K99-V3-Verification.exe를 직접 실행해 주세요.</p>
+          {progress.filePath && <p className="mt-2 rounded-lg border border-emerald-800 bg-white px-3 py-2 font-mono text-base font-bold break-all text-slate-900" data-testid="text-update-filepath">{progress.filePath}</p>}
         </div>}
 
         <p className="flex gap-2 rounded-lg border-2 border-slate-700 bg-slate-50 p-3 text-lg font-black text-slate-900" data-testid="text-update-data-safe">

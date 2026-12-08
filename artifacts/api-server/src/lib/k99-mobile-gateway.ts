@@ -62,7 +62,11 @@ export async function startMobileCaptureGateway() {
       if (!ip) throw fail("휴대폰에 연결할 매장 네트워크 주소가 없습니다. PC와 휴대폰을 같은 Wi-Fi에 연결해 주세요.", 409);
       return `http://${ip}:${PORT}`;
     });
-    return () => new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+    return () => new Promise<void>((resolve, reject) => {
+      server.close(error => error ? reject(error) : resolve());
+      server.closeIdleConnections?.();
+      server.closeAllConnections?.();
+    });
   } catch {
     configureMobileEndpoint(() => { throw fail("휴대폰 촬영 연결을 열지 못했습니다. 실행 중인 검증판을 확인하고 Windows 방화벽의 개인 네트워크 허용을 확인해 주세요.", 409); });
     return async () => {};

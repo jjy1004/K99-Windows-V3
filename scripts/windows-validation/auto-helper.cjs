@@ -81,8 +81,18 @@ async function applyJob(jobFile) {
       const stopped = await fetch(job.origin + "/__k99_auto_update/shutdown", { method: "POST",
         headers: { "x-k99-update-control": job.control }, signal: AbortSignal.timeout(5000) });
       if (stopped.status !== 202) throw Error("다른 작업이 진행 중입니다. 작업을 저장하고 마친 뒤 다시 시도해 주세요.");
-      window.set("applying", "진행 중인 저장·촬영 연결의 안전한 종료를 기다리고 있습니다. 강제 종료하지 않습니다.");
-      await until(() => !alive(job.pid), Infinity); // 종료가 수락된 뒤에는 남은 저장을 기다리며 강제 종료·교체하지 않는다.
+      window.set("applying", "진행 중인 저장·촬영 연결의 안전한 종료를 기다리고 있습니다...");
+      try {
+        await until(() => !alive(job.pid), 120); // 최대 18초(120 × 150ms) 안전 종료 대기
+      } catch {
+        window.set("applying", "이전 프로그램 종료가 지연되어 연결을 정리하고 있습니다...");
+        try { process.kill(job.pid); } catch { /* 이미 종료된 경우 무시 */ }
+        try {
+          await until(() => !alive(job.pid), 20); // 강제 정리 후 최대 3초 확인
+        } catch {
+          throw Error("이전 프로그램이 제한 시간(18초) 안에 종료되지 않아 업데이트를 중단했습니다. 기존 프로그램과 데이터는 그대로 보존됩니다. K99를 직접 닫은 뒤 다시 시도해 주세요.");
+        }
+      }
       stoppedOld = true;
       p.checkExe(target, job.previousHash);
       await rename(target, backup); moved = true;

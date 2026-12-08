@@ -35,7 +35,7 @@ function createAutoController({ profileRoot, manifest, stop, origin = "http://12
         });
         return;
       }
-      const mutating = !["GET", "HEAD", "OPTIONS"].includes(req.method) && !String(req.url).startsWith("/api/local-update");
+      const mutating = !["GET", "HEAD", "OPTIONS"].includes(req.method) && !String(req.url).startsWith("/api/local/update/");
       if (stopping && mutating) { res.statusCode = 503; res.end("업데이트를 위해 프로그램을 안전하게 종료하고 있습니다."); return; }
       if (mutating) {
         active++;
