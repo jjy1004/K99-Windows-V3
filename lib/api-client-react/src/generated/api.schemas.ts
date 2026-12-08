@@ -545,6 +545,16 @@ export const LaundryItemAmountClass = {
   premium: 'premium',
 } as const;
 
+export type LaundryItemStorageZone = typeof LaundryItemStorageZone[keyof typeof LaundryItemStorageZone];
+
+
+export const LaundryItemStorageZone = {
+  A: 'A',
+  B: 'B',
+  C: 'C',
+  D: 'D',
+} as const;
+
 export interface LaundryItem {
   id: string;
   /** @minLength 1 */
@@ -565,6 +575,8 @@ export interface LaundryItem {
   note: string;
   material: string;
   color: string;
+  storageZone?: LaundryItemStorageZone;
+  storageZoneUpdatedAt?: string;
 }
 
 export type OrderStatus = typeof OrderStatus[keyof typeof OrderStatus];
@@ -1266,6 +1278,55 @@ export interface Customer {
   visits: number;
   balance: number;
   lastVisit: string;
+}
+
+export interface StorageZoneTarget {
+  /**
+     * @minLength 1
+     * @maxLength 100
+     */
+  receipt: string;
+  /**
+     * @minLength 1
+     * @maxLength 200
+     */
+  item: string;
+}
+
+export type AssignStorageZonesInputZone = typeof AssignStorageZonesInputZone[keyof typeof AssignStorageZonesInputZone];
+
+
+export const AssignStorageZonesInputZone = {
+  A: 'A',
+  B: 'B',
+  C: 'C',
+  D: 'D',
+} as const;
+
+export interface AssignStorageZonesInput {
+  zone: AssignStorageZonesInputZone;
+  /**
+     * @minItems 1
+     * @maxItems 200
+     */
+  items: StorageZoneTarget[];
+}
+
+export type AssignStorageZonesResultZone = typeof AssignStorageZonesResultZone[keyof typeof AssignStorageZonesResultZone];
+
+
+export const AssignStorageZonesResultZone = {
+  A: 'A',
+  B: 'B',
+  C: 'C',
+  D: 'D',
+} as const;
+
+export interface AssignStorageZonesResult {
+  zone: AssignStorageZonesResultZone;
+  updatedCount: number;
+  updatedOrders: Order[];
+  notFound: StorageZoneTarget[];
 }
 
 export interface CatalogItem {

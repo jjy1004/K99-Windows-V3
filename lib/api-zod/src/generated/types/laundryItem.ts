@@ -6,6 +6,7 @@
  * OpenAPI spec version: 3.0.0
  */
 import type { LaundryItemAmountClass } from './laundryItemAmountClass';
+import type { LaundryItemStorageZone } from './laundryItemStorageZone';
 
 export interface LaundryItem {
   id: string;
@@ -27,4 +28,6 @@ export interface LaundryItem {
   note: string;
   material: string;
   color: string;
+  storageZone?: LaundryItemStorageZone;
+  storageZoneUpdatedAt?: string;
 }

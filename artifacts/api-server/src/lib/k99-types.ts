@@ -24,6 +24,8 @@ export interface LaundryItem {
   note: string;
   material: string;
   color: string;
+  storageZone?: "A" | "B" | "C" | "D";
+  storageZoneUpdatedAt?: string;
 }
 export interface Photo {
   id: string;

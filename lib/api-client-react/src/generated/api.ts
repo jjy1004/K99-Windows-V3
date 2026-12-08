@@ -34,6 +34,8 @@ import type {
   AccessRpcResult,
   AccessState,
   AnnotationInput,
+  AssignStorageZonesInput,
+  AssignStorageZonesResult,
   AutoTag,
   AutoTagClaim,
   BackupRecord,
@@ -3004,6 +3006,88 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getCreateOrderMutationOptions(options), queryClient);
+    }
+
+export const getAssignStorageZonesUrl = () => {
+
+
+
+
+  return `/api/orders/storage-zones`
+}
+
+export const assignStorageZones = async (assignStorageZonesInput: AssignStorageZonesInput, options?: Parameters<typeof customFetch>[1]): Promise<AssignStorageZonesResult> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<AssignStorageZonesResult>(getAssignStorageZonesUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(assignStorageZonesInput)
+  }
+);}
+
+
+
+
+
+export const getAssignStorageZonesMutationKey = () => ['assignStorageZones'] as const;
+
+export const getAssignStorageZonesMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof assignStorageZones>>, TError,AssignStorageZonesMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof assignStorageZones>>, TError,AssignStorageZonesMutationVariables, TContext> => {
+
+const mutationKey = getAssignStorageZonesMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof assignStorageZones>>, AssignStorageZonesMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  assignStorageZones(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AssignStorageZonesMutationResult = NonNullable<Awaited<ReturnType<typeof assignStorageZones>>>
+    export type AssignStorageZonesMutationBody = BodyType<AssignStorageZonesInput>
+    export type AssignStorageZonesMutationError = ErrorType<unknown>
+    export type AssignStorageZonesMutationVariables = {data: BodyType<AssignStorageZonesInput>}
+
+    export const useAssignStorageZones = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof assignStorageZones>>, TError,AssignStorageZonesMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof assignStorageZones>>,
+        TError,
+        AssignStorageZonesMutationVariables,
+        TContext
+      > => {
+      return useMutation(getAssignStorageZonesMutationOptions(options), queryClient);
     }
 
 export const getUpdateOrderUrl = (id: string,) => {

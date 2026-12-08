@@ -5,8 +5,9 @@ import { canRestoreKoreanFocus } from "@/lib/korean-input-policy";
 import { useKoreanCompositionTasks } from "@/hooks/use-korean-composition-tasks";
 import { useQueryClient } from "@tanstack/react-query";
 import {
-  Keyboard, Database, HardDrive, Film, PhoneCall, MessagesSquare, Percent, Printer, RotateCw, Save, ShieldAlert, ShieldCheck, Smartphone, Store, Tag,
+  Keyboard, Database, HardDrive, Film, PhoneCall, MessagesSquare, Percent, Printer, QrCode, RotateCw, Save, ShieldAlert, ShieldCheck, Smartphone, Store, Tag,
 } from "lucide-react";
+import { renderZoneQrSheetHtml } from "@workspace/k99-core/tags";
 import {
   getGetBackupStatusQueryKey, getGetWorkspaceQueryKey, useCreateBackup, useGetBackupStatus, useInspectDatabase, useSaveSettings, useVerifyBackup,
   type CompatibilityReport, type MessageSettings, type StoreSettings, type Workspace,
@@ -242,7 +243,21 @@ function PrinterSec({ f, set, busy, onPrinter, exhausted }: SecP & { onPrinter: 
       </div>}
       <div className="flex items-center gap-3 rounded-md border p-3">
         <Tag className="w-5 h-5 text-[hsl(var(--brass))]" />
-        <div className="text-[12.5px]"><b>라벨 폭 30mm</b> 고정 <span className="text-muted-foreground">· 프린터 드라이버의 용지 폭도 30mm로 맞춰 주세요.</span></div>
+        <div className="text-[12.5px]"><b>라벨 폭 30mm · 세로 45mm</b> 단축 규격 <span className="text-muted-foreground">· 프린터 드라이버의 용지 폭도 30mm로 맞춰 주세요.</span></div>
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border bg-muted/25 p-3">
+        <div className="text-[13px]"><b>보관 구역 QR 라벨 (A · B · C · D)</b><span className="block text-muted-foreground">행거·선반에 붙여 두고 의류 태그 스캔 후 1회 스캔해 구역을 일괄 저장합니다.</span></div>
+        <button type="button" className="chip inline-flex items-center gap-1.5" data-testid="button-print-zone-qr-sheet" onClick={() => {
+          const html = renderZoneQrSheetHtml(f.storeName || "K99 스마트 접수");
+          const win = window.open("", "_blank", "width=900,height=1000");
+          if (win) { win.document.open(); win.document.write(html); win.document.close(); }
+          else {
+            const blob = new Blob([html], { type: "text/html;charset=utf-8" });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement("a"); a.href = url; a.download = "K99-보관구역-QR라벨-ABCD.html"; a.click();
+            setTimeout(() => URL.revokeObjectURL(url), 10000);
+          }
+        }}><QrCode className="w-4 h-4" />A·B·C·D 구역 QR 인쇄</button>
       </div>
       <Hint>K99는 프린터 드라이버를 직접 호출하지 않습니다. 실제 출력은 브라우저 인쇄창에서 선택한 프린터를 확인하고 진행하세요. 기존 접수번호와 30mm 라벨 양식은 유지합니다.</Hint>
     </Block>

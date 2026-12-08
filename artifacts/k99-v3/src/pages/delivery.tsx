@@ -61,15 +61,29 @@ export default function DeliveryPage() {
     if (!id || !q.data || focused.current === id) return;
     focused.current = id;
     const target = ready.find(o => o.id === id);
+    const delivered = orders.find(o => o.id === id && o.status === "delivered" && !o.archivedAt);
     if (target) {
-      const index = sortOrders(ready.filter(o => inBucket(o, AGE_BUCKETS[0]!)), st.sort).findIndex(o => o.id === id);
-      patch({ view: "recent", bucket: null, search: "", page: Math.max(0, Math.floor(index / PAGE_SIZE)) });
+      const bucket = AGE_BUCKETS.find(b => inBucket(target, b));
+      if (!bucket || bucket.id === AGE_BUCKETS[0]!.id) {
+        const index = sortOrders(ready.filter(o => inBucket(o, AGE_BUCKETS[0]!)), st.sort).findIndex(o => o.id === id);
+        patch({ view: "recent", bucket: null, search: "", page: Math.max(0, Math.floor(index / PAGE_SIZE)) });
+      } else {
+        const index = sortOrders(ready.filter(o => inBucket(o, bucket)), st.sort).findIndex(o => o.id === id);
+        patch({ view: "recent", bucket: bucket.id, search: "", bpage: Math.max(0, Math.floor(index / PAGE_SIZE)) });
+      }
+      setSelected(id);
+    } else if (delivered) {
+      const index = sortOrders(orders.filter(o => o.status === "delivered" && !o.archivedAt), st.sort).findIndex(o => o.id === id);
+      patch({ view: "history", bucket: null, search: "", page: Math.max(0, Math.floor(index / PAGE_SIZE)) });
+      setSelected(id);
+    } else if (orders.some(o => o.id === id)) {
       setSelected(id);
     }
     const url = new URL(window.location.href);
     url.searchParams.delete("focus");
+    url.searchParams.delete("scannedItem");
     window.history.replaceState(window.history.state, "", url);
-  }, [query, q.data, ready, patch, st.sort]);
+  }, [query, q.data, ready, orders, patch, st.sort]);
 
   useEffect(() => {
     const signature = JSON.stringify([st.search, st.sort, st.view, st.bucket]);

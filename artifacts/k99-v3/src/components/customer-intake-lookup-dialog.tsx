@@ -1,15 +1,18 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { Customer, Order } from "@workspace/api-client-react";
 import { Search } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { customerReceptionLookup } from "@/lib/intake-lookup";
 import { STATUS_LABEL, fmtDate, fmtPhone, won } from "@/lib/k99";
 import { CustomerPendingDetails } from "@/components/customer-pending-details";
+import { useQrScanner } from "@/components/qr-scanner-provider";
 
 /** 읽기 전용 조회. 고객 공통 특이사항 편집은 접수 화면 고객 정보 한 곳에서 한다. */
 export function CustomerIntakeLookupDialog({ customers, orders, unavailable, onClose }: {
   customers: Customer[]; orders: Order[]; unavailable: boolean; onClose: () => void;
 }) {
+  const { registerLookupDialog } = useQrScanner();
+  useEffect(() => registerLookupDialog(onClose), [registerLookupDialog, onClose]);
   const [input, setInput] = useState(""), [query, setQuery] = useState(""), [searched, setSearched] = useState(false);
   const [target, setTarget] = useState<{ id: string; number?: string } | null>(null);
   const [limit, setLimit] = useState(40);

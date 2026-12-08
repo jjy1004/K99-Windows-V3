@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ClipboardCheck, TriangleAlert, Archive } from "lucide-react";
 import { isArchiveExpired } from "@workspace/k99-core/policies";
-import { useLocation } from "wouter";
+import { useLocation, useSearch } from "wouter";
 import type { Order } from "@workspace/api-client-react";
 import { useWorkspace } from "@/hooks/use-k99";
 import { LoadState, PageTitle } from "@/components/shell";
@@ -26,6 +26,7 @@ export default function InspectionPage() {
   const [st, patch] = usePageState<{ tab: Tab; sort: SortKey; search: string; page: number }>("inspection", { tab: "active", sort: "date", search: "", page: 0 });
   const [selected, setSelected] = useState<string | null>(null);
   const [archiveNow, setArchiveNow] = useState(Date.now);
+  const query = useSearch(), focused = useRef("");
   useEffect(() => {
     if (st.tab !== "archive") return;
     const tick = () => setArchiveNow(Date.now());
@@ -57,6 +58,21 @@ export default function InspectionPage() {
     if (i >= 0) patch({ page: Math.floor(i / PAGE_SIZE) });
   }, [st.search, st.sort, st.tab, sorted, patch]);
   useEffect(() => { if (q.data && st.page > pages - 1) patch({ page: pages - 1 }); }, [q.data, pages, st.page, patch]);
+  useEffect(() => {
+    const id = new URLSearchParams(query).get("focus");
+    if (!id || !q.data || focused.current === id) return;
+    focused.current = id;
+    const nextTab: Tab = lists.active.some(o => o.id === id) ? "active"
+      : lists.error.some(o => o.id === id) ? "error"
+      : lists.archive.some(o => o.id === id) ? "archive" : st.tab;
+    const index = sortOrders(lists[nextTab], st.sort).findIndex(o => o.id === id);
+    if (index >= 0) patch({ tab: nextTab, search: "", page: Math.floor(index / PAGE_SIZE) });
+    if (q.data.orders.some(o => o.id === id)) setSelected(id);
+    const url = new URL(window.location.href);
+    url.searchParams.delete("focus");
+    url.searchParams.delete("scannedItem");
+    window.history.replaceState(window.history.state, "", url);
+  }, [query, q.data, lists, st.tab, st.sort, patch]);
 
   if (q.isLoading) return <LoadState />;
   if (q.isError || !q.data) return <LoadState error onRetry={() => q.refetch()} />;

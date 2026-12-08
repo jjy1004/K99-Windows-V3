@@ -6,6 +6,7 @@ import { issueTagUnits } from "./k99-tag-issues";
 import { autoTagFilePath } from "./k99-tags";
 import { runDesktopScript } from "./k99-desktop";
 import { SILENT_TAG_SCRIPT } from "./k99-tag-silent-script";
+import { completeTagPng } from "./k99-tag-png";
 import { fail } from "./k99-types";
 import type { SilentTagInput, SilentTagResult } from "@workspace/api-zod";
 
@@ -18,7 +19,7 @@ export function validateSilentTagPages(pages: readonly string[]): Buffer[] {
     totalBytes += image.length;
     if (image.length < 33 || image.length > 400000 || totalBytes > 32 * 1024 * 1024
       || !image.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
-      || image.toString("ascii", 12, 16) !== "IHDR" || image.readUInt32BE(16) !== 354 || image.readUInt32BE(20) !== 709)
+      || image.toString("ascii", 12, 16) !== "IHDR" || image.readUInt32BE(16) !== 354 || image.readUInt32BE(20) !== 709 || !completeTagPng(image))
       throw fail("30mm 세로 태그 이미지 크기·형식·용량을 확인해 주세요.");
     return image;
   });
@@ -61,6 +62,7 @@ export async function printAutoTagSilently(id: string, input: SilentTagInput,
       : { state: "uncertain", message: "이미 출력 시도 기록이 있습니다. 중복 출력 방지를 위해 다시 보내지 않았습니다. 프린터와 인쇄 대기열을 확인해 주세요." };
   }
   let temporary: string | undefined;
+  let invoked = false;
   let result: SilentTagResult;
   try {
     temporary = fs.mkdtempSync(path.join(os.tmpdir(), "k99-label-"));
@@ -70,14 +72,20 @@ export async function printAutoTagSilently(id: string, input: SilentTagInput,
       fs.writeFileSync(file, image, { flag: "wx", mode: 0o600 });
       return [file];
     });
+    invoked = true;
     const raw = JSON.parse(await (options.run ?? runDesktopScript)(SILENT_TAG_SCRIPT,
       { silent: true, printer: typeof state.settings.labelPrinter === "string" ? state.settings.labelPrinter.trim() : "", pages: files })) as SilentTagResult;
     if (!["submitted", "failed", "uncertain", "not-installed"].includes(raw.state) || typeof raw.message !== "string") throw new Error();
     result = raw;
   } catch {
-    result = { state: "uncertain", message: "태그 출력 결과를 확인하지 못했습니다. 사진·태그 문서는 보존되며 인쇄창을 열거나 자동 재출력하지 않습니다. 프린터를 확인해 주세요." };
+    result = invoked
+      ? { state: "uncertain", message: "태그 출력 결과를 확인하지 못했습니다. 사진·태그 문서는 보존되며 인쇄창을 열거나 자동 재출력하지 않습니다. 프린터를 확인해 주세요." }
+      : { state: "failed", message: "태그 임시 이미지를 준비하지 못해 프린터로 보내지 않았습니다. 임시 폴더 권한·디스크 여유 공간을 확인해 주세요." };
   } finally {
-    if (temporary) fs.rmSync(temporary, { recursive: true, force: true });
+    if (temporary) {
+      try { fs.rmSync(temporary, { recursive: true, force: true }); }
+      catch { console.warn("K99 태그 임시 이미지 정리 실패 · 출력 결과 기록은 보존합니다."); }
+    }
   }
   fs.writeFileSync(marker, JSON.stringify({ state: result.state, message: result.message, units: options.pageUnits ?? images.map((_, i) => i + 1), updatedAt: new Date().toISOString() }), { mode: 0o600 });
   return result;

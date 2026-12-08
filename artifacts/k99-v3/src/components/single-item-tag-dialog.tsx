@@ -90,7 +90,7 @@ export function SingleItemTagDialog({ initial, onUpdated, onComplete, onClose }:
   return <Dialog open onOpenChange={open => { if (!open && !busy) onClose(); }}>
     <DialogContent className="k99-single-item-tags max-w-3xl bg-card">
       <DialogTitle>품목별 태그 발행</DialogTitle>
-      <DialogDescription>{order.customerName} · {order.number} · 첫 품목이 바로 선택됩니다. 색상·소재는 선택 사항이며 비워 두어도 30×60mm 세로 태그 1장을 발행할 수 있습니다.</DialogDescription>
+      <DialogDescription>{order.customerName} · {order.number} · 첫 품목이 바로 선택됩니다. 색상·소재는 선택 사항이며 비워 두어도 30×45mm 세로 태그 1장을 발행할 수 있습니다.</DialogDescription>
       <p className="text-lg font-bold" data-testid="text-tag-progress">발행 완료 {units.filter(unit => unit.state === "submitted").length} / {order.items.reduce((sum, row) => sum + row.quantity, 0)}장</p>
       <div className="grid gap-4 md:grid-cols-2">
         <div className="space-y-2" aria-label="발행할 세탁물 품목">

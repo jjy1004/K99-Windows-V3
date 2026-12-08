@@ -1,0 +1,46 @@
+import assert from "node:assert/strict";
+import { renderTagHtml, renderZoneQrSheetHtml, tagQrPayload, zoneQrPayload } from "@workspace/k99-core/tags";
+import { keyEventToAscii, parseQrScanPayload } from "./qr-scanner";
+
+// 1) Xprinter 30×45mm 태그 규격 검증
+const order = {
+  number: "20261207033",
+  customerName: "한미송",
+  customerPhone: "010-1234-5678",
+  items: [{ id: "item-1", name: "듀엘경량점퍼(검정)", quantity: 1, material: "나일론", color: "검정" }],
+};
+const html = renderTagHtml(order, { storeName: "K99 과천매장", labelPrinter: "Xprinter XP-TT374B", tagMode: "generate-only" });
+assert.ok(html.includes("@page{size:30mm 45mm;margin:0}"), "30×45mm 페이지 규격");
+assert.ok(html.includes("한미송 님"), "[이름] 님 표기");
+assert.ok(!html.includes("5678"), "휴대전화 뒷 4자리 제거");
+assert.ok(html.includes('width="18mm" height="18mm"'), "QR 크기 18mm 유지");
+assert.ok(html.includes("20261207033") && html.includes("듀엘경량점퍼(검정)"), "접수번호·품목명 포함");
+assert.equal(tagQrPayload(order, order.items[0]!), '{"receipt":"20261207033","item":"item-1"}');
+
+// 2) A·B·C·D 구역 QR 시트 검증
+const sheet = renderZoneQrSheetHtml("K99 과천매장");
+for (const zone of ["A", "B", "C", "D"] as const) {
+  assert.ok(sheet.includes(`${zone}구역`), `${zone}구역 표시`);
+  assert.equal(zoneQrPayload(zone), `{"zone":"${zone}"}`);
+}
+
+// 3) NETUM QR 파서 검증
+assert.deepEqual(parseQrScanPayload('{"receipt":"20261207033","item":"item-1"}'), {
+  kind: "garment", receipt: "20261207033", item: "item-1", raw: '{"receipt":"20261207033","item":"item-1"}',
+});
+assert.deepEqual(parseQrScanPayload('{"zone":"b"}'), { kind: "zone", zone: "B", raw: '{"zone":"b"}' });
+assert.deepEqual(parseQrScanPayload("K99-ZONE-C"), { kind: "zone", zone: "C", raw: "K99-ZONE-C" });
+assert.deepEqual(parseQrScanPayload("D구역"), { kind: "zone", zone: "D", raw: "D구역" });
+assert.equal(parseQrScanPayload("A"), null, "기본 모드에서는 단독 A 문자를 일반 입력으로 유지");
+assert.deepEqual(parseQrScanPayload("A", { allowBareZone: true }), { kind: "zone", zone: "A", raw: "A" });
+assert.equal(parseQrScanPayload("홍길동"), null);
+
+// 4) 한글 IME Process 상태에서 e.code ASCII 복원 검증
+assert.equal(keyEventToAscii({ key: "Process", code: "BracketLeft", shiftKey: true }), "{");
+assert.equal(keyEventToAscii({ key: "Process", code: "Quote", shiftKey: true }), '"');
+assert.equal(keyEventToAscii({ key: "Process", code: "KeyR", shiftKey: false }), "r");
+assert.equal(keyEventToAscii({ key: "Process", code: "Semicolon", shiftKey: true }), ":");
+assert.equal(keyEventToAscii({ key: "Process", code: "Digit3", shiftKey: false }), "3");
+assert.equal(keyEventToAscii({ key: "Process", code: "BracketRight", shiftKey: true }), "}");
+
+console.log("통과: 30×45mm 태그 규격 · A~D 구역 QR 시트 · NETUM QR 파서 · 한글 IME ASCII 복원");

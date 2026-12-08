@@ -1,18 +1,20 @@
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { useWorkspace, useRefresh } from "@/hooks/use-k99";
 import { errMsg, fmtPhone, STATUS_LABEL, won } from "@/lib/k99";
-import { useUpdateOrder } from "@workspace/api-client-react";
+import { useOpenOrderPhotoFolder, useUpdateOrder } from "@workspace/api-client-react";
 import { useToast } from "@/hooks/use-toast";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { MessageDialog } from "@/components/message-dialog";
 import { CaptureSetupDialog, CaptureStudio, type CaptureTarget } from "@/components/capture";
 import { OrderPaymentBadge } from "@/components/order-payment";
 import { InspectionMessageComposer } from "@/components/inspection-message-composer";
 import { DeliveryMessageComposer } from "@/components/delivery-message-composer";
-import { Camera } from "lucide-react";
+import { Camera, CheckCircle2, FolderOpen } from "lucide-react";
 import { ComparisonDialog } from "@/components/comparison-dialog";
 import { ManualTagNumbers } from "@/components/manual-tag-numbers";
 import { OrderPaymentEditor } from "@/components/order-payment-editor";
+import { useQrScanner } from "@/components/qr-scanner-provider";
+import { ZONE_STYLE } from "@/lib/qr-scanner";
 
 export function CustomerCaution({ note, testId = "customer-card-caution" }: { note: string; testId?: string }) {
   return <div className="rounded-md border border-[hsl(var(--brass))] bg-accent p-3 text-[hsl(30_60%_24%)]" data-testid={testId}>
@@ -28,10 +30,26 @@ export function CustomerOrderDialog({ orderId, onClose, inspection = false, allo
   const [message, setMessage] = useState(false);
   const [delivery, setDelivery] = useState<boolean | null>(null);
   const [comparison, setComparison] = useState(false);
-  const update = useUpdateOrder(), refresh = useRefresh(), { toast } = useToast();
+  const [folderBusy, setFolderBusy] = useState(false);
+  const update = useUpdateOrder(), folder = useOpenOrderPhotoFolder(), refresh = useRefresh(), { toast } = useToast();
+  const { registerActiveOrderDialog, getOrderScanCheck, clearOrderScanCheck } = useQrScanner();
+  useEffect(() => registerActiveOrderDialog(orderId), [registerActiveOrderDialog, orderId]);
   const order = q.data?.orders.find(o => o.id === orderId);
   const customer = q.data?.customers.find(c => c.id === order?.customerId);
+  const scanCheck = getOrderScanCheck(orderId);
+  const totalPieces = order ? order.items.reduce((sum, i) => sum + i.quantity, 0) : 0;
+  const remainingPieces = scanCheck ? Math.max(0, totalPieces - scanCheck.totalScanned) : totalPieces;
   const workflowMessage = inspection || order?.status === "ready" || order?.status === "delivered";
+  const openPhotoFolder = async () => {
+    if (!order || folderBusy) return;
+    setFolderBusy(true);
+    try {
+      const r = await folder.mutateAsync({ id: order.id });
+      const ok = r.state === "opened" || r.state === "prepared";
+      toast({ variant: ok ? "default" : "destructive", title: ok ? "사진 폴더를 열었습니다" : r.state === "local-required" ? "매장 PC에서만 열 수 있습니다" : "사진 폴더를 열지 못했습니다", description: r.message });
+    } catch (e) { toast({ variant: "destructive", title: "사진 폴더를 열지 못했습니다", description: errMsg(e) }); }
+    finally { setFolderBusy(false); }
+  };
   if (comparison && order) return <ComparisonDialog order={order} onClose={() => setComparison(false)} />;
   return <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
     <DialogContent className="w-[96vw] max-w-[1080px] max-h-[90dvh] gap-3 overflow-y-auto bg-card p-4 sm:p-5">
@@ -50,11 +68,40 @@ export function CustomerOrderDialog({ orderId, onClose, inspection = false, allo
             </aside>
             <section className="min-w-0 space-y-3">
               <div><p className="text-[12px] text-muted-foreground">접수번호 · {STATUS_LABEL[order.status]}</p><p className="num text-[14px] font-semibold">{order.manualTag ? `수기 접수번호 ${order.manualTag.customerNumber}` : order.number}</p></div>
+              {scanCheck && scanCheck.totalScanned > 0 && (
+                <div
+                  role="status"
+                  data-testid="banner-order-scan-check"
+                  className={`flex flex-wrap items-center justify-between gap-2 rounded-lg border-2 p-2.5 text-sm font-bold ${
+                    remainingPieces === 0
+                      ? "border-emerald-700 bg-emerald-50 text-emerald-950"
+                      : "border-blue-800 bg-blue-50 text-blue-950"
+                  }`}
+                >
+                  <span className="inline-flex items-center gap-1.5">
+                    <CheckCircle2 className="h-4 w-4 shrink-0" />
+                    {remainingPieces === 0
+                      ? `전체 ${totalPieces}벌 모두 확인 완료`
+                      : `전체 ${totalPieces}벌 중 ${scanCheck.totalScanned}벌 확인, ${remainingPieces}벌 남음`}
+                  </span>
+                  <button type="button" className="chip !min-h-8 !px-2 !text-xs" onClick={() => clearOrderScanCheck(order.id)}>초기화</button>
+                </div>
+              )}
               <table className="kg-price w-full" data-testid="table-item-prices"><thead><tr className="text-muted-foreground border-b"><th className="text-left font-medium">품목</th><th className="text-right font-medium">단가</th><th className="text-right font-medium">수량</th><th className="text-right font-medium">소계</th></tr></thead>
-                <tbody className="divide-y">{order.items.map(item => <tr key={item.id} data-testid={`row-item-${item.id}`}>
-                  <td className="break-words">{item.name}<ManualTagNumbers order={order} item={item} />{item.note && <span className="block text-[11.5px] text-muted-foreground">{item.note}</span>}</td>
+                <tbody className="divide-y">{order.items.map(item => {
+                  const zoneStyle = item.storageZone ? ZONE_STYLE[item.storageZone] : null;
+                  const scannedForItem = scanCheck?.byItem[item.id] ?? 0;
+                  return <tr key={item.id} data-testid={`row-item-${item.id}`}>
+                  <td className="break-words">
+                    <span className="inline-flex flex-wrap items-center gap-1.5">
+                      <span>{item.name}</span>
+                      {zoneStyle && <span data-testid={`badge-zone-${item.id}`} className={`inline-flex items-center rounded border px-1.5 py-0.5 text-[11px] font-extrabold ${zoneStyle.badge}`}>{zoneStyle.label}</span>}
+                      {scannedForItem > 0 && <span className="inline-flex items-center rounded bg-emerald-700 px-1.5 py-0.5 text-[11px] font-bold text-white">확인 {scannedForItem}/{item.quantity}</span>}
+                    </span>
+                    <ManualTagNumbers order={order} item={item} />{item.note && <span className="block text-[11.5px] text-muted-foreground">{item.note}</span>}
+                  </td>
                   <td className="text-right num">{won(item.price)}</td><td className="text-right num">{item.quantity}</td><td className="text-right num font-semibold">{won(item.price * item.quantity)}</td>
-                </tr>)}</tbody></table>
+                </tr>; })}</tbody></table>
               <p className="text-right text-[16px] font-semibold num">{won(order.total)}</p>
               <OrderPaymentBadge order={order} />
               {allowPaymentChange && <OrderPaymentEditor key={order.id} order={order} />}
@@ -65,7 +112,11 @@ export function CustomerOrderDialog({ orderId, onClose, inspection = false, allo
                   onError: e => toast({ variant: "destructive", title: "배달 여부 저장 실패", description: errMsg(e) }),
                 });
               }}>배달 구분 저장</button></div>
-              <div className="flex flex-wrap gap-2">{!workflowMessage && <button className="chip" onClick={() => setMessage(true)}>안내 문구</button>}<button className="chip" onClick={() => setSetup(true)} data-testid="button-order-comparison-capture">완성·추가 촬영</button></div>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" className="chip inline-flex items-center gap-1.5" disabled={folderBusy} onClick={openPhotoFolder} data-testid="button-order-photo-folder"><FolderOpen className="h-4 w-4 text-amber-900" />{folderBusy ? "여는 중" : "사진 열기"}</button>
+                {!workflowMessage && <button className="chip" onClick={() => setMessage(true)}>안내 문구</button>}
+                <button className="chip" onClick={() => setSetup(true)} data-testid="button-order-comparison-capture">완성·추가 촬영</button>
+              </div>
               {!inspection && (order.status === "ready" || order.status === "delivered") && <button type="button" className="chip inline-flex items-center justify-center gap-2 !min-h-10 w-full" onClick={() => setComparison(true)} data-testid="button-open-before-after"><Camera className="h-4 w-4" />세탁 전후 촬영</button>}
               {order.note && <div className="rounded-md border p-3 text-[12px]"><p className="mb-1 text-muted-foreground">접수 당시 메모</p><p className="whitespace-pre-wrap break-words">{order.note}</p></div>}
             </section>

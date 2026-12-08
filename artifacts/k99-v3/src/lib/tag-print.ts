@@ -7,7 +7,7 @@ export function printTagDocument(html: string): Promise<void> {
     const previousFocus = document.activeElement as HTMLElement | null;
     frame.title = "30mm 세탁 태그 인쇄";
     frame.setAttribute("sandbox", "allow-same-origin allow-modals");
-    Object.assign(frame.style, { position: "fixed", left: "-10000px", top: "0", width: "30mm", height: "60mm", border: "0", opacity: "0", pointerEvents: "none" });
+    Object.assign(frame.style, { position: "fixed", left: "-10000px", top: "0", width: "30mm", height: "45mm", border: "0", opacity: "0", pointerEvents: "none" });
     const release = () => {
       frame.remove();
       if (previousFocus?.isConnected && typeof previousFocus.focus === "function") previousFocus.focus({ preventScroll: true });

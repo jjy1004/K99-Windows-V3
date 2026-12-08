@@ -264,6 +264,29 @@ export function updateOrder(id: string, update: Partial<Pick<Order, "items" | "s
     return order;
   });
 }
+/** QR 스캔 대기 목록의 의류 품목들에 A·B·C·D 보관 구역을 일괄 저장한다. 금액·결제·사진·상태는 변경하지 않는다. */
+export function assignStorageZones(zone: "A" | "B" | "C" | "D", targets: { receipt: string; item: string }[]) {
+  return transaction(state => {
+    const now = new Date().toISOString();
+    const touchedOrders = new Map<string, Order>();
+    const notFound: { receipt: string; item: string }[] = [];
+    let updatedCount = 0;
+    for (const target of targets) {
+      const receipt = target.receipt.trim();
+      const itemKey = target.item.trim();
+      const order = state.orders.find(o => !o.archivedAt && (o.number === receipt || o.id === receipt));
+      if (!order) { notFound.push(target); continue; }
+      const item = order.items.find(i => i.id === itemKey) ?? order.items.find(i => i.name === itemKey);
+      if (!item) { notFound.push(target); continue; }
+      item.storageZone = zone;
+      item.storageZoneUpdatedAt = now;
+      touchedOrders.set(order.id, order);
+      updatedCount++;
+    }
+    if (!updatedCount) throw fail("일치하는 접수·품목을 찾지 못해 보관 구역을 저장하지 않았습니다.", 404);
+    return { zone, updatedCount, updatedOrders: [...touchedOrders.values()], notFound };
+  });
+}
 /** 상태만 복구한다. 기존 완성일·원장·방문수·정액권 재정산을 하지 않는다. */
 export function restoreDelivery(id: string, expectedDeliveredAt: string, expectedEventId: string) {
   return transaction(state => {

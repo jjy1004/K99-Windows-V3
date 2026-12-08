@@ -17,6 +17,7 @@ import HelpPage from "@/pages/help";
 import { useTrackNavigation } from "@/hooks/use-k99-nav";
 import { AccessGate } from "@/components/access/AccessGate";
 import { DesktopInstallerGuard } from "@/components/desktop-installer-guard";
+import { QrScannerProvider } from "@/components/qr-scanner-provider";
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { refetchOnWindowFocus: false, retry: 1 } } });
 
@@ -25,20 +26,22 @@ function Router() {
   useTrackNavigation();
   if (loc === "/customer-display") return <CustomerDisplay />;
   return (
-    <Shell>
-      <RoutedErrorBoundary>
-        <Switch>
-          <Route path="/" component={IntakePage} />
-          <Route path="/inspection" component={InspectionPage} />
-          <Route path="/delivery" component={DeliveryPage} />
-          <Route path="/recent-deliveries" component={RecentDeliveriesPage} />
-          <Route path="/management" component={ManagementPage} />
-          <Route path="/help" component={HelpPage} />
-          <Route path="/settings" component={SettingsPage} />
-          <Route component={NotFound} />
-        </Switch>
-      </RoutedErrorBoundary>
-    </Shell>
+    <QrScannerProvider>
+      <Shell>
+        <RoutedErrorBoundary>
+          <Switch>
+            <Route path="/" component={IntakePage} />
+            <Route path="/inspection" component={InspectionPage} />
+            <Route path="/delivery" component={DeliveryPage} />
+            <Route path="/recent-deliveries" component={RecentDeliveriesPage} />
+            <Route path="/management" component={ManagementPage} />
+            <Route path="/help" component={HelpPage} />
+            <Route path="/settings" component={SettingsPage} />
+            <Route component={NotFound} />
+          </Switch>
+        </RoutedErrorBoundary>
+      </Shell>
+    </QrScannerProvider>
   );
 }
 

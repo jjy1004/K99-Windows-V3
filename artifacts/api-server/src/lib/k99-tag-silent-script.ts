@@ -1,7 +1,7 @@
 /** 라벨 전용 Windows 인쇄. 표준 인쇄 대화상자·기본 프린터 변경·키 입력은 사용하지 않는다. */
 export const INTERACTIVE_TAG_PORT = String.raw`(?:^|,)\s*(?:FILE|PORTPROMPT|PROMPT|XPSPort|NUL|SHRFAX):?\s*(?:,|$)`;
 export const VIRTUAL_TAG_DRIVER = String.raw`PDF|XPS|OneNote|Fax`;
-export const XPRINTER_TAG_PRINTER = String.raw`Xprinter|XP[-_ ]?TT374B`;
+export const XPRINTER_TAG_PRINTER = String.raw`Xprinter|XP[\s_-]*TT374B`;
 export const SUPPORTED_TAG_PRINTER = `${XPRINTER_TAG_PRINTER}|TSC`;
 export const SILENT_TAG_SCRIPT = String.raw`$ErrorActionPreference="Stop"
 [Console]::OutputEncoding=[Text.Encoding]::UTF8
@@ -14,17 +14,21 @@ try {
  $installed=@([System.Drawing.Printing.PrinterSettings]::InstalledPrinters)
   $devices=@(Get-CimInstance -ClassName Win32_Printer -ErrorAction Stop)
   $selected=([string]$job.printer).Trim()
-  $exact=@($installed | Where-Object {$selected -and $_ -eq $selected})
+  $preferred=if($selected -imatch '${XPRINTER_TAG_PRINTER}'){'${XPRINTER_TAG_PRINTER}'}elseif($selected -imatch 'TSC'){'TSC'}else{'${SUPPORTED_TAG_PRINTER}'}
+  function Normalize-LabelName([string]$value){return (($value.Normalize([Text.NormalizationForm]::FormC).Trim()) -replace '\s+',' ')}
+  $exact=@($installed | Where-Object {$selected -and (Normalize-LabelName $_) -eq (Normalize-LabelName $selected)})
+ if($exact.Count -gt 1){@{state="failed";message="같은 이름으로 구분되는 라벨 프린터가 여러 대입니다. Windows 장치 이름을 구분해 주세요. 임의 장치로 출력하지 않았습니다."}|ConvertTo-Json -Compress;exit}
  if($exact.Count -eq 1){$printer=$exact[0]}else{
-   $preferred=if($selected -imatch '${XPRINTER_TAG_PRINTER}'){'${XPRINTER_TAG_PRINTER}'}elseif($selected -imatch 'TSC'){'TSC'}else{'${SUPPORTED_TAG_PRINTER}'}
    $candidates=@($devices | Where-Object {
     ($installed -contains $_.Name) -and
     (($_.Name -imatch '${SUPPORTED_TAG_PRINTER}') -or ($_.DriverName -imatch '${SUPPORTED_TAG_PRINTER}')) -and
+    (($_.Name+" "+$_.DriverName) -imatch $preferred) -and
     ![string]::IsNullOrWhiteSpace([string]$_.PortName) -and
     ($_.PortName -inotmatch '${INTERACTIVE_TAG_PORT}') -and
-    ($_.DriverName -inotmatch '${VIRTUAL_TAG_DRIVER}') -and !$_.WorkOffline
+    ($_.DriverName -inotmatch '${VIRTUAL_TAG_DRIVER}')
    } | Sort-Object @{Expression={if(($_.Name+" "+$_.DriverName) -imatch $preferred){0}else{1}}},@{Expression={if($_.Default){0}else{1}}},Name)
    if($candidates.Count -eq 0){@{state="not-installed";message="설치된 실제 Xprinter/TSC 라벨 프린터를 찾지 못했습니다. 프린터 이름·USB 연결·드라이버를 확인하세요. 다른 종류의 프린터나 인쇄창으로 대체하지 않았습니다."}|ConvertTo-Json -Compress;exit}
+   if($candidates.Count -gt 1){@{state="failed";message="선택한 종류의 라벨 프린터가 여러 대입니다. 사용할 Windows 장치 이름을 매장 설정의 프린터 이름과 같게 지정해 주세요. 기본 프린터나 임의 장치로 대체하지 않았습니다."}|ConvertTo-Json -Compress;exit}
    $printer=$candidates[0].Name
  }
   $status=$devices | Where-Object {$_.Name -eq $printer}
@@ -32,7 +36,10 @@ try {
   if([string]::IsNullOrWhiteSpace([string]$status.PortName) -or $status.PortName -imatch '${INTERACTIVE_TAG_PORT}' -or $status.DriverName -imatch '${VIRTUAL_TAG_DRIVER}'){
   @{state="failed";message="파일 저장·가상 프린터 포트는 무인 태그 출력에 사용할 수 없습니다. 라벨 프린터의 실제 USB·네트워크 포트를 확인하세요. 인쇄창이나 파일 저장창을 열지 않았습니다."}|ConvertTo-Json -Compress;exit
  }
- if($status -and $status.WorkOffline){@{state="failed";message="라벨 프린터가 오프라인입니다. 전원·USB 연결·Windows 인쇄 대기열을 확인하세요. 인쇄창을 열거나 다른 프린터로 출력하지 않았습니다."}|ConvertTo-Json -Compress;exit}
+ if($status.DriverName -inotmatch $preferred){
+  @{state="failed";message="선택한 장치의 드라이버가 Xprinter/TSC 라벨 드라이버인지 확인하지 못했습니다. 이름만 같은 다른 장치로 출력하지 않았습니다."}|ConvertTo-Json -Compress;exit
+ }
+ if($status -and ($status.WorkOffline -or $status.PrinterStatus -eq 7)){@{state="failed";message="라벨 프린터가 오프라인입니다. 전원·USB 연결·Windows 인쇄 대기열을 확인하세요. 인쇄창을 열거나 다른 프린터로 출력하지 않았습니다."}|ConvertTo-Json -Compress;exit}
  $document=New-Object System.Drawing.Printing.PrintDocument
  $document.PrinterSettings.PrinterName=$printer
  if(!$document.PrinterSettings.IsValid){throw "라벨 프린터 설정 확인 필요"}
@@ -40,19 +47,24 @@ try {
  $document.PrinterSettings.PrintToFile=$false
  $document.PrintController=New-Object System.Drawing.Printing.StandardPrintController
  $document.DocumentName="K99 30mm 촬영 태그"
- $document.DefaultPageSettings.PaperSize=[System.Drawing.Printing.PaperSize]::new("K99 30mm x 60mm",118,236)
+ $script:k99LabelPages=@($job.pages)
+ $script:k99LabelIndex=0
+ $script:k99PaperHeight=177
+ if($script:k99LabelPages.Count -gt 0){
+  $probe=[System.Drawing.Image]::FromFile([string]$script:k99LabelPages[0])
+  try{if($probe.Height -gt 600){$script:k99PaperHeight=236}}finally{$probe.Dispose()}
+ }
+ $document.DefaultPageSettings.PaperSize=[System.Drawing.Printing.PaperSize]::new($(if($script:k99PaperHeight -eq 177){"K99 30mm x 45mm"}else{"K99 30mm x 60mm"}),118,$script:k99PaperHeight)
  $document.DefaultPageSettings.Margins=[System.Drawing.Printing.Margins]::new(0,0,0,0)
  $document.DefaultPageSettings.Landscape=$false
  $document.OriginAtMargins=$false
- $script:k99LabelPages=@($job.pages)
- $script:k99LabelIndex=0
  $document.add_PrintPage({
   param($sender,$pageEvent)
   $image=[System.Drawing.Image]::FromFile([string]$script:k99LabelPages[$script:k99LabelIndex])
   try {
    $pageEvent.Graphics.TranslateTransform(-$pageEvent.PageSettings.HardMarginX,-$pageEvent.PageSettings.HardMarginY)
    $pageEvent.Graphics.InterpolationMode=[System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
-   $pageEvent.Graphics.DrawImage($image,[System.Drawing.RectangleF]::new(0,0,118,236))
+   $pageEvent.Graphics.DrawImage($image,[System.Drawing.RectangleF]::new(0,0,118,$script:k99PaperHeight))
   }finally{$image.Dispose()}
   $script:k99LabelIndex++
   $pageEvent.HasMorePages=$script:k99LabelIndex -lt $script:k99LabelPages.Count

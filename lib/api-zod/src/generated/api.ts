@@ -906,7 +906,9 @@ export const QueryFinanceResponse = zod.object({
   "price": zod.int().min(queryFinanceResponseOrdersItemOneItemsItemPriceMin).max(queryFinanceResponseOrdersItemOneItemsItemPriceMax),
   "note": zod.string().max(queryFinanceResponseOrdersItemOneItemsItemNoteMax),
   "material": zod.string(),
-  "color": zod.string()
+  "color": zod.string(),
+  "storageZone": zod.enum(['A', 'B', 'C', 'D']).optional(),
+  "storageZoneUpdatedAt": zod.string().optional()
 })),
   "status": zod.enum(['draft', 'received', 'washing', 'ready', 'delivered']),
   "paymentMethod": zod.enum(['card', 'cash', 'transfer', 'voucher', 'unpaid']),
@@ -1704,7 +1706,9 @@ export const GetWorkspaceResponse = zod.object({
   "price": zod.int().min(getWorkspaceResponseOrdersItemItemsItemPriceMin).max(getWorkspaceResponseOrdersItemItemsItemPriceMax),
   "note": zod.string().max(getWorkspaceResponseOrdersItemItemsItemNoteMax),
   "material": zod.string(),
-  "color": zod.string()
+  "color": zod.string(),
+  "storageZone": zod.enum(['A', 'B', 'C', 'D']).optional(),
+  "storageZoneUpdatedAt": zod.string().optional()
 })),
   "status": zod.enum(['draft', 'received', 'washing', 'ready', 'delivered']),
   "paymentMethod": zod.enum(['card', 'cash', 'transfer', 'voucher', 'unpaid']),
@@ -1971,7 +1975,9 @@ export const CreateOrderBody = zod.object({
   "price": zod.int().min(createOrderBodyItemsItemPriceMin).max(createOrderBodyItemsItemPriceMax),
   "note": zod.string().max(createOrderBodyItemsItemNoteMax),
   "material": zod.string(),
-  "color": zod.string()
+  "color": zod.string(),
+  "storageZone": zod.enum(['A', 'B', 'C', 'D']).optional(),
+  "storageZoneUpdatedAt": zod.string().optional()
 })).min(1),
   "status": zod.enum(['draft', 'received']),
   "paymentMethod": zod.enum(['card', 'cash', 'transfer', 'voucher', 'unpaid']),
@@ -2080,7 +2086,9 @@ export const CreateOrderResponse = zod.object({
   "price": zod.int().min(createOrderResponseItemsItemPriceMin).max(createOrderResponseItemsItemPriceMax),
   "note": zod.string().max(createOrderResponseItemsItemNoteMax),
   "material": zod.string(),
-  "color": zod.string()
+  "color": zod.string(),
+  "storageZone": zod.enum(['A', 'B', 'C', 'D']).optional(),
+  "storageZoneUpdatedAt": zod.string().optional()
 })),
   "status": zod.enum(['draft', 'received', 'washing', 'ready', 'delivered']),
   "paymentMethod": zod.enum(['card', 'cash', 'transfer', 'voucher', 'unpaid']),
@@ -2157,6 +2165,212 @@ export const CreateOrderResponse = zod.object({
 })
 
 
+export const assignStorageZonesBodyItemsItemReceiptMax = 100;
+
+export const assignStorageZonesBodyItemsItemItemMax = 200;
+
+export const assignStorageZonesBodyItemsMax = 200;
+
+
+
+export const AssignStorageZonesBody = zod.object({
+  "zone": zod.enum(['A', 'B', 'C', 'D']),
+  "items": zod.array(zod.object({
+  "receipt": zod.string().min(1).max(assignStorageZonesBodyItemsItemReceiptMax),
+  "item": zod.string().min(1).max(assignStorageZonesBodyItemsItemItemMax)
+})).min(1).max(assignStorageZonesBodyItemsMax)
+})
+
+export const assignStorageZonesResponseUpdatedOrdersItemManualTagCustomerNumberMax = 10000;
+
+
+export const assignStorageZonesResponseUpdatedOrdersItemItemsItemQuantityMax = 999;
+
+export const assignStorageZonesResponseUpdatedOrdersItemItemsItemPriceMin = 0;
+export const assignStorageZonesResponseUpdatedOrdersItemItemsItemPriceMax = 10000000;
+
+export const assignStorageZonesResponseUpdatedOrdersItemItemsItemNoteMax = 2000;
+
+export const assignStorageZonesResponseUpdatedOrdersItemDiscountPolicyTiersItemMinTotalMin = 0;
+export const assignStorageZonesResponseUpdatedOrdersItemDiscountPolicyTiersItemMinTotalMax = 100000000;
+
+export const assignStorageZonesResponseUpdatedOrdersItemDiscountPolicyTiersItemPercentMin = 0;
+export const assignStorageZonesResponseUpdatedOrdersItemDiscountPolicyTiersItemPercentMax = 100;
+
+export const assignStorageZonesResponseUpdatedOrdersItemPhotosItemAnnotationsItemXMin = 0;
+export const assignStorageZonesResponseUpdatedOrdersItemPhotosItemAnnotationsItemXMax = 1;
+
+export const assignStorageZonesResponseUpdatedOrdersItemPhotosItemAnnotationsItemYMin = 0;
+export const assignStorageZonesResponseUpdatedOrdersItemPhotosItemAnnotationsItemYMax = 1;
+
+export const assignStorageZonesResponseUpdatedOrdersItemPhotosItemAnnotationsItemWMin = 0;
+export const assignStorageZonesResponseUpdatedOrdersItemPhotosItemAnnotationsItemWMax = 1;
+
+export const assignStorageZonesResponseUpdatedOrdersItemPhotosItemAnnotationsItemHMin = 0;
+export const assignStorageZonesResponseUpdatedOrdersItemPhotosItemAnnotationsItemHMax = 1;
+
+export const assignStorageZonesResponseUpdatedOrdersItemPhotosItemAnnotationsItemTextMax = 300;
+
+export const assignStorageZonesResponseUpdatedOrdersItemPhotosItemAnnotationsItemFontSizeMin = 8;
+export const assignStorageZonesResponseUpdatedOrdersItemPhotosItemAnnotationsItemFontSizeMax = 48;
+
+export const assignStorageZonesResponseUpdatedOrdersItemPhotosItemAnnotationsItemColorRegExp = new RegExp('^#[0-9a-fA-F]{6}$');
+export const assignStorageZonesResponseUpdatedOrdersItemPhotosItemComparisonDraftBeforePhotoIdMax = 100;
+
+export const assignStorageZonesResponseUpdatedOrdersItemPhotosItemComparisonDraftAfterPhotoIdMax = 100;
+
+export const assignStorageZonesResponseUpdatedOrdersItemPhotosItemComparisonDraftSplitRatioMin = 0.15;
+export const assignStorageZonesResponseUpdatedOrdersItemPhotosItemComparisonDraftSplitRatioMax = 0.85;
+
+export const assignStorageZonesResponseUpdatedOrdersItemPhotosItemComparisonDraftMarksItemIdMax = 100;
+
+export const assignStorageZonesResponseUpdatedOrdersItemPhotosItemComparisonDraftMarksItemXMin = 0;
+export const assignStorageZonesResponseUpdatedOrdersItemPhotosItemComparisonDraftMarksItemXMax = 1;
+
+export const assignStorageZonesResponseUpdatedOrdersItemPhotosItemComparisonDraftMarksItemYMin = 0;
+export const assignStorageZonesResponseUpdatedOrdersItemPhotosItemComparisonDraftMarksItemYMax = 1;
+
+export const assignStorageZonesResponseUpdatedOrdersItemPhotosItemComparisonDraftMarksItemWMin = 0.005;
+export const assignStorageZonesResponseUpdatedOrdersItemPhotosItemComparisonDraftMarksItemWMax = 1;
+
+export const assignStorageZonesResponseUpdatedOrdersItemPhotosItemComparisonDraftMarksItemHMin = 0.005;
+export const assignStorageZonesResponseUpdatedOrdersItemPhotosItemComparisonDraftMarksItemHMax = 1;
+
+export const assignStorageZonesResponseUpdatedOrdersItemPhotosItemComparisonDraftMarksItemTextMax = 300;
+
+export const assignStorageZonesResponseUpdatedOrdersItemPhotosItemComparisonDraftMarksItemFontSizeMin = 8;
+export const assignStorageZonesResponseUpdatedOrdersItemPhotosItemComparisonDraftMarksItemFontSizeMax = 96;
+
+export const assignStorageZonesResponseUpdatedOrdersItemPhotosItemComparisonDraftMarksMax = 60;
+
+export const assignStorageZonesResponseUpdatedOrdersItemPhotosItemComparisonDraftMessageMax = 3000;
+
+export const assignStorageZonesResponseNotFoundItemReceiptMax = 100;
+
+export const assignStorageZonesResponseNotFoundItemItemMax = 200;
+
+
+
+export const AssignStorageZonesResponse = zod.object({
+  "zone": zod.enum(['A', 'B', 'C', 'D']),
+  "updatedCount": zod.int(),
+  "updatedOrders": zod.array(zod.object({
+  "requestId": zod.string().optional(),
+  "id": zod.string(),
+  "number": zod.string(),
+  "manualTag": zod.object({
+  "orderNumber": zod.string(),
+  "customerName": zod.string(),
+  "customerNumber": zod.int().min(1).max(assignStorageZonesResponseUpdatedOrdersItemManualTagCustomerNumberMax),
+  "items": zod.array(zod.object({
+  "itemId": zod.string(),
+  "itemName": zod.string(),
+  "numbers": zod.array(zod.string())
+}))
+}).optional(),
+  "historyImport": zod.object({
+  "key": zod.string(),
+  "fingerprint": zod.string(),
+  "paymentKnown": zod.boolean(),
+  "visits": zod.int().optional(),
+  "receiptDateKnown": zod.boolean().optional()
+}).optional(),
+  "customerId": zod.string(),
+  "customerName": zod.string(),
+  "customerPhone": zod.string(),
+  "items": zod.array(zod.object({
+  "id": zod.string(),
+  "name": zod.string().min(1),
+  "category": zod.string(),
+  "amountClass": zod.enum(['general', 'premium']).optional(),
+  "quantity": zod.int().min(1).max(assignStorageZonesResponseUpdatedOrdersItemItemsItemQuantityMax),
+  "price": zod.int().min(assignStorageZonesResponseUpdatedOrdersItemItemsItemPriceMin).max(assignStorageZonesResponseUpdatedOrdersItemItemsItemPriceMax),
+  "note": zod.string().max(assignStorageZonesResponseUpdatedOrdersItemItemsItemNoteMax),
+  "material": zod.string(),
+  "color": zod.string(),
+  "storageZone": zod.enum(['A', 'B', 'C', 'D']).optional(),
+  "storageZoneUpdatedAt": zod.string().optional()
+})),
+  "status": zod.enum(['draft', 'received', 'washing', 'ready', 'delivered']),
+  "paymentMethod": zod.enum(['card', 'cash', 'transfer', 'voucher', 'unpaid']),
+  "total": zod.int(),
+  "createdAt": zod.string(),
+  "note": zod.string(),
+  "delivery": zod.boolean().optional(),
+  "readyAt": zod.string().optional(),
+  "deliveredAt": zod.string().optional(),
+  "deliveryEventId": zod.string().optional(),
+  "archivedAt": zod.string().optional(),
+  "inspectionErrorAt": zod.string().optional(),
+  "subtotal": zod.int().optional(),
+  "discountAmount": zod.int().optional(),
+  "discountRate": zod.number().optional(),
+  "discountMinTotal": zod.int().optional(),
+  "discountPolicy": zod.object({
+  "enabled": zod.boolean(),
+  "tiers": zod.array(zod.object({
+  "minTotal": zod.int().min(assignStorageZonesResponseUpdatedOrdersItemDiscountPolicyTiersItemMinTotalMin).max(assignStorageZonesResponseUpdatedOrdersItemDiscountPolicyTiersItemMinTotalMax),
+  "percent": zod.number().min(assignStorageZonesResponseUpdatedOrdersItemDiscountPolicyTiersItemPercentMin).max(assignStorageZonesResponseUpdatedOrdersItemDiscountPolicyTiersItemPercentMax)
+}))
+}).optional(),
+  "pricingVersion": zod.int().optional(),
+  "confirmedAt": zod.string().optional(),
+  "salesDate": zod.string().optional(),
+  "salesMonth": zod.string().optional(),
+  "salesYear": zod.string().optional(),
+  "voucherBalanceBefore": zod.int().optional(),
+  "voucherBalanceAfter": zod.int().optional(),
+  "voucherTransactionAmount": zod.int().optional().describe('가장 최근 접수 정산의 실제 차감액이며 환원은 음수'),
+  "voucherDraftPaid": zod.boolean().optional().describe('가접수에서 명시적으로 정액권 사용을 확인한 기록'),
+  "voucherCharged": zod.int().optional(),
+  "photos": zod.array(zod.object({
+  "id": zod.string(),
+  "itemId": zod.string(),
+  "url": zod.string(),
+  "archivePath": zod.string(),
+  "createdAt": zod.string(),
+  "kind": zod.enum(['intake', 'comparison']).optional(),
+  "material": zod.string().optional(),
+  "color": zod.string().optional(),
+  "quarantinedAt": zod.string().optional(),
+  "annotations": zod.array(zod.object({
+  "kind": zod.enum(['rectangle', 'ellipse', 'arrow', 'text']),
+  "x": zod.number().min(assignStorageZonesResponseUpdatedOrdersItemPhotosItemAnnotationsItemXMin).max(assignStorageZonesResponseUpdatedOrdersItemPhotosItemAnnotationsItemXMax),
+  "y": zod.number().min(assignStorageZonesResponseUpdatedOrdersItemPhotosItemAnnotationsItemYMin).max(assignStorageZonesResponseUpdatedOrdersItemPhotosItemAnnotationsItemYMax),
+  "w": zod.number().min(assignStorageZonesResponseUpdatedOrdersItemPhotosItemAnnotationsItemWMin).max(assignStorageZonesResponseUpdatedOrdersItemPhotosItemAnnotationsItemWMax),
+  "h": zod.number().min(assignStorageZonesResponseUpdatedOrdersItemPhotosItemAnnotationsItemHMin).max(assignStorageZonesResponseUpdatedOrdersItemPhotosItemAnnotationsItemHMax),
+  "text": zod.string().max(assignStorageZonesResponseUpdatedOrdersItemPhotosItemAnnotationsItemTextMax),
+  "fontSize": zod.number().min(assignStorageZonesResponseUpdatedOrdersItemPhotosItemAnnotationsItemFontSizeMin).max(assignStorageZonesResponseUpdatedOrdersItemPhotosItemAnnotationsItemFontSizeMax),
+  "color": zod.string().regex(assignStorageZonesResponseUpdatedOrdersItemPhotosItemAnnotationsItemColorRegExp)
+})).optional(),
+  "comparisonDraft": zod.object({
+  "beforePhotoId": zod.string().max(assignStorageZonesResponseUpdatedOrdersItemPhotosItemComparisonDraftBeforePhotoIdMax),
+  "afterPhotoId": zod.string().max(assignStorageZonesResponseUpdatedOrdersItemPhotosItemComparisonDraftAfterPhotoIdMax),
+  "layout": zod.enum(['split', 'before', 'after']).optional(),
+  "splitRatio": zod.number().min(assignStorageZonesResponseUpdatedOrdersItemPhotosItemComparisonDraftSplitRatioMin).max(assignStorageZonesResponseUpdatedOrdersItemPhotosItemComparisonDraftSplitRatioMax).optional(),
+  "marks": zod.array(zod.object({
+  "id": zod.string().min(1).max(assignStorageZonesResponseUpdatedOrdersItemPhotosItemComparisonDraftMarksItemIdMax),
+  "kind": zod.enum(['rectangle', 'ellipse', 'text']),
+  "x": zod.number().min(assignStorageZonesResponseUpdatedOrdersItemPhotosItemComparisonDraftMarksItemXMin).max(assignStorageZonesResponseUpdatedOrdersItemPhotosItemComparisonDraftMarksItemXMax),
+  "y": zod.number().min(assignStorageZonesResponseUpdatedOrdersItemPhotosItemComparisonDraftMarksItemYMin).max(assignStorageZonesResponseUpdatedOrdersItemPhotosItemComparisonDraftMarksItemYMax),
+  "w": zod.number().min(assignStorageZonesResponseUpdatedOrdersItemPhotosItemComparisonDraftMarksItemWMin).max(assignStorageZonesResponseUpdatedOrdersItemPhotosItemComparisonDraftMarksItemWMax),
+  "h": zod.number().min(assignStorageZonesResponseUpdatedOrdersItemPhotosItemComparisonDraftMarksItemHMin).max(assignStorageZonesResponseUpdatedOrdersItemPhotosItemComparisonDraftMarksItemHMax),
+  "text": zod.string().max(assignStorageZonesResponseUpdatedOrdersItemPhotosItemComparisonDraftMarksItemTextMax),
+  "fontSize": zod.number().min(assignStorageZonesResponseUpdatedOrdersItemPhotosItemComparisonDraftMarksItemFontSizeMin).max(assignStorageZonesResponseUpdatedOrdersItemPhotosItemComparisonDraftMarksItemFontSizeMax),
+  "color": zod.enum(['#dc2626', '#2563eb', '#111111'])
+})).max(assignStorageZonesResponseUpdatedOrdersItemPhotosItemComparisonDraftMarksMax),
+  "message": zod.string().max(assignStorageZonesResponseUpdatedOrdersItemPhotosItemComparisonDraftMessageMax)
+}).optional(),
+  "comparisonCopies": zod.array(zod.string()).optional()
+}))
+})),
+  "notFound": zod.array(zod.object({
+  "receipt": zod.string().min(1).max(assignStorageZonesResponseNotFoundItemReceiptMax),
+  "item": zod.string().min(1).max(assignStorageZonesResponseNotFoundItemItemMax)
+}))
+})
+
+
 export const UpdateOrderParams = zod.object({
   "id": zod.coerce.string()
 })
@@ -2188,7 +2402,9 @@ export const UpdateOrderBody = zod.object({
   "price": zod.int().min(updateOrderBodyItemsItemPriceMin).max(updateOrderBodyItemsItemPriceMax),
   "note": zod.string().max(updateOrderBodyItemsItemNoteMax),
   "material": zod.string(),
-  "color": zod.string()
+  "color": zod.string(),
+  "storageZone": zod.enum(['A', 'B', 'C', 'D']).optional(),
+  "storageZoneUpdatedAt": zod.string().optional()
 })).min(1).optional(),
   "note": zod.string().max(updateOrderBodyNoteMax).optional(),
   "customerNote": zod.string().max(updateOrderBodyCustomerNoteMax).optional(),
@@ -2297,7 +2513,9 @@ export const UpdateOrderResponse = zod.object({
   "price": zod.int().min(updateOrderResponseItemsItemPriceMin).max(updateOrderResponseItemsItemPriceMax),
   "note": zod.string().max(updateOrderResponseItemsItemNoteMax),
   "material": zod.string(),
-  "color": zod.string()
+  "color": zod.string(),
+  "storageZone": zod.enum(['A', 'B', 'C', 'D']).optional(),
+  "storageZoneUpdatedAt": zod.string().optional()
 })),
   "status": zod.enum(['draft', 'received', 'washing', 'ready', 'delivered']),
   "paymentMethod": zod.enum(['card', 'cash', 'transfer', 'voucher', 'unpaid']),
@@ -2478,7 +2696,9 @@ export const GetCaptureCompletionResponse = zod.object({
   "price": zod.int().min(getCaptureCompletionResponseOrderItemsItemPriceMin).max(getCaptureCompletionResponseOrderItemsItemPriceMax),
   "note": zod.string().max(getCaptureCompletionResponseOrderItemsItemNoteMax),
   "material": zod.string(),
-  "color": zod.string()
+  "color": zod.string(),
+  "storageZone": zod.enum(['A', 'B', 'C', 'D']).optional(),
+  "storageZoneUpdatedAt": zod.string().optional()
 })),
   "status": zod.enum(['draft', 'received', 'washing', 'ready', 'delivered']),
   "paymentMethod": zod.enum(['card', 'cash', 'transfer', 'voucher', 'unpaid']),
@@ -2677,7 +2897,9 @@ export const CompleteCaptureIntakeResponse = zod.object({
   "price": zod.int().min(completeCaptureIntakeResponseItemsItemPriceMin).max(completeCaptureIntakeResponseItemsItemPriceMax),
   "note": zod.string().max(completeCaptureIntakeResponseItemsItemNoteMax),
   "material": zod.string(),
-  "color": zod.string()
+  "color": zod.string(),
+  "storageZone": zod.enum(['A', 'B', 'C', 'D']).optional(),
+  "storageZoneUpdatedAt": zod.string().optional()
 })),
   "status": zod.enum(['draft', 'received', 'washing', 'ready', 'delivered']),
   "paymentMethod": zod.enum(['card', 'cash', 'transfer', 'voucher', 'unpaid']),
@@ -2866,7 +3088,9 @@ export const RestoreDeliveryResponse = zod.object({
   "price": zod.int().min(restoreDeliveryResponseItemsItemPriceMin).max(restoreDeliveryResponseItemsItemPriceMax),
   "note": zod.string().max(restoreDeliveryResponseItemsItemNoteMax),
   "material": zod.string(),
-  "color": zod.string()
+  "color": zod.string(),
+  "storageZone": zod.enum(['A', 'B', 'C', 'D']).optional(),
+  "storageZoneUpdatedAt": zod.string().optional()
 })),
   "status": zod.enum(['draft', 'received', 'washing', 'ready', 'delivered']),
   "paymentMethod": zod.enum(['card', 'cash', 'transfer', 'voucher', 'unpaid']),

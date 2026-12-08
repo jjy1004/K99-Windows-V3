@@ -28,10 +28,10 @@ export function singleItemTagHtml(order: Order, itemId: string, settings: StoreS
   if (!item) throw new Error("발행할 품목을 다시 선택해 주세요.");
   const html = renderTagHtml({ ...order, items: [{ ...item, quantity: 1 }] }, { ...settings, tagMode: "generate-only" });
   const portrait = `<style id="manual-single-tag-page">
-@page{size:30mm 60mm;margin:0;page-orientation:upright}
-html,body{width:30mm;height:60mm;margin:0!important;padding:0!important;background:white;overflow:hidden}
-.n{display:none!important}.w{display:block!important;width:30mm;height:60mm;margin:0;padding:0}
-.t{box-sizing:border-box;width:30mm!important;height:60mm!important;min-height:60mm!important;max-height:60mm!important;margin:0!important;border:0!important;overflow:hidden;break-after:auto!important;page-break-after:auto!important}
+@page{size:30mm 45mm;margin:0;page-orientation:upright}
+html,body{width:30mm;height:45mm;margin:0!important;padding:0!important;background:white;overflow:hidden}
+.n{display:none!important}.w{display:block!important;width:30mm;height:45mm;margin:0;padding:0}
+.t{box-sizing:border-box;width:30mm!important;height:45mm!important;min-height:45mm!important;max-height:45mm!important;margin:0!important;border:0!important;overflow:hidden;break-after:auto!important;page-break-after:auto!important}
 </style>`;
   return html.replace("</head>", portrait + "</head>");
 }

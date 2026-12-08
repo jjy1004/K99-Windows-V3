@@ -18,8 +18,9 @@ import {
   PrintSilentAutoTagBody, PrintSilentAutoTagResponse, PrintSilentItemTagBody, PrintSilentItemTagResponse,
   GetCaptureCompletionResponse, CompleteCaptureIntakeBody, CompleteCaptureIntakeResponse,
   ExportLocalContactsVcfResponse,
+  AssignStorageZonesBody, AssignStorageZonesResponse,
 } from "@workspace/api-zod";
-import { workspace, createCustomer, updateCustomer, createOrder, updateOrder, restoreDelivery, adjustVoucher, saveSettings, voucherCertificate } from "../lib/k99-store";
+import { workspace, createCustomer, updateCustomer, createOrder, updateOrder, assignStorageZones, restoreDelivery, adjustVoucher, saveSettings, voucherCertificate } from "../lib/k99-store";
 import { saveCapture, getPhoto } from "../lib/k99-photos";
 import { inspectDatabase } from "../lib/k99-compatibility";
 import { createMobileSession, authorizeMobileSession, mobilePage } from "../lib/k99-mobile";
@@ -45,6 +46,11 @@ const idParam = (value: unknown) => {
   if (typeof value !== "string" || !/^[a-zA-Z0-9_-]{1,100}$/.test(value)) throw fail("올바르지 않은 식별자입니다.");
   return value;
 };
+router.post("/orders/storage-zones", (req, res) => {
+  const body = AssignStorageZonesBody.safeParse(req.body);
+  if (!body.success) throw fail("보관 구역(A·B·C·D)과 스캔된 의류 목록을 확인해 주세요.");
+  res.json(AssignStorageZonesResponse.parse(assignStorageZones(body.data.zone, body.data.items)));
+});
 router.post("/orders/:id/manual-tags", (req, res) => {
   res.json(PrepareManualTagsResponse.parse(prepareManualTags(idParam(req.params.id))));
 });
