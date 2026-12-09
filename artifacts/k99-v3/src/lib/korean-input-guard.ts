@@ -3,10 +3,33 @@ import {
   isKoreanInputBusy, isKoreanCompositionActive, KOREAN_COMPOSITION_GRACE_MS, type KoreanTextField,
 } from "./korean-input-policy";
 
-/** 앱 문서의 원시 입력·포털 모달에 동일하게 적용한다. 인증값·입력 문자열·OS 입력기는 건드리지 않는다. */
+/**
+ * 앱 문서의 원시 입력·포털 모달에 한글 조합 보호를 적용하고,
+ * Windows 매장 PC 실행 환경에서는 숫자·인증·URL·경로 제외 일반 텍스트 입력창 포커스 시
+ * OS 한글 IME(IME_CMODE_NATIVE)를 토글 없이 한글 모드로 고정한다.
+ */
 export function installKoreanInputGuard(doc: Document) {
   const owned = new Map<KoreanTextField, { lang: string | null; mode: string | null }>();
   const blockedEnter = new WeakMap<HTMLFormElement, { field: KoreanTextField; at: number }>();
+  let imeUnsupported = false;
+  let imeTimer: ReturnType<typeof setTimeout> | undefined;
+  const imeEndpoint = `${(typeof import.meta !== "undefined" && (import.meta as { env?: { BASE_URL?: string } }).env?.BASE_URL ? (import.meta as { env?: { BASE_URL?: string } }).env!.BASE_URL! : "/").replace(/\/$/, "")}/api/local/ime/korean`;
+
+  const requestWindowsKoreanIme = (field: KoreanTextField) => {
+    if (imeUnsupported || typeof fetch !== "function") return;
+    if (imeTimer) clearTimeout(imeTimer);
+    imeTimer = setTimeout(() => {
+      imeTimer = undefined;
+      if (!field.isConnected || doc.activeElement !== field || isKoreanInputBusy(field)) return;
+      void fetch(imeEndpoint, { method: "POST" })
+        .then(r => (r.ok ? r.json() : null))
+        .then((body: { state?: string } | null) => {
+          if (body?.state === "local-required") imeUnsupported = true;
+        })
+        .catch(() => { /* 오프라인·테스트 환경에서는 조용히 무시 */ });
+    }, 40);
+  };
+
   const apply = (element: Element) => {
     if (!(element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement)) return;
     if (isKoreanTextField(element as unknown)) {
@@ -37,7 +60,11 @@ export function installKoreanInputGuard(doc: Document) {
     attributeFilter: ["type", "id", "name", "data-testid", "placeholder", "inputmode", "data-korean-text", "data-numeric", "class", "autocomplete"] });
   const start = (event: CompositionEvent) => { if (isKoreanTextField(event.target)) recordKoreanComposition(event.target, true); };
   const end = (event: CompositionEvent) => { if (isKoreanTextField(event.target)) recordKoreanComposition(event.target, false); };
-  const focus = (event: FocusEvent) => { if (event.target instanceof Element) apply(event.target); };
+  const focus = (event: FocusEvent) => {
+    if (!(event.target instanceof Element)) return;
+    apply(event.target);
+    if (isKoreanTextField(event.target)) requestWindowsKoreanIme(event.target);
+  };
   const leave = (event: FocusEvent) => {
     if (isKoreanTextField(event.target) && isKoreanCompositionActive(event.target)) recordKoreanComposition(event.target, false);
   };
@@ -69,6 +96,7 @@ export function installKoreanInputGuard(doc: Document) {
   doc.addEventListener("pointerdown", pointer, true);
   doc.addEventListener("submit", submit, true);
   return () => {
+    if (imeTimer) clearTimeout(imeTimer);
     observer.disconnect();
     doc.removeEventListener("compositionstart", start, true);
     doc.removeEventListener("compositionupdate", start, true);

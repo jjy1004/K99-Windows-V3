@@ -38,6 +38,7 @@ import { backupStatus, createBackup, verifyBackup } from "../lib/k99-backups";
 import { assertDesktopCaller, prepareMessage, openKakao, openPhotoFolder, discoverKakaoPath } from "../lib/k99-desktop";
 import { printAutoTagSilently } from "../lib/k99-tag-silent";
 import { printItemTagSilently } from "../lib/k99-item-tag-silent";
+import { ensureWindowsKoreanIme } from "../lib/k99-ime";
 import { getCaptureCompletion, completeCaptureIntake } from "../lib/k99-capture-completion";
 
 const router: IRouter = Router();
@@ -77,6 +78,9 @@ router.post("/local/messages/prepare", async (req, res): Promise<void> => {
 });
 router.post("/local/kakao/open", async (_req, res): Promise<void> => {
   res.json(OpenLocalKakaoResponse.parse(await openKakao()));
+});
+router.post("/local/ime/korean", async (_req, res): Promise<void> => {
+  res.json(await ensureWindowsKoreanIme());
 });
 router.post("/local/update/start", (_req, res): void => {
   res.json(StartLocalUpdateResponse.parse(startLocalUpdate()));

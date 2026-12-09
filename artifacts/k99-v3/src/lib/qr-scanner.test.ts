@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { renderTagHtml, renderZoneQrSheetHtml, tagQrPayload, zoneQrPayload } from "@workspace/k99-core/tags";
-import { keyEventToAscii, parseQrScanPayload } from "./qr-scanner";
+import { keyEventToAscii, koreanToQwerty, parseQrScanPayload } from "./qr-scanner";
 
 // 1) Xprinter · TSC 공통 30×45mm 태그 규격 검증
 const order = {
@@ -40,7 +40,7 @@ assert.equal(parseQrScanPayload("A"), null, "기본 모드에서는 단독 A 문
 assert.deepEqual(parseQrScanPayload("A", { allowBareZone: true }), { kind: "zone", zone: "A", raw: "A" });
 assert.equal(parseQrScanPayload("홍길동"), null);
 
-// 4) 한글 IME Process 상태에서 e.code ASCII 복원 검증
+// 4) 한글 IME Process 상태에서 e.code ASCII 복원 및 두벌식 한글→QWERTY 역변환 검증
 assert.equal(keyEventToAscii({ key: "Process", code: "BracketLeft", shiftKey: true }), "{");
 assert.equal(keyEventToAscii({ key: "Process", code: "Quote", shiftKey: true }), '"');
 assert.equal(keyEventToAscii({ key: "Process", code: "KeyR", shiftKey: false }), "r");
@@ -48,4 +48,19 @@ assert.equal(keyEventToAscii({ key: "Process", code: "Semicolon", shiftKey: true
 assert.equal(keyEventToAscii({ key: "Process", code: "Digit3", shiftKey: false }), "3");
 assert.equal(keyEventToAscii({ key: "Process", code: "BracketRight", shiftKey: true }), "}");
 
-console.log("통과: 30×45mm 태그 규격 · A~D 구역 QR 시트 · NETUM QR 파서 · 한글 IME ASCII 복원");
+assert.equal(koreanToQwerty('{"캐ㅜㄷ":"ㅠ"}'), '{"zone":"b"}');
+assert.deepEqual(parseQrScanPayload('{"ㄱㄷㅊ댜ㅔㅅ":"20261207033","ㅑㅅㄷㅡ":"ㅑㅅㄷㅡ-1"}'), {
+  kind: "garment", receipt: "20261207033", item: "item-1", raw: '{"ㄱㄷㅊ댜ㅔㅅ":"20261207033","ㅑㅅㄷㅡ":"ㅑㅅㄷㅡ-1"}',
+});
+assert.deepEqual(parseQrScanPayload('{"ㄱㄷㅊ댜ㅔㅅㅜㅐ":"20261207033","ㅑㅅㄷㅡ":"ㅑㅅㄷㅡ-1"}'), {
+  kind: "garment", receipt: "20261207033", item: "item-1", raw: '{"ㄱㄷㅊ댜ㅔㅅㅜㅐ":"20261207033","ㅑㅅㄷㅡ":"ㅑㅅㄷㅡ-1"}',
+});
+assert.deepEqual(parseQrScanPayload('{"receiptNo":"20261207033","item":"item-1"}'), {
+  kind: "garment", receipt: "20261207033", item: "item-1", raw: '{"receiptNo":"20261207033","item":"item-1"}',
+});
+assert.deepEqual(parseQrScanPayload('{"캐ㅜㄷ":"ㅁ"}'), { kind: "zone", zone: "A", raw: '{"캐ㅜㄷ":"ㅁ"}' });
+assert.deepEqual(parseQrScanPayload('{"캐ㅜㄷ":"ㅠ"}'), { kind: "zone", zone: "B", raw: '{"캐ㅜㄷ":"ㅠ"}' });
+assert.deepEqual(parseQrScanPayload('{"캐ㅜㄷ":"ㅊ"}'), { kind: "zone", zone: "C", raw: '{"캐ㅜㄷ":"ㅊ"}' });
+assert.deepEqual(parseQrScanPayload('{"캐ㅜㄷ":"ㅇ"}'), { kind: "zone", zone: "D", raw: '{"캐ㅜㄷ":"ㅇ"}' });
+
+console.log("통과: 30×45mm 태그 규격 · A~D 구역 QR 시트 · NETUM QR 파서 · 한글 IME 두벌식 역변환");

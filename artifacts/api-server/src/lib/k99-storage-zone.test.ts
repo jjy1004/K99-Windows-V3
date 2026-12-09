@@ -51,7 +51,18 @@ try {
   assert.equal(saved2.items[0]!.storageZone, "C");
   assert.equal(saved2.items[1]!.storageZone, "A");
 
-  console.log("통과: 보관 구역 A~D 일괄 저장 · 중복 스캔 집계 정확도 · 기존 금액/상태/결제 보존 · 재지정 덮어쓰기");
+  // 3) C구역 → B구역 → D구역 연속 재지정(이동) 확인
+  const res3 = store.assignStorageZones("B", [{ receipt: o1.number, item: "i-1" }]);
+  assert.equal(res3.updatedCount, 1);
+  assert.equal(store.workspace().orders.find(o => o.id === o1.id)!.items[0]!.storageZone, "B");
+  const res4 = store.assignStorageZones("D", [{ receipt: o1.number, item: "i-1" }]);
+  assert.equal(res4.updatedCount, 1);
+  const saved4 = store.workspace().orders.find(o => o.id === o1.id)!;
+  assert.equal(saved4.items[0]!.storageZone, "D");
+  assert.equal(saved4.items[1]!.storageZone, "A");
+  assert.equal(saved4.total, o1.total);
+
+  console.log("통과: 보관 구역 A~D 일괄 저장 · 중복 스캔 집계 정확도 · 기존 금액/상태/결제 보존 · 연속 재지정 덮어쓰기");
 } finally {
   fs.rmSync(dir, { recursive: true, force: true });
 }

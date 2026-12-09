@@ -852,7 +852,7 @@ function Intake({ ws, unavailable = false }: { ws: Workspace; unavailable?: bool
                 <input ref={field === "name" ? searchRef : undefined} className={`field ki-customer-identity mt-1 ${field === "phone" ? "num" : ""}`}
                   value={lookupDrafts[field] ?? (field === "name" ? customer?.name ?? "" : customer ? fmtPhone(customer.phone) : "")}
                   placeholder={field === "name" ? "고객 이름" : "전화번호 전체"} disabled={custLocked}
-                  inputMode={field === "phone" ? "tel" : "text"} lang="ko" autoComplete="off"
+                  inputMode={field === "phone" ? "tel" : "text"} lang={field === "phone" ? undefined : "ko"} autoComplete="off"
                   role="combobox" aria-label={field === "name" ? "고객명" : "연락처"} aria-autocomplete="list"
                   aria-expanded={!!(focus && lookupField === field && term.trim())} aria-controls="customer-options"
                   aria-activedescendant={focus && lookupField === field && matches.some(c => c.id === activeCustomer) ? `customer-option-${activeCustomer}` : undefined}

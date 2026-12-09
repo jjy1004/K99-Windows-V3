@@ -6,6 +6,7 @@ import { createHash } from "node:crypto";
 import api from "./app";
 import { dataRoot, readState, transaction } from "./lib/k99-store";
 import { startAutomaticBackups } from "./lib/k99-backups";
+import { disposeLocalImeWorker } from "./lib/k99-ime";
 import { startMobileCaptureGateway } from "./lib/k99-mobile-gateway";
 import { configureAccessRuntime } from "./lib/access-local";
 import { configureGoogleContacts } from "./routes/google-contacts";
@@ -76,6 +77,7 @@ export async function startVerificationServer(options: Options) {
   return {
     origin,
     close: async () => {
+      disposeLocalImeWorker();
       await closeMobile();
       await new Promise<void>((resolve, reject) => {
         server.close(error => error ? reject(error) : resolve());

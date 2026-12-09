@@ -6,6 +6,7 @@ import { customerReceptionLookup } from "@/lib/intake-lookup";
 import { STATUS_LABEL, fmtDate, fmtPhone, won } from "@/lib/k99";
 import { CustomerPendingDetails } from "@/components/customer-pending-details";
 import { useQrScanner } from "@/components/qr-scanner-provider";
+import { ZONE_STYLE } from "@/lib/qr-scanner";
 
 /** 읽기 전용 조회. 고객 공통 특이사항 편집은 접수 화면 고객 정보 한 곳에서 한다. */
 export function CustomerIntakeLookupDialog({ customers, orders, unavailable, onClose }: {
@@ -69,7 +70,12 @@ export function CustomerIntakeLookupDialog({ customers, orders, unavailable, onC
           {history.slice(0, limit).map(order => <article key={order.id} className="rounded-md border bg-accent/30 p-3 space-y-1" data-testid={`reception-history-${order.id}`}>
             <p><b>{order.customerName}</b> · <b className="num">{order.manualTag ? `수기 ${order.manualTag.customerNumber}` : order.number}</b> · {STATUS_LABEL[order.status]}</p>
             <p className="num">{fmtDate(order.createdAt)} · {fmtPhone(order.customerPhone)} · {won(order.total)}</p>
-            <p className="break-words">{order.items.map(item => `${item.name} × ${item.quantity}`).join(", ")}</p>
+            <p className="flex flex-wrap items-center gap-1.5 break-words">{order.items.map(item => (
+              <span key={item.id} className="inline-flex items-center gap-1">
+                <span>{item.name} × {item.quantity}</span>
+                {item.storageZone && <span className={`inline-flex items-center rounded border px-1.5 py-0.5 text-[11px] font-extrabold ${ZONE_STYLE[item.storageZone].badge}`}>{ZONE_STYLE[item.storageZone].label}</span>}
+              </span>
+            ))}</p>
             {order.note && <p className="whitespace-pre-wrap break-words">당시 접수 메모: {order.note}</p>}
           </article>)}
           {(result.customers.length > limit || history.length > limit) && <button type="button" className="chip" onClick={() => setLimit(value => value + 40)}>내역 더 보기</button>}
