@@ -58,7 +58,8 @@ export default function DeliveryPage() {
   const pop = popup ? sortOrders(ready.filter(o => inBucket(o, popup)), st.sort) : [];
   useEffect(() => {
     const id = new URLSearchParams(query).get("focus");
-    if (!id || !q.data || focused.current === id) return;
+    if (!id) { focused.current = ""; return; }
+    if (!q.data || focused.current === id) return;
     focused.current = id;
     const target = ready.find(o => o.id === id);
     const delivered = orders.find(o => o.id === id && o.status === "delivered" && !o.archivedAt);
@@ -153,7 +154,7 @@ export default function DeliveryPage() {
         <Pager idPrefix="bucket" page={Math.min(st.bpage, popPages - 1)} total={pop.length} onPage={p => patch({ bpage: p })} />
       </DialogContent>
     </Dialog>
-    {selected && <CustomerOrderDialog key={selected} orderId={selected} allowPaymentChange onClose={() => setSelected(null)} />}
+    {selected && <CustomerOrderDialog key={selected} orderId={selected} allowPaymentChange onClose={() => { setSelected(null); focused.current = ""; }} />}
     <Dialog open={!!message} onOpenChange={v => { if (!v) setMessage(null); }}>
       <DialogContent className="max-w-xl max-h-[90dvh] overflow-y-auto">
         <div className="flex items-center gap-3"><BackButton onClick={() => setMessage(null)} label="닫기" testId="button-message-back" /><DialogTitle>{messageTitle} · {message?.customerName}</DialogTitle></div>

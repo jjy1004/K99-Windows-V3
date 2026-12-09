@@ -109,8 +109,9 @@ try {
     assert.ok(virtualDriver.test(driver));
   for (const driver of ["Xprinter XP-TT374B", "TSC TTP-244 Pro"]) assert.ok(!virtualDriver.test(driver));
   const supported = new RegExp(SUPPORTED_TAG_PRINTER, "i");
-  for (const name of ["Xprinter", "XPRINTER USB", "XP-TT374B", "TSC_TE200", "TSC TE244", "매장 TSC (복사 1)"])
+  for (const name of ["Xprinter", "XPRINTER USB", "XP-TT374B", "TSC_TE200", "TSC TE244", "매장 TSC (복사 1)", "TTP-244 Pro", "TDP-225", "DA210"])
     assert.ok(supported.test(name), `브랜드·설치 이름 변형 인식: ${name}`);
+  assert.ok(SILENT_TAG_SCRIPT.includes("add_QueryPageSettings") && SILENT_TAG_SCRIPT.includes("K99 30mm x 45mm"), "Xprinter·TSC 공통 30×45mm 용지 크기 고정");
   for (const name of ["HP LaserJet", "Brother", "Microsoft Print To PDF"])
     assert.ok(!supported.test(name), `다른 종류의 프린터는 자동 탐색에서 제외: ${name}`);
   assert.ok(SILENT_TAG_SCRIPT.indexOf("$exact.Count -eq 1") < SILENT_TAG_SCRIPT.indexOf("$candidates=@"), "설정한 정확한 장치 이름 우선");

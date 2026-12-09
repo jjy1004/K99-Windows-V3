@@ -60,7 +60,7 @@ try{
   const order={...many.order,paymentMethod:method,total:36000,subtotal:36000,discountAmount:0};
   const receipt=receiptHtml(order,store.readState().settings);assert(receipt.includes("36,000원"));assert(receipt.includes(PAY_LABEL[method]));assert(receipt.includes("김점주 &amp; &lt;가상&gt; ①"));assert(receipt.includes("셔츠 &amp; 린넨 &lt;특수&gt; ①"));ok("접수증 금액·결제·한글·특수문자 "+method);
  }
- for(const printer of["Xprinter XP-TT374B","xprinter xp-tt374b","매장 라벨 & \\"전용\\"",""]){const html=renderTagHtml(many.order,{...store.readState().settings,labelPrinter:printer});assert.equal((html.match(/<section class="t">/g)||[]).length,3);assert(html.includes("30mm 60mm"));assert(html.includes("charset=\\"utf-8\\""));assert(!html.includes("<특수>"));assert(!html.includes("window.print"));ok("태그 문서 메타·이스케이프·3장·무인 출력 "+printer);}
+ for(const printer of["Xprinter XP-TT374B","TSC","xprinter xp-tt374b","매장 라벨 & \\"전용\\"",""]){const html=renderTagHtml(many.order,{...store.readState().settings,labelPrinter:printer});assert.equal((html.match(/<section class="t">/g)||[]).length,3);assert(html.includes("30mm 45mm"));assert(html.includes("charset=\\"utf-8\\""));assert(!html.includes("<특수>"));assert(!html.includes("window.print"));ok("태그 문서 메타·이스케이프·3장·무인 출력 "+printer);}
  fs.writeFileSync("generated-artifacts/xprinter-audit/service-results.json",JSON.stringify({passed:true,tests:report,shopDatabaseOpened:false,realPrinterCalled:false},null,2));console.log("추가 서비스 검사 "+report.length+"개 통과");
 }finally{store.closeTestDatabase();fs.rmSync(root,{recursive:true,force:true});}
 ` }, outfile: output + "/service.mjs", platform: "node", format: "esm", bundle: true, banner, logLevel: "silent" });

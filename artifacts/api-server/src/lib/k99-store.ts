@@ -269,6 +269,7 @@ export function assignStorageZones(zone: "A" | "B" | "C" | "D", targets: { recei
   return transaction(state => {
     const now = new Date().toISOString();
     const touchedOrders = new Map<string, Order>();
+    const seenItems = new Set<string>();
     const notFound: { receipt: string; item: string }[] = [];
     let updatedCount = 0;
     for (const target of targets) {
@@ -278,6 +279,9 @@ export function assignStorageZones(zone: "A" | "B" | "C" | "D", targets: { recei
       if (!order) { notFound.push(target); continue; }
       const item = order.items.find(i => i.id === itemKey) ?? order.items.find(i => i.name === itemKey);
       if (!item) { notFound.push(target); continue; }
+      const dedupKey = `${order.id}::${item.id}`;
+      if (seenItems.has(dedupKey)) continue;
+      seenItems.add(dedupKey);
       item.storageZone = zone;
       item.storageZoneUpdatedAt = now;
       touchedOrders.set(order.id, order);

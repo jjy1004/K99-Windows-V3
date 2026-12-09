@@ -2,7 +2,8 @@
 export const INTERACTIVE_TAG_PORT = String.raw`(?:^|,)\s*(?:FILE|PORTPROMPT|PROMPT|XPSPort|NUL|SHRFAX):?\s*(?:,|$)`;
 export const VIRTUAL_TAG_DRIVER = String.raw`PDF|XPS|OneNote|Fax`;
 export const XPRINTER_TAG_PRINTER = String.raw`Xprinter|XP[\s_-]*TT374B`;
-export const SUPPORTED_TAG_PRINTER = `${XPRINTER_TAG_PRINTER}|TSC`;
+export const TSC_TAG_PRINTER = String.raw`TSC|TTP[\s_-]*\d|TDP[\s_-]*\d|TE[\s_-]*2\d{2}|TC[\s_-]*2\d{2}|DA[\s_-]*2\d{2}`;
+export const SUPPORTED_TAG_PRINTER = `${XPRINTER_TAG_PRINTER}|${TSC_TAG_PRINTER}`;
 export const SILENT_TAG_SCRIPT = String.raw`$ErrorActionPreference="Stop"
 [Console]::OutputEncoding=[Text.Encoding]::UTF8
 $attempted=$false
@@ -14,7 +15,7 @@ try {
  $installed=@([System.Drawing.Printing.PrinterSettings]::InstalledPrinters)
   $devices=@(Get-CimInstance -ClassName Win32_Printer -ErrorAction Stop)
   $selected=([string]$job.printer).Trim()
-  $preferred=if($selected -imatch '${XPRINTER_TAG_PRINTER}'){'${XPRINTER_TAG_PRINTER}'}elseif($selected -imatch 'TSC'){'TSC'}else{'${SUPPORTED_TAG_PRINTER}'}
+  $preferred=if($selected -imatch '${XPRINTER_TAG_PRINTER}'){'${XPRINTER_TAG_PRINTER}'}elseif($selected -imatch '${TSC_TAG_PRINTER}'){'${TSC_TAG_PRINTER}'}else{'${SUPPORTED_TAG_PRINTER}'}
   function Normalize-LabelName([string]$value){return (($value.Normalize([Text.NormalizationForm]::FormC).Trim()) -replace '\s+',' ')}
   $exact=@($installed | Where-Object {$selected -and (Normalize-LabelName $_) -eq (Normalize-LabelName $selected)})
  if($exact.Count -gt 1){@{state="failed";message="같은 이름으로 구분되는 라벨 프린터가 여러 대입니다. Windows 장치 이름을 구분해 주세요. 임의 장치로 출력하지 않았습니다."}|ConvertTo-Json -Compress;exit}
@@ -54,10 +55,25 @@ try {
   $probe=[System.Drawing.Image]::FromFile([string]$script:k99LabelPages[0])
   try{if($probe.Height -gt 600){$script:k99PaperHeight=236}}finally{$probe.Dispose()}
  }
- $document.DefaultPageSettings.PaperSize=[System.Drawing.Printing.PaperSize]::new($(if($script:k99PaperHeight -eq 177){"K99 30mm x 45mm"}else{"K99 30mm x 60mm"}),118,$script:k99PaperHeight)
+ $script:k99PaperSize=$null
+ foreach($ps in $document.PrinterSettings.PaperSizes){
+  if([Math]::Abs($ps.Width - 118) -le 4 -and [Math]::Abs($ps.Height - $script:k99PaperHeight) -le 4){
+   $script:k99PaperSize=$ps; break
+  }
+ }
+ if(!$script:k99PaperSize){
+  $script:k99PaperSize=[System.Drawing.Printing.PaperSize]::new($(if($script:k99PaperHeight -eq 177){"K99 30mm x 45mm"}else{"K99 30mm x 60mm"}),118,$script:k99PaperHeight)
+ }
+ $document.DefaultPageSettings.PaperSize=$script:k99PaperSize
  $document.DefaultPageSettings.Margins=[System.Drawing.Printing.Margins]::new(0,0,0,0)
  $document.DefaultPageSettings.Landscape=$false
  $document.OriginAtMargins=$false
+ $document.add_QueryPageSettings({
+  param($sender,$qEvent)
+  $qEvent.PageSettings.PaperSize=$script:k99PaperSize
+  $qEvent.PageSettings.Margins=[System.Drawing.Printing.Margins]::new(0,0,0,0)
+  $qEvent.PageSettings.Landscape=$false
+ })
  $document.add_PrintPage({
   param($sender,$pageEvent)
   $image=[System.Drawing.Image]::FromFile([string]$script:k99LabelPages[$script:k99LabelIndex])

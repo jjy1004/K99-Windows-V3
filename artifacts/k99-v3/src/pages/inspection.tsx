@@ -60,7 +60,8 @@ export default function InspectionPage() {
   useEffect(() => { if (q.data && st.page > pages - 1) patch({ page: pages - 1 }); }, [q.data, pages, st.page, patch]);
   useEffect(() => {
     const id = new URLSearchParams(query).get("focus");
-    if (!id || !q.data || focused.current === id) return;
+    if (!id) { focused.current = ""; return; }
+    if (!q.data || focused.current === id) return;
     focused.current = id;
     const nextTab: Tab = lists.active.some(o => o.id === id) ? "active"
       : lists.error.some(o => o.id === id) ? "error"
@@ -101,6 +102,6 @@ export default function InspectionPage() {
       render={o => <OrderGridCard order={o} paymentColors emphasize flash={matchOrder(o, st.search)} busy={isBusy(o.id)} onOpen={() => setSelected(o.id)} onDelete={st.tab !== "archive" ? () => del(o) : undefined}
         sub={<>{STATUS_LABEL[o.status]} · 사진 {o.photos.length}</>} actions={actions(o)} />} />
     <Pager idPrefix="inspection" page={Math.min(st.page, pages - 1)} total={sorted.length} onPage={p => { patch({ page: p }); window.scrollTo(0, 0); }} />
-    {selected && <CustomerOrderDialog key={selected} orderId={selected} inspection allowPaymentChange onClose={() => setSelected(null)} />}
+    {selected && <CustomerOrderDialog key={selected} orderId={selected} inspection allowPaymentChange onClose={() => { setSelected(null); focused.current = ""; }} />}
   </div>;
 }

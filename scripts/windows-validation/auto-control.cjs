@@ -28,11 +28,15 @@ function createAutoController({ profileRoot, manifest, stop, origin = "http://12
         if (!/^[a-f0-9]{64}$/.test(received) || received.length !== control.length || !timingSafeEqual(Buffer.from(received), Buffer.from(control))) { res.statusCode = 403; res.end(); return; }
         if (active || stopping) { res.statusCode = 409; res.end("작업이 진행 중이어서 종료하지 않았습니다."); return; }
         if (req.headers["x-k99-installer-stop"] === "1" && !installer.canStop()) { res.statusCode = 409; res.end("열린 화면의 미저장·저장 상태를 확인하고 있습니다."); return; }
-        stopping = true; res.statusCode = 202; res.end();
-        setImmediate(async () => {
-          try { await stop(); process.exit(0); }
-          catch { stopping = false; /* 강제 종료하지 않는다. 도우미는 기존 파일을 교체하지 않고 중단한다. */ }
-        });
+        stopping = true; res.statusCode = 202;
+        const beginStop = () => {
+          setTimeout(async () => {
+            try { await stop(); process.exit(0); }
+            catch { stopping = false; /* 강제 종료하지 않는다. 도우미는 기존 파일을 교체하지 않고 중단한다. */ }
+          }, 80);
+        };
+        res.once("finish", beginStop);
+        res.end();
         return;
       }
       const mutating = !["GET", "HEAD", "OPTIONS"].includes(req.method) && !String(req.url).startsWith("/api/local/update/");

@@ -41,14 +41,17 @@ try {
   assert.equal(saved.paymentMethod, "unpaid");
   assert.equal(saved.status, "received");
 
-  // 2) C구역으로 변경 저장 확인
-  const res2 = store.assignStorageZones("C", [{ receipt: o1.number, item: "i-1" }]);
+  // 2) C구역으로 변경 저장 및 동일 품목 중복 스캔 시 1건으로 정확히 집계되는지 확인
+  const res2 = store.assignStorageZones("C", [
+    { receipt: o1.number, item: "i-1" },
+    { receipt: o1.number, item: "i-1" },
+  ]);
   assert.equal(res2.updatedCount, 1);
   const saved2 = store.workspace().orders.find(o => o.id === o1.id)!;
   assert.equal(saved2.items[0]!.storageZone, "C");
   assert.equal(saved2.items[1]!.storageZone, "A");
 
-  console.log("통과: 보관 구역 A~D 일괄 저장 · 기존 금액/상태/결제 보존 · 재지정 덮어쓰기");
+  console.log("통과: 보관 구역 A~D 일괄 저장 · 중복 스캔 집계 정확도 · 기존 금액/상태/결제 보존 · 재지정 덮어쓰기");
 } finally {
   fs.rmSync(dir, { recursive: true, force: true });
 }

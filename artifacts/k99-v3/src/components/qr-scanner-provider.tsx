@@ -107,8 +107,23 @@ export function QrScannerProvider({ children }: { children: ReactNode }) {
     setScanChecks(prev => {
       const current = prev[order.id] ?? { totalScanned: 0, byItem: {} };
       const id = matchedItem?.id ?? itemKey;
-      const nextTotal = Math.min(totalPieces, current.totalScanned + 1);
-      const nextByItem = { ...current.byItem, [id]: (current.byItem[id] ?? 0) + 1 };
+      const prevForItem = current.byItem[id] ?? 0;
+      const maxForItem = matchedItem?.quantity ?? 1;
+      if (prevForItem >= maxForItem) {
+        toast({
+          title: `${order.customerName} · 이미 확인 완료된 품목입니다`,
+          description: matchedItem
+            ? `${matchedItem.name} (${prevForItem}/${maxForItem}벌 확인됨)`
+            : order.number,
+        });
+        return prev;
+      }
+      const nextByItem = { ...current.byItem, [id]: prevForItem + 1 };
+      const nextTotal = Math.min(
+        totalPieces,
+        order.items.reduce((sum, item) => sum + Math.min(item.quantity, nextByItem[item.id] ?? 0), 0)
+          + (matchedItem ? 0 : 1),
+      );
       const remaining = Math.max(0, totalPieces - nextTotal);
       toast({
         title: remaining === 0
@@ -214,6 +229,16 @@ export function QrScannerProvider({ children }: { children: ReactNode }) {
       currentZone: matchedItem?.storageZone,
     };
     setPendingBatch(prev => {
+      const duplicated = prev.some(
+        existing => existing.receipt === entry.receipt && existing.item === entry.item,
+      );
+      if (duplicated) {
+        toast({
+          title: "이미 보관 구역 대기 목록에 있습니다",
+          description: `${entry.customerName ? `${entry.customerName} · ` : ""}${entry.itemName} (현재 ${prev.length}벌 대기 중)`,
+        });
+        return prev;
+      }
       const next = [...prev, entry];
       toast({
         title: `보관 구역 대기 ${next.length}벌 스캔됨`,
@@ -251,12 +276,14 @@ export function QrScannerProvider({ children }: { children: ReactNode }) {
       const now = Date.now();
       const editable = isEditableElement(e.target);
 
-      // 입력 간격이 길면 이전 버퍼 초기화 (일반 사람 타이핑과 구분)
-      if (buffer && now - lastAt > 180) {
+      // 입력 간격이 길면 이전 버퍼 초기화 (JSON 스캔 중에는 무선 지터를 고려해 350ms 허용)
+      const timeoutMs = jsonMode ? 350 : 180;
+      if (buffer && now - lastAt > timeoutMs) {
         reset();
       }
 
-      if (e.key === "Enter") {
+      const isEnter = e.key === "Enter" || e.code === "Enter" || e.code === "NumpadEnter";
+      if (isEnter) {
         if (!buffer) return;
         const elapsed = now - startedAt;
         const candidate = buffer;

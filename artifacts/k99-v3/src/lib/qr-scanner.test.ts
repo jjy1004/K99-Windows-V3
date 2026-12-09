@@ -2,27 +2,32 @@ import assert from "node:assert/strict";
 import { renderTagHtml, renderZoneQrSheetHtml, tagQrPayload, zoneQrPayload } from "@workspace/k99-core/tags";
 import { keyEventToAscii, parseQrScanPayload } from "./qr-scanner";
 
-// 1) Xprinter 30×45mm 태그 규격 검증
+// 1) Xprinter · TSC 공통 30×45mm 태그 규격 검증
 const order = {
   number: "20261207033",
   customerName: "한미송",
   customerPhone: "010-1234-5678",
   items: [{ id: "item-1", name: "듀엘경량점퍼(검정)", quantity: 1, material: "나일론", color: "검정" }],
 };
-const html = renderTagHtml(order, { storeName: "K99 과천매장", labelPrinter: "Xprinter XP-TT374B", tagMode: "generate-only" });
-assert.ok(html.includes("@page{size:30mm 45mm;margin:0}"), "30×45mm 페이지 규격");
-assert.ok(html.includes("한미송 님"), "[이름] 님 표기");
-assert.ok(!html.includes("5678"), "휴대전화 뒷 4자리 제거");
-assert.ok(html.includes('width="18mm" height="18mm"'), "QR 크기 18mm 유지");
-assert.ok(html.includes("20261207033") && html.includes("듀엘경량점퍼(검정)"), "접수번호·품목명 포함");
+for (const labelPrinter of ["Xprinter XP-TT374B", "TSC"] as const) {
+  const html = renderTagHtml(order, { storeName: "K99 과천매장", labelPrinter, tagMode: "generate-only" });
+  assert.ok(html.includes("@page{size:30mm 45mm;margin:0}"), `${labelPrinter}: 30×45mm 페이지 규격`);
+  assert.ok(html.includes("한미송 님"), `${labelPrinter}: [이름] 님 표기`);
+  assert.ok(!html.includes("5678"), `${labelPrinter}: 휴대전화 뒷 4자리 제거`);
+  assert.ok(html.includes('width="18mm" height="18mm"'), `${labelPrinter}: QR 크기 18mm 유지`);
+  assert.ok(html.includes("20261207033") && html.includes("듀엘경량점퍼(검정)"), `${labelPrinter}: 접수번호·품목명 포함`);
+}
 assert.equal(tagQrPayload(order, order.items[0]!), '{"receipt":"20261207033","item":"item-1"}');
 
-// 2) A·B·C·D 구역 QR 시트 검증
+// 2) A·B·C·D 구역 QR 시트 검증 (A4 1장 4세트 = 총 16개)
 const sheet = renderZoneQrSheetHtml("K99 과천매장");
 for (const zone of ["A", "B", "C", "D"] as const) {
   assert.ok(sheet.includes(`${zone}구역`), `${zone}구역 표시`);
   assert.equal(zoneQrPayload(zone), `{"zone":"${zone}"}`);
+  const count = (sheet.match(new RegExp(`data-zone="${zone}"`, "g")) || []).length;
+  assert.equal(count, 4, `${zone}구역 카드가 4세트(4개) 배치되어야 함`);
 }
+assert.ok(sheet.includes('id="btn-print"') && sheet.includes('id="btn-png"') && sheet.includes('id="btn-html"'), "인쇄·PNG·HTML 다운로드 버튼 포함");
 
 // 3) NETUM QR 파서 검증
 assert.deepEqual(parseQrScanPayload('{"receipt":"20261207033","item":"item-1"}'), {
