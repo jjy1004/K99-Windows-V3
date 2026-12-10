@@ -1,6 +1,6 @@
 const fs = require("node:fs");
 const path = require("node:path");
-const { createHash } = require("node:crypto");
+const { createHash, randomUUID } = require("node:crypto");
 const { spawn } = require("node:child_process");
 
 async function createAutomaticShortcut(getAsset, options = {}) {
@@ -20,7 +20,19 @@ async function createAutomaticShortcut(getAsset, options = {}) {
   }
   function materialize(name, bytes) {
     const file = path.join(folder, name);
-    if (!fs.existsSync(file)) fs.writeFileSync(file, bytes, { flag: "wx", mode: 0o600 });
+    if (fs.existsSync(file)) {
+      const stat = fs.lstatSync(file);
+      if (stat.isSymbolicLink() || !stat.isFile()) throw Error("내부 바로가기 도우미 파일이 안전하지 않습니다.");
+      if (fs.readFileSync(file).equals(bytes)) return file;
+    }
+    const temporary = file + "." + randomUUID() + ".tmp";
+    fs.writeFileSync(temporary, bytes, { flag: "wx", mode: 0o600 });
+    try {
+      fs.renameSync(temporary, file);
+    } catch (error) {
+      try { fs.unlinkSync(temporary); } catch {}
+      if (!fs.existsSync(file) || !fs.readFileSync(file).equals(bytes)) throw error;
+    }
     if (!fs.lstatSync(file).isFile() || fs.lstatSync(file).isSymbolicLink() || !fs.readFileSync(file).equals(bytes))
       throw Error("내부 바로가기 도우미 파일이 원본과 다릅니다.");
     return file;
@@ -60,8 +72,14 @@ async function createAutomaticShortcut(getAsset, options = {}) {
 function scheduleAutomaticShortcut(getAsset, diagnostics, options = {}) {
   // 호출자는 기다리지 않는다. 실패는 오직 한 줄의 진단 기록으로 처리한다.
   return createAutomaticShortcut(getAsset, options).then(
-    result => diagnostics.stage("바탕화면 바로가기 생성 성공: " + result.shortcutPath.replace(/[\r\n]/g, " ")),
-    error => diagnostics.stage("바탕화면 바로가기 자동 생성 실패: " +
-      diagnostics.describe(error).replace(/\s+/g, " ").slice(0, 1500)));
+    result => {
+      diagnostics.stage("바탕화면 바로가기 생성 성공: " + result.shortcutPath.replace(/[\r\n]/g, " "));
+      return { ok: true, shortcutPath: result.shortcutPath };
+    },
+    error => {
+      diagnostics.stage("바탕화면 바로가기 자동 생성 실패: " +
+        diagnostics.describe(error).replace(/\s+/g, " ").slice(0, 1500));
+      return { ok: false };
+    });
 }
 module.exports = { createAutomaticShortcut, scheduleAutomaticShortcut };

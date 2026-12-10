@@ -1,7 +1,17 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { spawn } = require("node:child_process");
+const { randomUUID } = require("node:crypto");
 const p = require("./auto-paths.cjs");
+async function renameWithRetry(from, to, retries = 20) {
+  for (let n = 0; ; n++) {
+    try { fs.renameSync(from, to); return; }
+    catch (error) {
+      if (n >= retries || !["EPERM", "EBUSY", "EACCES"].includes(error.code)) throw error;
+      await p.delay(150);
+    }
+  }
+}
 function preserveUpdateConnection(root) {
   const source = path.join(path.dirname(process.execPath), "K99-업데이트-연결.json");
   if (!fs.existsSync(source)) return;
@@ -31,10 +41,13 @@ function syncResources(root, manifest, getAsset) {
   };
   for (const [name, asset] of Object.entries(resources)) {
     const file = path.join(root, name), data = Buffer.from(getAsset(asset));
-    if (fs.existsSync(file)) { p.plain(file); if (fs.readFileSync(file).equals(data)) continue; }
-    const temporary = file + ".new";
-    fs.writeFileSync(temporary, data, { flag: "wx" });
-    fs.renameSync(temporary, file);
+    try {
+      if (fs.existsSync(file)) { p.plain(file); if (fs.readFileSync(file).equals(data)) continue; }
+      const temporary = file + "." + randomUUID() + ".tmp";
+      fs.writeFileSync(temporary, data, { flag: "wx" });
+      try { fs.renameSync(temporary, file); }
+      catch (error) { try { fs.unlinkSync(temporary); } catch {} throw error; }
+    } catch { /* 보조 리소스 동기화 지연이 업무 프로그램 시작을 막지 않는다. */ }
   }
   const infoFile = path.join(root, "program-info.json");
   const old = fs.existsSync(infoFile) ? p.readJson(infoFile) : null;
@@ -64,8 +77,14 @@ async function installIfNeeded(manifest, getAsset, args = []) {
       throw Error("기존 프로그램의 버전을 확인하지 못해 교체하지 않았습니다.");
     if (fs.existsSync(info)) {
       const old = p.readJson(info).version, a = String(old).split(".").map(Number), b = manifest.version.split(".").map(Number);
-      if (a.some((n, i) => n > b[i] && a.slice(0, i).every((x, j) => x === b[j])))
-        throw Error("더 최신 프로그램이 설치되어 있어 이전 설치 파일로 바꾸지 않았습니다.");
+      if (a.some((n, i) => n > b[i] && a.slice(0, i).every((x, j) => x === b[j]))) {
+        if (args.includes("--k99-installer-sync"))
+          throw Error("더 최신 프로그램이 설치되어 있어 이전 설치 파일로 바꾸지 않았습니다.");
+        // 구버전 바로가기·ZIP을 눌러도 기존 최신 파일을 덮어쓰지 않고 고정 경로의 최신 프로그램을 대신 연다.
+        p.checkExe(target);
+        startInstalled(root, args);
+        return true;
+      }
     }
     // 같은 ZIP을 다시 열어도 실행 파일·백업·임시 런처를 새로 만들지 않는다.
     if (p.hash(target) === sourceHash) {
@@ -78,10 +97,11 @@ async function installIfNeeded(manifest, getAsset, args = []) {
   const folder = p.stage(root), temporary = path.join(folder, "install.exe");
   fs.copyFileSync(process.execPath, temporary, fs.constants.COPYFILE_EXCL);
   p.checkExe(temporary, sourceHash);
-  if (fs.existsSync(target)) { p.checkExe(target); fs.renameSync(target, path.join(folder, "previous.exe")); }
-  try { fs.renameSync(temporary, target); }
+  if (fs.existsSync(target)) { p.checkExe(target); await renameWithRetry(target, path.join(folder, "previous.exe")); }
+  try { await renameWithRetry(temporary, target); }
   catch (error) {
-    if (fs.existsSync(path.join(folder, "previous.exe")) && !fs.existsSync(target)) fs.renameSync(path.join(folder, "previous.exe"), target);
+    if (fs.existsSync(path.join(folder, "previous.exe")) && !fs.existsSync(target))
+      await renameWithRetry(path.join(folder, "previous.exe"), target);
     throw error;
   }
   syncResources(root, manifest, getAsset);

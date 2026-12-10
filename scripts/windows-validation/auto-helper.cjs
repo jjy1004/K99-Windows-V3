@@ -99,6 +99,7 @@ async function applyJob(jobFile) {
       try { await rename(candidate, target); replaced = true; }
       catch (error) { await rename(backup, target); moved = false; throw error; }
       p.checkExe(target, job.expected.sha256);
+      p.writeJson(path.join(root, "program-info.json"), { version: job.expected.version, buildId: job.expected.buildId });
       const failure = await launch(target, job, nextControl); newStarted = true; newPid = failure.pid;
       await until(async () => {
         if (failure()) throw failure();
@@ -131,6 +132,7 @@ async function applyJob(jobFile) {
           }
           p.checkExe(backup, job.previousHash);
           await rename(backup, target);
+          p.writeJson(path.join(root, "program-info.json"), { version: job.previousVersion, buildId: job.previousBuild });
           await launch(target, job, randomBytes(32).toString("hex"), true);
           await until(async () => (await health(job.origin))?.sourceCommit === job.previousBuild, 200);
           recovered = true;

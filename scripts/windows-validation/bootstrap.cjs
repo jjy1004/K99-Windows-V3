@@ -20,7 +20,7 @@ function openBrowser(url, root) {
   ].filter(([base]) => base).map(([base, file]) => path.join(base, file));
   const browser = choices.find(file => fs.existsSync(file));
   const child = browser
-    ? spawn(browser, ["--app=" + url, "--user-data-dir=" + path.join(root, "browser-profile"), "--no-first-run", "--start-maximized"], { detached: true, windowsHide: true, stdio: "ignore" })
+    ? spawn(browser, ["--app=" + url, "--user-data-dir=" + path.join(root, "browser-profile"), "--no-first-run", "--start-maximized"], { detached: true, windowsHide: false, stdio: "ignore" })
     : spawn("rundll32.exe", ["url.dll,FileProtocolHandler", url], { detached: true, windowsHide: true, stdio: "ignore" });
   return new Promise((resolve, reject) => {
     child.once("spawn", () => { startup.stage("브라우저 실행 요청 성공", url); child.unref(); resolve(); });
@@ -30,9 +30,21 @@ function openBrowser(url, root) {
     });
   });
 }
+function preferredShortcutExecutable() {
+  if (process.platform === "win32" && process.env.LOCALAPPDATA && typeof autoPaths.installRoot === "function") {
+    try {
+      const installed = path.join(autoPaths.installRoot(), autoPaths.EXE);
+      if (fs.existsSync(installed) && fs.lstatSync(installed).isFile() && !fs.lstatSync(installed).isSymbolicLink())
+        return installed;
+    } catch {}
+  }
+  return process.execPath;
+}
 async function main() {
+  const shortcutTarget = preferredShortcutExecutable();
   const shortcutTask = require("./shortcut-on-entry.cjs").startShortcutOnEntry({
     getAsset: name => sea.getAsset(name), diagnostics: startup,
+    executable: shortcutTarget !== process.execPath ? shortcutTarget : undefined,
   });
   startup.stage("내장 실행 환경 확인");
   if (!sea.isSea()) throw new Error("패키징된 실행 파일로 실행해 주세요.");
@@ -83,9 +95,22 @@ async function main() {
     try {
       const response = await fetch("http://127.0.0.1:47993/__k99_validation/health", { signal: AbortSignal.timeout(1200) });
       const health = await response.json();
-      if (health.application !== application || health.payloadId !== manifest.payloadId) throw new Error("다른 버전 또는 다른 프로그램이 검증 포트를 사용 중입니다.");
-      existingServer = health.ready === true;
-      if (!existingServer) throw Error("같은 버전의 시작이 아직 진행 중입니다. 잠시 후 다시 실행해 주세요.");
+      if (health.application !== application) throw new Error("다른 버전 또는 다른 프로그램이 검증 포트를 사용 중입니다.");
+      if (health.payloadId !== manifest.payloadId) {
+        const installed = process.platform === "win32" && process.env.LOCALAPPDATA && typeof autoPaths.installRoot === "function"
+          ? path.join(autoPaths.installRoot(), autoPaths.EXE) : null;
+        const fromLegacyCopy = installed && path.resolve(process.execPath).toLowerCase() !== path.resolve(installed).toLowerCase()
+          && fs.existsSync(installed);
+        if (fromLegacyCopy && health.ready === true) {
+          startup.stage("고정 설치 경로의 최신 서버 감지 · 구경로 실행을 현재 화면으로 연결");
+          existingServer = true;
+        } else {
+          throw new Error("다른 버전 또는 다른 프로그램이 검증 포트를 사용 중입니다.");
+        }
+      } else {
+        existingServer = health.ready === true;
+        if (!existingServer) throw Error("같은 버전의 시작이 아직 진행 중입니다. 잠시 후 다시 실행해 주세요.");
+      }
     } catch (error) {
       if (error.message.includes("다른 버전") || error.message.includes("시작이 아직 진행")) throw error;
       startup.stage("기존 서버 확인 후 신규 시작", startup.describe(error));
@@ -102,7 +127,8 @@ async function main() {
     return;
   }
   if (args.includes("--k99-shortcut-only")) {
-    const result = ensureDesktopShortcut(manifest.portable ? path.dirname(process.execPath) : autoPaths.installRoot(), name => sea.getAsset(name), process.env.K99_VERIFY_SHORTCUT_DESKTOP);
+    const targetExe = preferredShortcutExecutable();
+    const result = ensureDesktopShortcut(root, name => sea.getAsset(name), process.env.K99_VERIFY_SHORTCUT_DESKTOP, targetExe);
     if (!result.ok) throw Error("바탕화면 바로가기를 만들지 못했습니다. 바탕화면 쓰기 권한을 확인해 주세요.");
     startup.ready("바탕화면 바로가기 생성 완료");
     return;
@@ -121,8 +147,13 @@ async function main() {
     require("./central-connection.cjs").ensureCentralConnection(root);
     startup.stage("기존 중앙 연결 설정 확인 완료");
   }
-  if (!smoke && !manifest.portable) {
-    try { ensureDesktopShortcut(root, name => sea.getAsset(name)); } catch { /* 바로가기 실패가 접수를 막지 않는다. */ }
+  if (!smoke && process.platform === "win32") {
+    try {
+      const entryShortcut = await shortcutTask;
+      if (!manifest.portable || entryShortcut?.ok === false) {
+        ensureDesktopShortcut(root, name => sea.getAsset(name), undefined, preferredShortcutExecutable());
+      }
+    } catch { /* 바로가기 실패가 접수를 막지 않는다. */ }
   }
   process.env.NODE_ENV = "production";
   delete process.env.K99_TEST_DATA_DIR;
