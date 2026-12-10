@@ -57,7 +57,9 @@ function syncResources(root, manifest, getAsset) {
 async function installIfNeeded(manifest, getAsset, args = []) {
   const root = p.installRoot(), target = path.join(root, p.EXE);
   if (path.resolve(process.execPath).toLowerCase() === target.toLowerCase()) {
-    p.ownRoot(root); syncResources(root, manifest, getAsset); return false;
+    p.ownRoot(root); syncResources(root, manifest, getAsset);
+    if (typeof p.cleanupOldStages === "function") p.cleanupOldStages(root, { keep: 2 });
+    return false;
   }
   // 최초 설치는 실행 중인 옛 프로그램을 강제 종료하지 않는다.
   let occupied = false, previousHealth;

@@ -107,6 +107,7 @@ async function applyJob(jobFile) {
         return ready?.sourceCommit === job.expected.buildId && ready?.ready === true;
       }, 200);
       record("complete", "업데이트 완료 · 새 버전으로 다시 시작했습니다.");
+      p.cleanupOldStages(root, { keep: 2, excludeFolder: job.folder });
       if (!job.fixture && Date.now() - window.lastSeen() > 3000) {
         const reopen = spawn(target, [], { cwd: root, detached: true, windowsHide: true, stdio: "ignore" });
         reopen.on("error", () => {}); reopen.unref();

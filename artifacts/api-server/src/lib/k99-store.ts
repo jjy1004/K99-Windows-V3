@@ -29,14 +29,49 @@ if (testDirectory && (process.env["NODE_ENV"] !== "test" || !path.resolve(testDi
 export const dataRoot = testDirectory ? path.resolve(testDirectory) : path.join(workspaceRoot, "local-data/k99-v3-preview");
 fs.mkdirSync(dataRoot, { recursive: true, mode: 0o700 });
 const db = new DatabaseSync(path.join(dataRoot, "preview.sqlite"));
-db.exec("PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA busy_timeout=5000;");
+db.exec("PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA busy_timeout=10000; PRAGMA cache_size=-16000; PRAGMA temp_store=MEMORY; PRAGMA wal_autocheckpoint=1000;");
 db.exec("CREATE TABLE IF NOT EXISTS preview_state (id INTEGER PRIMARY KEY CHECK(id=1), body TEXT NOT NULL CHECK(json_valid(body)))");
 if (!db.prepare("SELECT id FROM preview_state WHERE id=1").get()) {
   db.prepare("INSERT INTO preview_state VALUES (1,?)").run(JSON.stringify(initialState()));
 }
 
-export function readState(): PreviewState {
-  const state: PreviewState = JSON.parse(db.prepare("SELECT body FROM preview_state WHERE id=1").get()!.body as string);
+const selectBodyStmt = db.prepare("SELECT body FROM preview_state WHERE id=1");
+const updateBodyStmt = db.prepare("UPDATE preview_state SET body=? WHERE id=1");
+const dataVersionStmt = db.prepare("PRAGMA data_version");
+
+let cachedDataVersion = -1;
+let cachedWriteVersion = 0;
+let currentWriteVersion = 0;
+let cachedState: PreviewState | null = null;
+
+function isBusyError(error: unknown): boolean {
+  const err = error as { code?: string; errcode?: number; message?: string } | null;
+  const msg = String(err?.message ?? "");
+  return err?.code === "ERR_SQLITE_ERROR" && (err?.errcode === 5 || err?.errcode === 6 || /database is locked|database table is locked|SQLITE_BUSY|SQLITE_LOCKED/i.test(msg));
+}
+
+function sleepSync(ms: number) {
+  const buf = new Int32Array(new SharedArrayBuffer(4));
+  Atomics.wait(buf, 0, 0, ms);
+}
+
+function withBusyRetry<T>(fn: () => T, retries = 4): T {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return fn();
+    } catch (error) {
+      if (attempt >= retries || !isBusyError(error)) throw error;
+      sleepSync(50 * (attempt + 1));
+    }
+  }
+}
+
+function currentDataVersion(): number {
+  const row = dataVersionStmt.get() as Record<string, unknown> | undefined;
+  return Number(row ? Object.values(row)[0] : 0);
+}
+
+function normalizeState(state: PreviewState): PreviewState {
   // Additive compatibility defaults only: preserve unrecognized stored fields and photos.
   for (const c of state.customers) c.address ??= "";
   for (const o of state.orders) for (const i of o.items) i.amountClass ??= "general";
@@ -47,26 +82,52 @@ export function readState(): PreviewState {
   state.settings = settingsDefaults(state.settings);
   return state;
 }
+
+function readStateFresh(): PreviewState {
+  const raw = selectBodyStmt.get()!.body as string;
+  return normalizeState(JSON.parse(raw) as PreviewState);
+}
+
+export function readState(): PreviewState {
+  const dv = currentDataVersion();
+  if (cachedState && dv === cachedDataVersion && currentWriteVersion === cachedWriteVersion) {
+    return structuredClone(cachedState);
+  }
+  const fresh = withBusyRetry(() => readStateFresh());
+  cachedState = fresh;
+  cachedDataVersion = dv;
+  cachedWriteVersion = currentWriteVersion;
+  return structuredClone(fresh);
+}
 /** 일관된 SQLite 스냅샷. 원본 V2 DB에는 접근하지 않는다. */
 export function snapshotDatabase(file: string) {
-  db.prepare("VACUUM INTO ?").run(file);
+  withBusyRetry(() => {
+    db.prepare("VACUUM INTO ?").run(file);
+  });
 }
 export function closeTestDatabase() {
   if (!testDirectory || process.env["NODE_ENV"] !== "test") throw new Error("시험 DB만 닫을 수 있습니다.");
+  cachedState = null;
   db.close();
 }
 export function transaction<T>(fn: (state: PreviewState) => T): T {
-  db.exec("BEGIN IMMEDIATE");
-  try {
-    const state = readState();
-    const result = fn(state);
-    db.prepare("UPDATE preview_state SET body=? WHERE id=1").run(JSON.stringify(state));
-    db.exec("COMMIT");
-    return result;
-  } catch (error) {
-    db.exec("ROLLBACK");
-    throw error;
-  }
+  return withBusyRetry(() => {
+    db.exec("BEGIN IMMEDIATE");
+    try {
+      const state = readStateFresh();
+      const result = fn(state);
+      updateBodyStmt.run(JSON.stringify(state));
+      db.exec("COMMIT");
+      currentWriteVersion++;
+      cachedState = normalizeState(structuredClone(state));
+      cachedDataVersion = currentDataVersion();
+      cachedWriteVersion = currentWriteVersion;
+      return result;
+    } catch (error) {
+      try { db.exec("ROLLBACK"); } catch {}
+      throw error;
+    }
+  });
 }
 export function findOrder(state: PreviewState, id: string) {
   const order = state.orders.find(o => o.id === id);
@@ -81,10 +142,12 @@ function findCustomer(state: PreviewState, id: string) {
 export function workspace() {
   const state = readState();
   const commonNotes = customerCommonNotes(state.customers, state.orders);
-  const today = state.orders.filter(o => !o.historyImport && (o.salesDate ?? financeDay(o.createdAt)) === financeDay(new Date().toISOString()) && o.status !== "draft");
+  const voucherCustomerIds = new Set(state.voucherLedger.map(e => e.customerId));
+  const todayDay = financeDay(new Date().toISOString());
+  const today = state.orders.filter(o => !o.historyImport && (o.salesDate ?? financeDay(o.createdAt)) === todayDay && o.status !== "draft");
   return {
     version: "3.1.0", mode: "development-preview",
-    customers: state.customers.map(c => ({ ...c, note: commonNotes.get(c.id) ?? c.note, voucherMember: c.balance > 0 || state.voucherLedger.some(e => e.customerId === c.id) })), orders: state.orders, settings: state.settings, catalog: effectiveCatalog(state),
+    customers: state.customers.map(c => ({ ...c, note: commonNotes.get(c.id) ?? c.note, voucherMember: c.balance > 0 || voucherCustomerIds.has(c.id) })), orders: state.orders, settings: state.settings, catalog: effectiveCatalog(state),
     summary: {
       todayOrders: today.length,
       todayItems: today.reduce((n, o) => n + o.items.reduce((q, i) => q + i.quantity, 0), 0),

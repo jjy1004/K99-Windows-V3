@@ -1,30 +1,58 @@
 const fs = require("node:fs");
 const path = require("node:path");
+const { randomUUID } = require("node:crypto");
 const p = require("./auto-paths.cjs");
 const FALLBACK_ROOT = "C:\\K99스마트접수_데이터";
+const FALLBACK_FOLDER_NAME = "K99스마트접수_데이터";
+
+function buildStoragePaths(root, exists) {
+  const intake = path.win32.join(root, "01_고객세탁사진"), legacyIntake = path.win32.join(root, "01_접수사진");
+  return {
+    archiveRoot: root,
+    intakePhotoPath: exists(intake) || !exists(legacyIntake) ? intake : legacyIntake,
+    comparisonPhotoPath: path.win32.join(root, "02_세탁전후사진"),
+    backupPath: path.win32.join(root, "04_백업", "V3_검증용"),
+  };
+}
+
+function defaultWritableCheck(folder) {
+  const probe = path.win32.join(folder, `.k99-write-check-${randomUUID()}.tmp`);
+  fs.writeFileSync(probe, "ok", { flag: "wx", mode: 0o600 });
+  try { fs.unlinkSync(probe); } catch {}
+}
+
+function prepareFallbackRoot(root, { exists, mkdir, validate, checkWritable }) {
+  const result = buildStoragePaths(root, exists);
+  const folders = [root, result.intakePhotoPath, result.comparisonPhotoPath, result.backupPath];
+  for (const folder of folders) validate(folder);
+  for (const folder of folders) if (!exists(folder)) mkdir(folder, { recursive: true });
+  if (checkWritable) checkWritable(root);
+  return result;
+}
+
 function firstRunStorage({ firstLaunch, platform = process.platform, exists = fs.existsSync, mkdir = fs.mkdirSync,
+  localAppData = process.env.LOCALAPPDATA,
+  checkWritable = mkdir === fs.mkdirSync ? defaultWritableCheck : undefined,
   validate = folder => { p.ancestry(folder); if (fs.existsSync(folder)) p.plain(folder, true); } } = {}) {
   // 기존 매장의 DB·설정을 조회하거나 수정하지 않는다. 처음 생성하는 검증 프로필에만 전달한다.
   if (!firstLaunch || platform !== "win32") return undefined;
   const hasD = exists("D:\\");
-  const root = hasD
-    ? exists("D:\\K99과천매장") ? "D:\\K99과천매장" : exists("D:\\K99") ? "D:\\K99" : "D:\\K99과천매장"
-    : FALLBACK_ROOT;
-  const intake = path.win32.join(root, "01_고객세탁사진"), legacyIntake = path.win32.join(root, "01_접수사진");
-  const result = { archiveRoot: root,
-    intakePhotoPath: exists(intake) || !exists(legacyIntake) ? intake : legacyIntake,
-    comparisonPhotoPath: path.win32.join(root, "02_세탁전후사진"),
-    backupPath: path.win32.join(root, "04_백업", "V3_검증용") };
-  if (!hasD) {
-    // 새 C 드라이브 폴더만 준비한다. 기존 파일을 열거나 이동·초기화하지 않는다.
-    const folders = [root, result.intakePhotoPath, result.comparisonPhotoPath, result.backupPath];
-    try {
-      for (const folder of folders) validate(folder);
-      for (const folder of folders) if (!exists(folder)) mkdir(folder, { recursive: true });
-    } catch {
-      throw Error("신규 매장 자료 폴더 C:\\K99스마트접수_데이터를 준비하지 못했습니다. C드라이브 쓰기 권한과 연결 폴더 여부를 확인해 주세요. 기존 매장 DB와 사진은 이동하거나 초기화하지 않았습니다.");
-    }
+  if (hasD) {
+    const root = exists("D:\\K99과천매장") ? "D:\\K99과천매장" : exists("D:\\K99") ? "D:\\K99" : "D:\\K99과천매장";
+    return buildStoragePaths(root, exists);
   }
-  return result;
+  // 새 C 드라이브 폴더를 우선 준비하고, 권한·쓰기 실패 시 %LOCALAPPDATA% 하위 안전 경로로 폴백한다.
+  try {
+    return prepareFallbackRoot(FALLBACK_ROOT, { exists, mkdir, validate, checkWritable });
+  } catch (primaryError) {
+    const userBase = typeof localAppData === "string" ? localAppData.trim() : "";
+    if (userBase && path.win32.isAbsolute(userBase)) {
+      const userFallback = path.win32.join(userBase, FALLBACK_FOLDER_NAME);
+      try {
+        return prepareFallbackRoot(userFallback, { exists, mkdir, validate, checkWritable });
+      } catch { /* 아래 통합 안내로 전환한다. */ }
+    }
+    throw Error("신규 매장 자료 폴더 C:\\K99스마트접수_데이터 및 사용자 폴더(%LOCALAPPDATA%\\K99스마트접수_데이터)를 준비하지 못했습니다. 디스크 쓰기 권한과 연결 폴더 여부를 확인해 주세요. 기존 매장 DB와 사진은 이동하거나 초기화하지 않았습니다.", { cause: primaryError });
+  }
 }
-module.exports = { firstRunStorage, FALLBACK_ROOT };
+module.exports = { firstRunStorage, FALLBACK_ROOT, FALLBACK_FOLDER_NAME };

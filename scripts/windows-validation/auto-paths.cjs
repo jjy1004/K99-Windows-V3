@@ -101,4 +101,43 @@ function readJson(file) {
   if (fs.statSync(file).size > 65536) throw Error("업데이트 정보의 크기가 올바르지 않습니다.");
   return JSON.parse(fs.readFileSync(file, "utf8"));
 }
-module.exports = { PRODUCT, EXE, delay, inside, plain, ancestry, fixtureRoot, installRoot, ownRoot, stage, stagePath, hash, checkExe, writeJson, readJson };
+function cleanupOldStages(root, { keep = 2, excludeFolder } = {}) {
+  try {
+    const owned = ownRoot(root);
+    const parent = path.join(owned, "updates");
+    if (!fs.existsSync(parent)) return { removed: 0, kept: 0 };
+    plain(parent, true);
+    const protectedDirs = new Set(
+      [excludeFolder, path.dirname(process.execPath)]
+        .filter(Boolean)
+        .map(dir => path.resolve(dir).toLowerCase()),
+    );
+    const entries = [];
+    for (const name of fs.readdirSync(parent)) {
+      if (!/^[a-f0-9-]{36}$/.test(name)) continue;
+      const folder = path.join(parent, name);
+      try {
+        const stat = fs.lstatSync(folder);
+        if (stat.isSymbolicLink() || !stat.isDirectory()) continue;
+        entries.push({ folder, resolved: path.resolve(folder).toLowerCase(), mtimeMs: stat.mtimeMs });
+      } catch { /* 접근 불가 항목은 건너뛴다. */ }
+    }
+    entries.sort((a, b) => b.mtimeMs - a.mtimeMs);
+    const safeKeep = Math.max(1, Number.isInteger(keep) ? keep : 2);
+    let kept = 0, removed = 0;
+    for (const entry of entries) {
+      if (protectedDirs.has(entry.resolved) || kept < safeKeep) {
+        kept++;
+        continue;
+      }
+      try {
+        fs.rmSync(entry.folder, { recursive: true, force: true });
+        removed++;
+      } catch { /* 잠긴 파일·폴더는 건너뛰고 전체 실행·업데이트를 막지 않는다. */ }
+    }
+    return { removed, kept };
+  } catch {
+    return { removed: 0, kept: 0 };
+  }
+}
+module.exports = { PRODUCT, EXE, delay, inside, plain, ancestry, fixtureRoot, installRoot, ownRoot, stage, stagePath, hash, checkExe, writeJson, readJson, cleanupOldStages };

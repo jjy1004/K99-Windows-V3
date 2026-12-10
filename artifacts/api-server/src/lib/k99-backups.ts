@@ -54,15 +54,27 @@ export function createBackup() {
       snapshotDatabase(database);
       const state = inspectDb(database);
       const photos: Manifest["photos"] = [];
+      const missingPhotos: string[] = [];
       if (state.settings.backupIncludePhotos) {
         fs.mkdirSync(path.join(dir, "photos"), { mode: 0o700 });
         for (const order of state.orders) for (const p of order.photos) {
-          const source = getPhoto(p.id);
-          const file = `${p.id}.${source.mime === "image/png" ? "png" : "jpg"}`;
-          const destination = path.join(dir, "photos", file);
-          await fs.promises.copyFile(source.path, destination, fs.constants.COPYFILE_EXCL);
-          photos.push({ id: p.id, file, sha256: hash(destination) });
+          let destination: string | undefined;
+          try {
+            const source = getPhoto(p.id);
+            const file = `${p.id}.${source.mime === "image/png" ? "png" : "jpg"}`;
+            destination = path.join(dir, "photos", file);
+            await fs.promises.copyFile(source.path, destination, fs.constants.COPYFILE_EXCL);
+            photos.push({ id: p.id, file, sha256: hash(destination) });
+          } catch {
+            if (destination) fs.rmSync(destination, { force: true });
+            const missingPath = state.photoFiles[p.id]?.path || p.archivePath || p.id;
+            missingPhotos.push(missingPath);
+            console.warn(`K99 백업 사진 누락 건너뜀(SQLite DB 백업은 계속 진행): ${missingPath}`);
+          }
         }
+      }
+      if (missingPhotos.length > 0) {
+        console.warn(`K99 백업 완료(누락 사진 ${missingPhotos.length}건 제외, SQLite DB 및 정상 사진 ${photos.length}건 보존)`);
       }
       const bytes = fs.statSync(database).size + photos.reduce((sum, p) => sum + fs.statSync(path.join(dir, "photos", p.file)).size, 0);
       const record: RecordInfo = { id, createdAt: new Date().toISOString(), verified: true, bytes, photoCount: photos.length, mode: process.platform === "win32" ? "local" : "preview" };
