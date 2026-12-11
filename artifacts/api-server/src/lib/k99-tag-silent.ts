@@ -19,7 +19,7 @@ export function validateSilentTagPages(pages: readonly string[]): Buffer[] {
     totalBytes += image.length;
     if (image.length < 33 || image.length > 400000 || totalBytes > 32 * 1024 * 1024
       || !image.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
-      || image.toString("ascii", 12, 16) !== "IHDR" || image.readUInt32BE(16) !== 354 || image.readUInt32BE(20) !== 709 || !completeTagPng(image))
+      || image.toString("ascii", 12, 16) !== "IHDR" || image.readUInt32BE(16) !== 354 || ![531, 709].includes(image.readUInt32BE(20)) || !completeTagPng(image))
       throw fail("30mm 세로 태그 이미지 크기·형식·용량을 확인해 주세요.");
     return image;
   });
