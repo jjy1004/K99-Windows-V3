@@ -4,13 +4,18 @@ import { dataRoot, findOrder, readState, transaction } from "./k99-store";
 import { fail, type AutoTagRecord } from "./k99-types";
 import { safeSegment } from "./k99-paths";
 import { claimTagForDownload } from "./k99-tag-policy";
-import { manualTagSheet } from "./k99-manual-tags";
-import { numberTagSheet } from "./k99-number-tags";
+import { manualTagSheet, storedManualTagSheet } from "./k99-manual-tags";
+import { numberTagSheet, storedNumberTagSheet } from "./k99-number-tags";
 
 export function prepareManualTags(orderId: string) {
   return transaction(state => {
     const order = findOrder(state, orderId);
-    return state.settings.laundryTagMode === "number" ? numberTagSheet(state, order) : manualTagSheet(state, order);
+    const hasManual = Boolean(state.manualTagRegistry?.orders[order.id]);
+    const hasNumber = Boolean(state.numberTagRegistry?.orders[order.id]);
+    if (state.settings.laundryTagMode === "number") {
+      return hasManual ? storedManualTagSheet(state, order)! : numberTagSheet(state, order);
+    }
+    return hasNumber ? storedNumberTagSheet(state, order)! : manualTagSheet(state, order);
   });
 }
 

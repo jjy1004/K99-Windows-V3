@@ -22,7 +22,8 @@ import { VIDEO_LIST, type VideoKey } from "@/lib/customer-display";
 import { IriunPhoneGuide } from "@/components/iriun-phone-guide";
 import { ShopPhoneGuide } from "@/components/shop-phone-guide";
 import { ContactVcfButton, VCF_GUIDE } from "@/components/contact-vcf-button";
-import { useSearch } from "wouter";
+import { Link, useSearch } from "wouter";
+import { SETUP_WIZARD_DISPLAY_NAME, SETUP_WIZARD_ROUTE_PATH } from "@/setup-wizard";
 import { MonitorVideoSettings } from "@/components/monitor-video-settings";
 import { ManualTagGuide } from "@/components/manual-tag-dialog";
 import { DEFAULT_PRICING_URL } from "@/lib/ecosystem-links";
@@ -178,7 +179,19 @@ function Settings({ ws }: { ws: Workspace }) {
 
   return (
     <div className="max-w-6xl">
-      <PageTitle title="매장설정" sub="각 화면의 [저장]은 그 화면 항목만 V3 시험 서버에 반영합니다." />
+      <PageTitle
+        title="매장설정"
+        sub="각 화면의 [저장]은 그 화면 항목만 V3 시험 서버에 반영합니다."
+        right={
+          <Link
+            href={SETUP_WIZARD_ROUTE_PATH}
+            data-testid="link-settings-setup-wizard"
+            className="inline-flex items-center justify-center h-11 px-4 rounded-lg border-2 border-primary/50 bg-primary/10 text-primary text-[14px] font-bold hover:bg-primary/15 whitespace-nowrap"
+          >
+            {SETUP_WIZARD_DISPLAY_NAME} 열기
+          </Link>
+        }
+      />
       <div className="grid gap-4 md:grid-cols-[240px_minmax(0,1fr)]">
         <nav className="flex md:flex-col gap-1 overflow-x-auto md:overflow-visible pb-1 md:pb-0 md:sticky md:top-2 self-start" aria-label="설정 메뉴">
           {TABS.map((t, i) => (

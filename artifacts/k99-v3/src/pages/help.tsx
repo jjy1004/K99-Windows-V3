@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, ZoomIn, ZoomOut, Maximize2, RefreshCw, ImageOff, FolderOpen, Download, BookOpen } from "lucide-react";
+import { Link } from "wouter";
 import { PageTitle } from "@/components/shell";
+import { SETUP_WIZARD_DISPLAY_NAME, SETUP_WIZARD_ROUTE_PATH } from "@/setup-wizard";
 
 type HelpImage = { name: string; title: string; url: string };
 type HelpIndex = { folder: string; mode: "project" | "local" | "bundled"; images: HelpImage[] };
@@ -111,10 +113,19 @@ export default function HelpPage() {
         title="도움말"
         sub="사용 설명서 그림을 골라 크게 보실 수 있습니다."
         right={
-          <button type="button" className={btn} onClick={load} disabled={status === "loading"} aria-label="설명서 목록 새로고침" data-testid="button-help-refresh">
-            <RefreshCw className={"w-5 h-5 " + (status === "loading" ? "animate-spin" : "")} aria-hidden />
-            목록 새로고침
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              href={SETUP_WIZARD_ROUTE_PATH}
+              data-testid="link-help-setup-wizard"
+              className="inline-flex items-center justify-center gap-2 h-12 px-4 rounded-lg border-2 border-primary/50 bg-primary/10 text-primary text-[15px] font-bold hover:bg-primary/15 whitespace-nowrap"
+            >
+              {SETUP_WIZARD_DISPLAY_NAME} 열기
+            </Link>
+            <button type="button" className={btn} onClick={load} disabled={status === "loading"} aria-label="설명서 목록 새로고침" data-testid="button-help-refresh">
+              <RefreshCw className={"w-5 h-5 " + (status === "loading" ? "animate-spin" : "")} aria-hidden />
+              목록 새로고침
+            </button>
+          </div>
         }
       />
 

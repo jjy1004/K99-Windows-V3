@@ -6,6 +6,7 @@ import monitorVideosRouter from "./k99-monitor-videos";
 import diaryRouter from "./k99-diary";
 import googleContactsRouter from "./google-contacts";
 import customerWindowRouter from "./k99-customer-window";
+import { createSetupWizardRouter } from "../setup-wizard";
 
 const router: IRouter = Router();
 
@@ -16,5 +17,6 @@ router.use(monitorVideosRouter);
 router.use(diaryRouter);
 router.use(googleContactsRouter);
 router.use(customerWindowRouter);
+router.use("/setup-wizard", createSetupWizardRouter());
 
 export default router;

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { ExternalLink, Play } from "lucide-react";
-import { DISPLAY_CHANNEL, classifyVideo, type DisplayMsg, type DisplayPayload, type VideoStatus } from "@/lib/customer-display";
+import { ChevronLeft, ChevronRight, ExternalLink, Play } from "lucide-react";
+import { DISPLAY_CHANNEL, classifyVideo, safeComparisonPhotoUrl, type DisplayMsg, type DisplayPayload, type VideoStatus } from "@/lib/customer-display";
 import { CUSTOMER_WINDOW_TITLE, positionCustomerWindow } from "@/lib/customer-window";
 import { monitorVideo } from "@/lib/customer-monitor";
 import { applyMonitorVideoAudio, monitorEmbedSource, monitorVideoAudio } from "@/lib/monitor-video-audio";
@@ -17,13 +17,16 @@ export default function CustomerDisplay() {
   const videoRef = useRef<HTMLVideoElement>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const [endedPlayId, setEndedPlayId] = useState<string | null>(null);
+  const [comparisonIdx, setComparisonIdx] = useState(0);
+  const [comparisonImgError, setComparisonImgError] = useState(false);
   const supported = typeof BroadcastChannel !== "undefined";
 
   useEffect(() => {
     document.title = CUSTOMER_WINDOW_TITLE;
-    // 팝업 초기 로드 직후 주 모니터에 남아 있으면 보조 모니터 좌표(음수 X 포함)로 한 번 더 보정한다.
-    const settleTimer = window.setTimeout(() => { void positionCustomerWindow(window, window); }, 180);
-    if (!supported) return () => window.clearTimeout(settleTimer);
+    // opener가 없는 단독 진입 창일 때만 자체 보조 모니터 배치를 1회 수행해 opener(enlargeCustomerWindow)와의 중복 이동을 방지한다.
+    const hasOpener = (() => { try { return Boolean(window.opener && !window.opener.closed); } catch { return true; } })();
+    const settleTimer = hasOpener ? null : window.setTimeout(() => { void positionCustomerWindow(window, window); }, 180);
+    if (!supported) return () => { if (settleTimer !== null) window.clearTimeout(settleTimer); };
     const channel = new URLSearchParams(window.location.search).get("channel");
     const ch = new BroadcastChannel(channel?.startsWith(`${DISPLAY_CHANNEL}-`) ? channel : DISPLAY_CHANNEL);
     chRef.current = ch;
@@ -34,14 +37,18 @@ export default function CustomerDisplay() {
       // 이전 작업(오래된 메시지) 재생 방지
       if (ts < last.current.ts || (ts === last.current.ts && seq <= last.current.seq)) return;
       last.current = { ts, seq };
-      if (m.payload.mode === "order") videoRef.current?.pause();
+      if (m.payload.mode === "order" || m.payload.mode === "comparison") videoRef.current?.pause();
+      if (m.payload.mode === "comparison" && m.payload.comparison) {
+        setComparisonIdx(Math.max(0, Math.min(m.payload.comparison.photos.length - 1, m.payload.comparison.index ?? 0)));
+        setComparisonImgError(false);
+      }
       setP(m.payload);
       const nextVideo = m.payload.mode === "video" ? m.payload.video?.url : undefined;
       if (nextVideo !== lastVideo.current) setVStatus(null);
       lastVideo.current = nextVideo;
     };
     ch.postMessage({ type: "hello" } satisfies DisplayMsg);
-    return () => { window.clearTimeout(settleTimer); ch.close(); chRef.current = null; };
+    return () => { if (settleTimer !== null) window.clearTimeout(settleTimer); ch.close(); chRef.current = null; };
   }, [supported]);
 
   const report = (status: VideoStatus, detail?: string) => {
@@ -51,6 +58,9 @@ export default function CustomerDisplay() {
 
   const video = monitorVideo(p, endedPlayId);
   const programUrl = p?.mode === "program" ? safeHttps(p.program?.url) : null;
+  const comparisonPhotos = p?.mode === "comparison" ? (p.comparison?.photos ?? []) : [];
+  const activeComparison = comparisonPhotos[Math.max(0, Math.min(comparisonPhotos.length - 1, comparisonIdx))];
+  const activeComparisonUrl = safeComparisonPhotoUrl(activeComparison?.url);
   const kind = video ? classifyVideo(video.url) : null;
   const waiting = video?.key === "waiting";
   const audio = video ? monitorVideoAudio(video.key) : undefined;
@@ -109,6 +119,36 @@ export default function CustomerDisplay() {
       </header>
       {!supported ? (
         <Center title="이 브라우저는 고객화면 동기화를 지원하지 않습니다" sub="최신 Chrome 또는 Edge에서 열어 주세요." />
+      ) : p?.mode === "comparison" ? (
+        <section className="flex-1 min-h-0 flex flex-col p-3 gap-2" data-testid="customer-comparison">
+          <div className="flex items-center justify-between gap-3 px-1 shrink-0">
+            <div className="flex items-center gap-2 min-w-0">
+              <h1 className="text-xl font-bold tracking-tight truncate">{p.comparison?.title ?? "세탁 전후 비교 사진"}</h1>
+              {activeComparison?.itemName && <span className="rounded-md bg-white/10 px-2.5 py-0.5 text-sm font-semibold">{activeComparison.itemName}</span>}
+            </div>
+            {comparisonPhotos.length > 1 && (
+              <div className="flex items-center gap-2 shrink-0" data-testid="customer-comparison-pager">
+                <button type="button" onClick={() => { setComparisonImgError(false); setComparisonIdx(i => (i - 1 + comparisonPhotos.length) % comparisonPhotos.length); }} className="inline-flex items-center gap-1 h-9 px-3 rounded-lg bg-white/15 hover:bg-white/25 text-sm font-semibold" data-testid="button-customer-comparison-prev"><ChevronLeft className="w-4 h-4" />이전</button>
+                <span className="num text-sm font-semibold px-1">{Math.min(comparisonIdx + 1, comparisonPhotos.length)} / {comparisonPhotos.length}</span>
+                <button type="button" onClick={() => { setComparisonImgError(false); setComparisonIdx(i => (i + 1) % comparisonPhotos.length); }} className="inline-flex items-center gap-1 h-9 px-3 rounded-lg bg-white/15 hover:bg-white/25 text-sm font-semibold" data-testid="button-customer-comparison-next">다음<ChevronRight className="w-4 h-4" /></button>
+              </div>
+            )}
+          </div>
+          <div className="flex-1 min-h-0 relative rounded-xl overflow-hidden bg-black/50 flex items-center justify-center p-2">
+            {activeComparisonUrl && !comparisonImgError ? (
+              <img
+                key={activeComparisonUrl}
+                src={activeComparisonUrl}
+                alt="세탁 전후 비교 사진"
+                onError={() => setComparisonImgError(true)}
+                className="max-w-full max-h-full w-full h-full object-contain"
+                data-testid="img-customer-comparison"
+              />
+            ) : (
+              <Center title="비교 사진을 불러오지 못했습니다" sub="매장 PC의 세탁 전후 사진 파일 상태를 확인해 주세요." />
+            )}
+          </div>
+        </section>
       ) : p?.mode === "program" ? (
         <section className="flex-1 min-h-0 flex flex-col p-2 gap-1.5" data-testid="customer-program">
           <div className="flex items-center justify-between gap-2 px-1 shrink-0">

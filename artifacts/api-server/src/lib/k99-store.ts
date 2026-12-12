@@ -325,8 +325,17 @@ export function updateOrder(id: string, update: Partial<Pick<Order, "items" | "s
       const customer = findCustomer(state, order.customerId);
       customer.visits++; customer.lastVisit = new Date().toISOString();
     }
-    if (update.items && state.settings.laundryTagMode === "manual") order.manualTag = manualTagSheet(state, order);
-    else if (update.items && state.settings.laundryTagMode === "number") order.manualTag = numberTagSheet(state, order);
+    if (update.items) {
+      const hasManual = Boolean(state.manualTagRegistry?.orders[order.id]);
+      const hasNumber = Boolean(state.numberTagRegistry?.orders[order.id]);
+      if (state.settings.laundryTagMode === "manual") {
+        // 이미 번호 택이 배정된 주문은 수기 택 레지스트리에 중복 기록하지 않고 기존 번호 택을 보존한다.
+        order.manualTag = hasNumber ? storedNumberTagSheet(state, order) : manualTagSheet(state, order);
+      } else if (state.settings.laundryTagMode === "number") {
+        // 이미 수기 택이 배정된 주문은 번호 택 레지스트리에 중복 기록하지 않고 기존 수기 택을 보존한다.
+        order.manualTag = hasManual ? storedManualTagSheet(state, order) : numberTagSheet(state, order);
+      }
+    }
     return order;
   });
 }

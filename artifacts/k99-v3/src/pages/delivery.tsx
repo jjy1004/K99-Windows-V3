@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { FolderOpen } from "lucide-react";
+import { FolderOpen, Images } from "lucide-react";
 import { Link, useSearch } from "wouter";
 import { AGE_BUCKETS, elapsedDays, isArchiveExpired } from "@workspace/k99-core/policies";
 import { useOpenOrderPhotoFolder, type Order } from "@workspace/api-client-react";
@@ -9,9 +9,11 @@ import { CustomerOrderDialog } from "@/components/customer-order-dialog";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { DeliveryMessageComposer } from "@/components/delivery-message-composer";
 import { BackButton, GridToolbar, OrderGrid, OrderGridCard, PAGE_SIZE, Pager, matchOrder, sortOrders, type SortKey } from "@/components/order-grid";
+import { photoSrc } from "@/components/photo-manager";
 import { useAppBack, usePageState, useScrollRestore } from "@/hooks/use-k99-nav";
 import { useCardMutation } from "@/hooks/use-card-mutation";
 import { useToast } from "@/hooks/use-toast";
+import { openCustomerComparison } from "@/lib/customer-display";
 import { errMsg } from "@/lib/k99";
 
 type View = "recent" | "history" | "archive";
@@ -111,15 +113,39 @@ export default function DeliveryPage() {
     } catch (e) { toast({ variant: "destructive", title: "사진 폴더를 열지 못했습니다", description: errMsg(e) }); }
     finally { setFolderBusy(null); }
   };
+  const openComparisonOnCustomerScreen = (o: Order) => {
+    const savedComparisons = o.photos
+      .filter(p => Boolean(p.comparisonDraft) && !p.quarantinedAt)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .map(p => ({
+        url: photoSrc(p.url),
+        itemName: o.items.find(i => i.id === p.itemId)?.name ?? "",
+        createdAt: p.createdAt,
+      }));
+    if (savedComparisons.length === 0) return;
+    const ok = openCustomerComparison(savedComparisons, ws.settings.storeName?.trim() || "K99", {
+      index: 0,
+      title: "세탁 전후 비교 사진",
+    });
+    toast({
+      variant: ok ? "default" : "destructive",
+      title: ok ? "고객 전용 창에 세탁 전후 사진을 표시했습니다" : "고객 전용 창을 열지 못했습니다",
+      description: ok
+        ? savedComparisons.length > 1 ? `저장된 전후 비교 사진 ${savedComparisons.length}장을 고객 모니터 큰 화면으로 보냈습니다.` : "저장된 전후 비교 사진을 고객 모니터 큰 화면으로 보냈습니다."
+        : "브라우저 팝업 차단을 허용한 뒤 다시 눌러 주세요.",
+    });
+  };
   const card = (o: Order) => {
     const b = isBusy(o.id), archived = !!o.archivedAt;
+    const comparisonCount = o.photos.filter(p => Boolean(p.comparisonDraft) && !p.quarantinedAt).length;
     return <OrderGridCard order={o} paymentColors emphasize subFullWidth flash={matchOrder(o, st.search)} busy={b} onOpen={() => setSelected(o.id)} onDelete={archived ? undefined : () => del(o)}
       sub={<span className="flex min-w-0 items-center justify-between gap-1 whitespace-nowrap overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         <span className="truncate" title={o.status === "delivered" ? "출고 완료" : `보관 ${age(o)}일 · ${o.readyAt ? "완성일" : "접수일"} 기준`}>{o.status === "delivered" ? "출고 완료" : <>보관 <span className="num">{age(o)}</span>일 · {o.readyAt ? "완성일" : "접수일"} 기준</>}</span>
         <strong className="num shrink-0" title="총 세탁비" aria-label={`총 세탁비 ${o.total.toLocaleString("ko-KR")}원`} data-testid={`card-total-${o.id}`}>총 {o.total.toLocaleString("ko-KR")}원</strong>
       </span>}
-      actions={archived ? <button className="kg-act kg-act-blue" disabled={b} onClick={() => run(o, { archived: false }, "삭제 복원", "복원 실패")} data-testid={`button-restore-${o.id}`}>복원</button> : <div className="k99-delivery-actions" data-testid={`delivery-actions-${o.id}`}>
+      actions={archived ? <button className="kg-act kg-act-blue" disabled={b} onClick={() => run(o, { archived: false }, "삭제 복원", "복원 실패")} data-testid={`button-restore-${o.id}`}>복원</button> : <div className={`k99-delivery-actions ${comparisonCount > 0 ? "!flex-wrap" : ""}`} data-testid={`delivery-actions-${o.id}`}>
         {o.status === "ready" && <button className="kg-act kg-act-primary" disabled={b} onClick={() => deliver(o)} data-testid={`button-deliver-${o.id}`}>{b ? "처리 중" : "출고완료"}</button>}
+        {comparisonCount > 0 && <button className="kg-act kg-act-blue inline-flex !flex-row items-center gap-1 !whitespace-nowrap" onClick={() => openComparisonOnCustomerScreen(o)} title="저장된 세탁 전후 비교 사진을 고객 전용 창 큰 화면으로 표시" data-testid={`button-comparison-display-${o.id}`}><Images aria-hidden="true" className="w-4 h-4 shrink-0" />전후사진</button>}
         <button className="kg-act inline-flex !flex-row items-center gap-1 !whitespace-nowrap" disabled={folderBusy === o.id} onClick={() => openFolder(o)} data-testid={`button-folder-${o.id}`}><FolderOpen aria-hidden="true" className="w-4 h-4 shrink-0 text-amber-900" />{folderBusy === o.id ? "여는 중" : "사진폴더"}</button>
       </div>} />;
   };

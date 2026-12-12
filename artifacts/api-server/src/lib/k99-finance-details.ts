@@ -30,8 +30,9 @@ export function financeItemBreakdown(orders: Order[]): FinanceItemBreakdown[] {
     }
     order.items.forEach((item, i) => {
       const amountClass = item.amountClass ?? "general";
-      const key = JSON.stringify([item.name, item.category, amountClass]);
-      const row = groups.get(key) ?? { key, name: item.name, category: item.category, amountClass, itemCount: 0, revenue: 0, averageItemPrice: null };
+      const category = typeof item.category === "string" ? item.category : "";
+      const key = JSON.stringify([item.name, category, amountClass]);
+      const row = groups.get(key) ?? { key, name: item.name, category, amountClass, itemCount: 0, revenue: 0, averageItemPrice: null };
       row.itemCount += item.quantity;
       row.revenue = !valid || row.revenue === null ? null : row.revenue + allocated[i]!;
       row.averageItemPrice = row.revenue === null || !row.itemCount ? null : round(row.revenue / row.itemCount);

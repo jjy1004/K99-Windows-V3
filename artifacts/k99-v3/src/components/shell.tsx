@@ -17,6 +17,7 @@ import { SocialShortcuts } from "@/components/social-shortcuts";
 import { ContactVcfButton } from "@/components/contact-vcf-button";
 import { LocalUpdateButton } from "@/components/local-update-button";
 import { OwnerPricingWindow } from "@/components/owner-pricing-window";
+import { SetupWizardBanner } from "@/setup-wizard";
 
 const NAV_ICONS = { intake: ClipboardList, inspection: ScanSearch, delivery: PackageCheck, recentDelivery: History, management: LayoutGrid, help: CircleHelp, settings: Settings2 };
 
@@ -204,7 +205,7 @@ export function Shell({ children }: { children: ReactNode }) {
             if (header && input.getBoundingClientRect().top < header.getBoundingClientRect().bottom + 12)
               input.scrollIntoView({ block: "start", inline: "nearest", behavior: "instant" });
           });
-        }}>{children}</main>
+        }}><SetupWizardBanner />{children}</main>
       {ownerPricing && (
         <OwnerPricingWindow
           url={ownerPricing.url}

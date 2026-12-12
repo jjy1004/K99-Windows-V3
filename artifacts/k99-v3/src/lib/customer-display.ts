@@ -18,11 +18,13 @@ export const VIDEO_LIST: { key: VideoKey; label: string }[] = [
 /** 고객화면에 전달하는 공개용 데이터. 이름·전화·주소·메모는 절대 넣지 않는다. */
 export type DisplayItem = { name: string; quantity: number; amount: number; generalPrice?: number; premiumExtra?: number };
 export type DisplayVideo = { key: VideoKey; label: string; url: string; playId?: string };
+export type DisplayComparisonPhoto = { url: string; itemName?: string; createdAt?: string };
+export type DisplayComparison = { photos: DisplayComparisonPhoto[]; index: number; title?: string };
 export type DisplayPayload = {
   ts: number;
   seq: number;
   storeName: string;
-  mode: "idle" | "order" | "video" | "program";
+  mode: "idle" | "order" | "video" | "program" | "comparison";
   items: DisplayItem[];
   general: number;
   premium: number;
@@ -37,6 +39,7 @@ export type DisplayPayload = {
   video?: DisplayVideo;
   waitingVideo?: DisplayVideo;
   program?: { url: string; title: string };
+  comparison?: DisplayComparison;
 };
 export type VideoStatus = "playing" | "error" | "manual" | "embed" | "link";
 export type DisplayMsg =
@@ -51,6 +54,72 @@ export const CUSTOMER_PROGRAM_REQUEST = "k99-customer-program-request";
 export type CustomerProgramRequest = { program: { url: string; title: string }; handled: boolean; opened?: boolean };
 export const CUSTOMER_PROGRAM_CLOSE_REQUEST = "k99-customer-program-close-request";
 let standaloneDisplay: { window: Window; channel: BroadcastChannel; storeName?: string; mode?: DisplayPayload["mode"] } | null = null;
+let displaySeqCounter = 0;
+
+/** 고객 전용 창에 표시할 세탁 전후 비교 사진 경로를 로컬 /api/photos/:id 로만 제한한다. */
+export function safeComparisonPhotoUrl(raw: string | undefined): string | null {
+  const value = (raw ?? "").trim();
+  if (!value) return null;
+  if (/^(?:\/[a-zA-Z0-9._-]+)*\/api\/photos\/[a-zA-Z0-9_-]{4,120}$/.test(value)) return value;
+  return null;
+}
+
+/** 저장된 세탁 전후 비교 사진을 고객 전용 창(보조 모니터 큰 화면)으로 출력한다. 고객 개인정보는 전달하지 않는다. */
+export function openCustomerComparison(
+  photos: DisplayComparisonPhoto[],
+  storeName: string,
+  options?: { index?: number; title?: string },
+): boolean {
+  if (typeof BroadcastChannel === "undefined") return false;
+  const safePhotos = photos
+    .map(p => {
+      const url = safeComparisonPhotoUrl(p.url);
+      return url ? { url, itemName: p.itemName?.trim() || undefined, createdAt: p.createdAt } : null;
+    })
+    .filter((p): p is NonNullable<typeof p> => p !== null);
+  if (safePhotos.length === 0) return false;
+  const clampedIndex = Math.max(0, Math.min(safePhotos.length - 1, Math.floor(options?.index ?? 0)));
+  const comparison: DisplayComparison = {
+    photos: safePhotos,
+    index: clampedIndex,
+    title: options?.title?.trim() || "세탁 전후 비교 사진",
+  };
+
+  const buildPayload = (): DisplayPayload => ({
+    ts: Date.now(),
+    seq: ++displaySeqCounter,
+    storeName,
+    mode: "comparison",
+    comparison,
+    items: [],
+    general: 0,
+    premium: 0,
+    total: 0,
+  });
+
+  if (standaloneDisplay && !standaloneDisplay.window.closed) {
+    const existing = standaloneDisplay;
+    existing.storeName = storeName;
+    existing.mode = "comparison";
+    existing.channel.onmessage = (e: MessageEvent<DisplayMsg>) => {
+      if (e.data?.type === "hello") existing.channel.postMessage({ type: "state", payload: buildPayload() } satisfies DisplayMsg);
+    };
+    existing.channel.postMessage({ type: "state", payload: buildPayload() } satisfies DisplayMsg);
+    try { window.focus(); } catch { /* ignore */ }
+    return true;
+  }
+
+  const name = `${DISPLAY_CHANNEL}-${uid()}`, channel = new BroadcastChannel(name);
+  const target = openCustomerDisplayWindow(displayUrl(name));
+  if (!target) { channel.close(); return false; }
+  standaloneDisplay?.channel.close();
+  standaloneDisplay = { window: target, channel, storeName, mode: "comparison" };
+  const send = () => channel.postMessage({ type: "state", payload: buildPayload() } satisfies DisplayMsg);
+  channel.onmessage = (e: MessageEvent<DisplayMsg>) => { if (e.data?.type === "hello") send(); };
+  send();
+  try { window.focus(); } catch { /* ignore */ }
+  return true;
+}
 
 /** 등록된 명품 계산기만 고객창(보조 모니터 큰 화면)에 표시하며, 포커스는 점주 창에 유지한다. */
 export function openCustomerProgram(url: string, title: string, storeName: string): boolean {

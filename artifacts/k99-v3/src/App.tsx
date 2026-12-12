@@ -14,6 +14,7 @@ import ManagementPage from "@/pages/management";
 import SettingsPage from "@/pages/settings";
 import CustomerDisplay from "@/pages/customer-display";
 import HelpPage from "@/pages/help";
+import { SetupWizardPage } from "@/setup-wizard";
 import { useTrackNavigation } from "@/hooks/use-k99-nav";
 import { AccessGate } from "@/components/access/AccessGate";
 import { DesktopInstallerGuard } from "@/components/desktop-installer-guard";
@@ -37,6 +38,7 @@ function Router() {
             <Route path="/management" component={ManagementPage} />
             <Route path="/help" component={HelpPage} />
             <Route path="/settings" component={SettingsPage} />
+            <Route path="/setup-wizard" component={SetupWizardPage} />
             <Route component={NotFound} />
           </Switch>
         </RoutedErrorBoundary>

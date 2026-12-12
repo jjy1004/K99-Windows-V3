@@ -237,7 +237,9 @@ function Intake({ ws, unavailable = false }: { ws: Workspace; unavailable?: bool
     if (typeof BroadcastChannel === "undefined") return;
     const ch = new BroadcastChannel(channelRef.current);
     chRef.current = ch;
-    winRef.current = adoptCustomerVideoWindow(channelRef.current);
+    const adopted = adoptCustomerVideoWindow(channelRef.current);
+    winRef.current = adopted;
+    if (adopted) enlargeCustomerWindow(adopted);
     ch.onmessage = (e: MessageEvent<DisplayMsg>) => {
       const m = e.data;
       if (m?.type === "hello" && lastPayload.current) ch.postMessage({ type: "state", payload: { ...lastPayload.current, ts: Date.now(), seq: ++seqRef.current } } satisfies DisplayMsg);
