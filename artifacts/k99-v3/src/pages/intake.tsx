@@ -49,7 +49,7 @@ type Cls = LaundryItemAmountClass;
 const CLS_LABEL: Record<Cls, string> = { general: "일반", premium: "프리미엄" };
 
 /** 한글 조합 중 엔터(조합 확정용)인지 판별 */
-const composingKey = (e: KeyboardEvent) => e.nativeEvent.isComposing || e.keyCode === 229;
+const composingKey = (e: KeyboardEvent) => isKoreanComposition(e);
 const normItems = (xs: LaundryItem[]) => xs.map((i) => ({ ...i, amountClass: (i.amountClass ?? "general") as Cls }));
 const clsOf = (i: LaundryItem): Cls => (i.amountClass === "premium" ? "premium" : "general");
 
@@ -292,20 +292,27 @@ function Intake({ ws, unavailable = false }: { ws: Workspace; unavailable?: bool
   };
   const showPriceInput = (event: FormEvent<HTMLDivElement>) => {
     const source = event.target;
-    if (source instanceof HTMLInputElement && isKoreanTextField(source) && isKoreanComposition(event)) {
-      const pending = priceInputPending.current.fields;
-      if (!pending.has(source)) {
-        pending.add(source);
-        deferKoreanTask(source, () => {
-          pending.delete(source);
-          if (document.activeElement === source) showPriceGuide();
-        });
-      }
+    // 텍스트 입력창에서 입력 중일 때는 팝업 오픈·window.focus()·input.focus()로 한글 IME 조합과 포커스를 방해하지 않는다.
+    if (source instanceof HTMLInputElement || source instanceof HTMLTextAreaElement) {
+      if (lastPayload.current) lastPayload.current = { ...lastPayload.current, mode: "order", video: undefined, program: undefined };
+      if (!displayPricing) setDisplayPricing(true);
+      if (displayProgram) setDisplayProgram(null);
+      if (displayVideo) setDisplayVideo(null);
       return;
     }
     showPriceGuide();
-    const input = event.target;
-    if (input instanceof HTMLInputElement) input.focus({ preventScroll: true });
+  };
+  const showPriceClick = (event: React.MouseEvent<HTMLDivElement>) => {
+    const target = event.target as HTMLElement | null;
+    // 입력창 클릭 시 새 창 오픈·포커스 이동으로 한글 IME가 끊기지 않도록 데이터 표시 상태만 맞춘다.
+    if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.closest("input,textarea"))) {
+      if (lastPayload.current) lastPayload.current = { ...lastPayload.current, mode: "order", video: undefined, program: undefined };
+      if (!displayPricing) setDisplayPricing(true);
+      if (displayProgram) setDisplayProgram(null);
+      if (displayVideo) setDisplayVideo(null);
+      return;
+    }
+    showPriceGuide();
   };
 
   const openDisplay = () => {
@@ -856,8 +863,8 @@ function Intake({ ws, unavailable = false }: { ws: Workspace; unavailable?: bool
                   role="combobox" aria-label={field === "name" ? "고객명" : "연락처"} aria-autocomplete="list"
                   aria-expanded={!!(focus && lookupField === field && term.trim())} aria-controls="customer-options"
                   aria-activedescendant={focus && lookupField === field && matches.some(c => c.id === activeCustomer) ? `customer-option-${activeCustomer}` : undefined}
-                  onInput={e => lookupInput(field, e.currentTarget.value)} onChange={e => lookupInput(field, e.target.value)}
-                  onCompositionStart={() => { composing.current = true; setActiveCustomer(null); }}
+                  onChange={e => lookupInput(field, e.target.value)}
+                  onCompositionStart={() => { composing.current = true; setActiveCustomer(prev => (prev === null ? prev : null)); }}
                   onCompositionEnd={e => { composing.current = false; compositionEndedAt.current = Date.now(); lookupInput(field, e.currentTarget.value); }}
                   onFocus={e => lookupFocus(field, e.currentTarget.value)} onKeyDown={onSearchKey}
                   data-testid={field === "name" ? "input-customer-name" : "input-customer-phone"} />
@@ -989,7 +996,7 @@ function Intake({ ws, unavailable = false }: { ws: Workspace; unavailable?: bool
 
         {/* 가운데: 주문내역 */}
         <Sector n={2} title="주문 내역" hint={`${items.length}종 · ${qty}점`}>
-          <div className="ki-panel" data-on={mode === "general"} onClickCapture={showPriceGuide} onInputCapture={showPriceInput} onFocusCapture={() => setMode("general")} data-testid="panel-general">
+          <div className="ki-panel" data-on={mode === "general"} onClickCapture={showPriceClick} onInputCapture={showPriceInput} onFocusCapture={() => setMode("general")} data-testid="panel-general">
             <div className="flex items-center gap-2 flex-wrap">
               <Shirt className="w-5 h-5 text-[hsl(var(--sector-2))]" />
               <h3 className="text-[16px] font-semibold">일반 세탁물</h3>
@@ -1028,7 +1035,7 @@ function Intake({ ws, unavailable = false }: { ws: Workspace; unavailable?: bool
             </div>
           </div>
 
-          <div className="ki-panel" data-on={mode === "free"} onClickCapture={showPriceGuide} onInputCapture={showPriceInput} onFocusCapture={() => setMode("free")} data-testid="panel-free">
+          <div className="ki-panel" data-on={mode === "free"} onClickCapture={showPriceClick} onInputCapture={showPriceInput} onFocusCapture={() => setMode("free")} data-testid="panel-free">
             <div className="flex items-center gap-2">
               <PenLine className="w-5 h-5 text-[hsl(var(--sector-3))]" />
               <h3 className="text-[16px] font-semibold">기타 (자유 기재)</h3>
@@ -1131,7 +1138,7 @@ function Intake({ ws, unavailable = false }: { ws: Workspace; unavailable?: bool
 
 
             <div className="grid grid-cols-2 gap-1.5">
-              <button type="button" className="ki-big ki-big-primary" disabled={busy} onClick={() => capture()} title="촬영창을 열고 접수 완료 버튼에서 최종 확정합니다." data-testid="button-submit-received"><CheckCircle2 className="w-5 h-5" />{busy ? "저장 중" : "접수 완료"}</button>
+              <button type="button" className="ki-big ki-big-primary" disabled={busy} onClick={() => submit("received")} title="사진 촬영·태그 발행 없이 바로 세탁 검수 고객 카드를 생성합니다." data-testid="button-submit-received"><CheckCircle2 className="w-5 h-5" />{busy ? "저장 중" : "접수 완료"}</button>
               <button type="button" className="ki-big" disabled={busy} onClick={() => submit("draft")} data-testid="button-save-draft"><Save className="w-5 h-5" />{editing ? "가접수 수정" : "가접수 저장"}</button>
             </div>
 

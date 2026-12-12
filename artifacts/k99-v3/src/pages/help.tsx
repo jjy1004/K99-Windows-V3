@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, ZoomIn, ZoomOut, Maximize2, RefreshCw, ImageOff, FolderOpen } from "lucide-react";
+import { ChevronLeft, ChevronRight, ZoomIn, ZoomOut, Maximize2, RefreshCw, ImageOff, FolderOpen, Download, BookOpen } from "lucide-react";
 import { PageTitle } from "@/components/shell";
 
 type HelpImage = { name: string; title: string; url: string };
@@ -118,7 +118,103 @@ export default function HelpPage() {
         }
       />
 
-      <div className="flex flex-wrap gap-2" aria-label="매뉴얼 PDF 다운로드">
+      <section
+        aria-label="점주 매뉴얼"
+        className="rounded-xl border-2 border-primary/35 bg-card p-5 space-y-4 shadow-sm"
+        data-testid="section-owner-manual"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-3">
+          <div className="space-y-1">
+            <div className="inline-flex items-center gap-2 text-[14px] font-bold text-primary">
+              <BookOpen className="w-5 h-5" aria-hidden />
+              <span>설치 직후 가장 먼저 보는 핵심 안내</span>
+            </div>
+            <h2 className="text-[22px] font-bold text-foreground">점주 매뉴얼 (접수 시작 ~ 고객 카드 이용)</h2>
+            <p className="text-[15px] text-muted-foreground">
+              스마트 접수 설치 직후 꼭 필요한 3가지 핵심 절차와 수정 완료 PDF 매뉴얼입니다. 아래 버튼으로 바로 내려받아 인쇄하거나 열어 보실 수 있습니다.
+            </p>
+          </div>
+        </div>
+
+        <div className="grid gap-4 lg:grid-cols-3">
+          <article className="rounded-lg border bg-background p-4 flex flex-col justify-between gap-3" data-testid="card-owner-manual-sync">
+            <div className="space-y-2">
+              <div className="inline-flex items-center gap-2">
+                <span className="inline-flex items-center justify-center w-7 h-7 rounded-full bg-primary text-primary-foreground text-[15px] font-bold">1</span>
+                <h3 className="text-[18px] font-bold">고객 이력 카드 동기화 방법</h3>
+              </div>
+              <ol className="space-y-1.5 text-[15px] leading-snug text-foreground/90 list-decimal pl-5">
+                <li>상단 <b>통합관리센터</b> → 보라색 <b>고객 이력 관리</b>를 누릅니다.</li>
+                <li><b>엑셀/CSV 넣고 바로 저장</b>을 눌러 파일 선택 창을 엽니다.</li>
+                <li>외장 드라이브(USB / My Passport)에서 기존 고객 엑셀(<b>K99_통합접수대장_V5_등록</b>)을 선택하고 <b>열기(O)</b>를 누릅니다.</li>
+                <li><b>신규 등록 · 기존 유지</b> 완료 결과를 확인한 뒤, <b>접수</b> 화면에서 이름 2글자·뒷번호 4자리 검색을 확인합니다.</li>
+              </ol>
+            </div>
+            <a
+              className="inline-flex items-center justify-center gap-2 min-h-12 px-4 py-2 rounded-lg bg-primary text-primary-foreground text-[15px] font-bold hover:opacity-90"
+              href={base() + "manuals/K99-V3-Customer-Excel-Sync.pdf"}
+              download="K99-V3-고객엑셀-동기화-순서도매뉴얼.pdf"
+              data-testid="download-owner-excel-sync-pdf"
+            >
+              <Download className="w-5 h-5 shrink-0" aria-hidden />
+              고객 엑셀 동기화 매뉴얼 PDF 받기
+            </a>
+          </article>
+
+          <article className="rounded-lg border bg-background p-4 flex flex-col justify-between gap-3" data-testid="card-owner-manual-tag">
+            <div className="space-y-2">
+              <div className="inline-flex items-center gap-2">
+                <span className="inline-flex items-center justify-center w-7 h-7 rounded-full bg-primary text-primary-foreground text-[15px] font-bold">2</span>
+                <h3 className="text-[18px] font-bold">수기 태그 설정 방법</h3>
+              </div>
+              <ol className="space-y-1.5 text-[15px] leading-snug text-foreground/90 list-decimal pl-5">
+                <li>오른쪽 위 <b>매장 맞춤 설정</b> → 왼쪽 <b>02 라벨프린터</b>를 누릅니다.</li>
+                <li><b>사용 프린터</b>(TSC 또는 Xprinter XP-TT374B)를 선택합니다.</li>
+                <li>세탁물 태그 방식에서 <b>수기택</b> 글씨 버튼을 눌러 진하게 선택합니다.</li>
+                <li><b>다음 접수 시작 번호 (1~10000)</b>를 확인한 뒤 맨 아래 <b>택 설정 저장</b>을 눌러 <b>저장된 상태입니다</b>를 확인합니다.</li>
+              </ol>
+            </div>
+            <a
+              className="inline-flex items-center justify-center gap-2 min-h-12 px-4 py-2 rounded-lg bg-primary text-primary-foreground text-[15px] font-bold hover:opacity-90"
+              href={base() + "manuals/K99-V3-Manual-Tag-Settings.pdf"}
+              download="K99-V3-매장맞춤설정-수기태그-이용매뉴얼.pdf"
+              data-testid="download-owner-manual-tag-pdf"
+            >
+              <Download className="w-5 h-5 shrink-0" aria-hidden />
+              수기 태그 설정 매뉴얼 PDF 받기
+            </a>
+          </article>
+
+          <article className="rounded-lg border bg-background p-4 flex flex-col justify-between gap-3" data-testid="card-owner-manual-ag">
+            <div className="space-y-2">
+              <div className="inline-flex items-center gap-2">
+                <span className="inline-flex items-center justify-center w-7 h-7 rounded-full bg-primary text-primary-foreground text-[15px] font-bold">3</span>
+                <h3 className="text-[18px] font-bold">접수 A부터 G까지 (A~G) 절차</h3>
+              </div>
+              <ul className="space-y-1 text-[14.5px] leading-snug text-foreground/90">
+                <li><b>A. 고객 검색·자동 기록</b>: 이름 2글자·뒷 4자리 입력 → 고객 클릭</li>
+                <li><b>B. 품목 추가</b>: 목록 2개 이상 선택 후 <b>저장</b> 또는 <b>자유 품목</b> 입력</li>
+                <li><b>C. 가접수·사진 촬영</b>: 필요 시 <b>가접수 저장</b> → <b>사진 촬영</b>(와이파이·USB·QR)</li>
+                <li><b>D. 접수 완료</b>: <b>접수 완료</b> 클릭 → <b>세탁·검수</b> 고객 카드 즉시 생성</li>
+                <li><b>E. 고객 카드 선불·후불 수정</b>: 카드 클릭 → 선불·후불 재선택 저장</li>
+                <li><b>F. 완성·출고이동 → 출고완료</b>: 검수 카드 <b>완성·출고이동</b> → 인도 시 <b>출고완료</b></li>
+                <li><b>G. 잘못 출고 시 복구</b>: 상단 <b>2일 출고</b> → 카드 클릭 → 확인으로 복구</li>
+              </ul>
+            </div>
+            <a
+              className="inline-flex items-center justify-center gap-2 min-h-12 px-4 py-2 rounded-lg bg-primary text-primary-foreground text-[15px] font-bold hover:opacity-90"
+              href={base() + "manuals/K99-V3-Owner-Manual.pdf"}
+              download="K99-V3-점주님-이용매뉴얼.pdf"
+              data-testid="download-owner-ag-manual-pdf"
+            >
+              <Download className="w-5 h-5 shrink-0" aria-hidden />
+              점주님 이용 매뉴얼 (A~G) PDF 받기
+            </a>
+          </article>
+        </div>
+      </section>
+
+      <div className="flex flex-wrap gap-2" aria-label="기존 매뉴얼 PDF 다운로드">
         <a className={btn} href={base() + "manuals/K99-PC-Guide.pdf"} download="K99-V3-PC-설치실행-안내.pdf" data-testid="download-pc-guide-pdf">PC 설치·실행 안내 PDF 받기</a>
         <a className={btn} href={base() + "manuals/K99-Education-Complete.pdf"} download="K99-V3-전체목차-리뉴얼-통합매뉴얼.pdf" data-testid="download-complete-manual-pdf">전체 목차·통합 매뉴얼 PDF 받기</a>
       </div>

@@ -7,6 +7,7 @@ import { STATUS_LABEL, fmtDate, fmtPhone, won } from "@/lib/k99";
 import { CustomerPendingDetails } from "@/components/customer-pending-details";
 import { useQrScanner } from "@/components/qr-scanner-provider";
 import { ZONE_STYLE } from "@/lib/qr-scanner";
+import { isKoreanComposition } from "@/lib/korean-input-policy";
 
 /** 읽기 전용 조회. 고객 공통 특이사항 편집은 접수 화면 고객 정보 한 곳에서 한다. */
 export function CustomerIntakeLookupDialog({ customers, orders, unavailable, onClose }: {
@@ -32,7 +33,7 @@ export function CustomerIntakeLookupDialog({ customers, orders, unavailable, onC
       <DialogDescription>이름 전체·앞 두 글자, 전화번호 뒤 네 자리 또는 접수번호로 조회하세요. 조회는 현재 접수를 바꾸지 않습니다.</DialogDescription>
       <form className="flex flex-wrap gap-2" onSubmit={e => {
         e.preventDefault();
-        if (composing.current) return;
+        if (composing.current || Date.now() - composedAt.current < 80) return;
         const next = input.trim();
         setQuery(next); setSearched(true); setLimit(40);
         const found = customerReceptionLookup(customers, orders, next);
@@ -44,8 +45,8 @@ export function CustomerIntakeLookupDialog({ customers, orders, unavailable, onC
         <label className="sr-only" htmlFor="customer-reception-query">고객명·전화 뒤 네 자리·접수번호</label>
         <input id="customer-reception-query" className="field min-w-0 flex-1" autoFocus value={input} lang="ko" inputMode="text" disabled={unavailable}
           onChange={e => setInput(e.target.value)} onCompositionStart={() => { composing.current = true; }}
-          onCompositionEnd={() => { composing.current = false; composedAt.current = Date.now(); }}
-          onKeyDown={e => { if (e.key === "Enter" && (composing.current || e.nativeEvent.isComposing || e.keyCode === 229 || Date.now() - composedAt.current < 80)) e.preventDefault(); }}
+          onCompositionEnd={e => { composing.current = false; composedAt.current = Date.now(); setInput(e.currentTarget.value); }}
+          onKeyDown={e => { if (e.key === "Enter" && (composing.current || isKoreanComposition(e) || Date.now() - composedAt.current < 80)) e.stopPropagation(); }}
           placeholder="고객 이름·전화 뒤 네 자리·접수번호" data-testid="input-customer-reception-query" />
         <button type="submit" className="chip ki-chip-ok inline-flex items-center gap-2" disabled={unavailable || !input.trim()} data-testid="button-search-customer-reception"><Search className="h-5 w-5" />조회</button>
       </form>

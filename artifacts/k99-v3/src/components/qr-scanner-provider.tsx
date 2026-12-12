@@ -313,6 +313,9 @@ export function QrScannerProvider({ children }: { children: ReactNode }) {
       const now = Date.now();
       const editable = isEditableElement(e.target);
 
+      // 입력창에서 한글 IME 조합 중일 때는 전역 스캐너 리스너가 키 이벤트를 가로채지 않는다.
+      if (editable && !jsonMode && (e.isComposing || e.keyCode === 229 || e.key === "Process")) return;
+
       const timeoutMs = jsonMode ? 350 : 180;
       if (buffer && now - lastAt > timeoutMs) {
         reset();

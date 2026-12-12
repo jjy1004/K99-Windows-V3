@@ -58,17 +58,29 @@ export function installKoreanInputGuard(doc: Document) {
   });
   observer.observe(doc.documentElement, { childList: true, subtree: true, attributes: true,
     attributeFilter: ["type", "id", "name", "data-testid", "placeholder", "inputmode", "data-korean-text", "data-numeric", "class", "autocomplete"] });
-  const start = (event: CompositionEvent) => { if (isKoreanTextField(event.target)) recordKoreanComposition(event.target, true); };
-  const end = (event: CompositionEvent) => { if (isKoreanTextField(event.target)) recordKoreanComposition(event.target, false); };
+  const cancelImeTimer = () => {
+    if (imeTimer) { clearTimeout(imeTimer); imeTimer = undefined; }
+  };
+  const start = (event: CompositionEvent) => {
+    cancelImeTimer();
+    if (isKoreanTextField(event.target)) recordKoreanComposition(event.target, true);
+  };
+  const end = (event: CompositionEvent) => {
+    cancelImeTimer();
+    if (isKoreanTextField(event.target)) recordKoreanComposition(event.target, false);
+  };
   const focus = (event: FocusEvent) => {
     if (!(event.target instanceof Element)) return;
     apply(event.target);
     if (isKoreanTextField(event.target)) requestWindowsKoreanIme(event.target);
   };
   const leave = (event: FocusEvent) => {
+    cancelImeTimer();
     if (isKoreanTextField(event.target) && isKoreanCompositionActive(event.target)) recordKoreanComposition(event.target, false);
   };
   const key = (event: KeyboardEvent) => {
+    // 사용자가 이미 타이핑을 시작했다면 지연된 OS IME 전환 요청을 즉시 취소해 조합 끊김을 방지한다.
+    if (imeTimer && isKoreanTextField(event.target)) cancelImeTimer();
     if (!["Enter", "NumpadEnter"].includes(event.key) && !["Enter", "NumpadEnter"].includes(event.code)) return;
     if (!isKoreanTextField(event.target) || !isKoreanComposition(event)) return;
     if (event.target.form) blockedEnter.set(event.target.form, { field: event.target, at: Date.now() });

@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { getListLaundryDiaryQueryKey, getGetLaundryDiaryAiImportFileUrl, useCreateLaundryDiary, usePrepareLaundryDiaryAiImport, type LaundryDiaryAiImportFile } from "@workspace/api-client-react";
 import { errMsg, uid } from "@/lib/k99";
+import { isKoreanComposition } from "@/lib/korean-input-policy";
 import { DIARY_LIMITS, seoulToday, validDate } from "./laundry-diary-utils";
 
 export function useDiaryDraft() {
@@ -102,7 +103,7 @@ export function LaundryDiaryForm({ draft, onSavingChange }: { draft: DiaryDraft;
         <label className="label" htmlFor="diary-keyword-input">키워드 ({draft.keywords.length}/{DIARY_LIMITS.keywords}, 최소 {DIARY_LIMITS.minKeywords}개 · 각 {DIARY_LIMITS.keyword}자)</label>
         <div className="flex gap-2">
           <input id="diary-keyword-input" className="field !h-11 !text-[15px]" maxLength={DIARY_LIMITS.keyword + 1} value={draft.keywordInput}
-            onChange={e => draft.setKeywordInput(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); addKeyword(); } }} placeholder="입력 후 추가 또는 Enter" data-testid="input-diary-keyword" />
+            onChange={e => draft.setKeywordInput(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && !isKoreanComposition(e)) { e.preventDefault(); addKeyword(); } }} placeholder="입력 후 추가 또는 Enter" data-testid="input-diary-keyword" />
           <button type="button" className="chip !h-11 !px-4 !text-[14px] font-semibold shrink-0 !whitespace-nowrap" onClick={addKeyword} disabled={!draft.keywordInput.trim() || !!kwErr} aria-label="키워드 추가" data-testid="button-diary-keyword-add">추가</button>
         </div>
         {kwErr && <p role="alert" className="text-[13px] text-destructive">{kwErr}</p>}

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ClipboardCheck, TriangleAlert, Archive } from "lucide-react";
+import { ClipboardCheck, TriangleAlert, Archive, PackageCheck } from "lucide-react";
 import { isArchiveExpired } from "@workspace/k99-core/policies";
 import { useLocation, useSearch } from "wouter";
 import type { Order } from "@workspace/api-client-react";
@@ -85,10 +85,7 @@ export default function InspectionPage() {
     const b = isBusy(o.id);
     if (st.tab === "archive") return <button className="kg-act kg-act-blue" disabled={b} onClick={() => run(o, { archived: false }, "삭제 복원", "복원 실패")} data-testid={`button-restore-archive-${o.id}`}>{b ? "처리 중" : "복원"}</button>;
     if (st.tab === "error") return <button className="kg-act kg-act-blue" disabled={b} onClick={() => run(o, { inspectionError: false }, "오류 복원", "복원 실패")} data-testid={`button-restore-error-${o.id}`}>{b ? "처리 중" : "오류 복원"}</button>;
-    return <>
-      <button className="kg-act kg-act-primary" disabled={b} onClick={() => run(o, { status: "ready" }, "완성", "완성 처리 실패")} data-testid={`button-ready-${o.id}`}>완성</button>
-      <button className="kg-act kg-act-blue" disabled={b} onClick={() => toDelivery(o)} data-testid={`button-to-delivery-${o.id}`}>출고이동</button>
-    </>;
+    return <button className="kg-act kg-act-primary inline-flex !flex-row items-center justify-center gap-1 !whitespace-nowrap" disabled={b} onClick={() => toDelivery(o)} title="완성 처리 후 완성 의류·출고로 이동합니다." data-testid={`button-to-delivery-${o.id}`}><PackageCheck aria-hidden="true" className="w-4 h-4 shrink-0" />{b ? "처리 중" : "완성·출고이동"}</button>;
   };
 
   return <div>

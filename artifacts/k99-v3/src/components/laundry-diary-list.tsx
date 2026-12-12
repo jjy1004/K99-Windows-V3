@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { getGetLaundryDiaryQueryKey, getGetLaundryDiaryAiImportFileUrl, useGetLaundryDiary, useListLaundryDiary, usePrepareLaundryDiaryAiImport } from "@workspace/api-client-react";
 import { errMsg } from "@/lib/k99";
+import { isKoreanComposition } from "@/lib/korean-input-policy";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 type Field = "all" | "title" | "keyword";
@@ -49,7 +50,7 @@ export function LaundryDiaryList() {
     </div>
     <div className="flex gap-2">
       <label className="sr-only" htmlFor="diary-search">검색어</label>
-      <input id="diary-search" type="search" className="field !h-11 !text-[15px]" value={input} onChange={e => setInput(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); search(); } }} placeholder="검색어 입력 후 찾기 또는 Enter" data-testid="input-diary-search" />
+      <input id="diary-search" type="search" className="field !h-11 !text-[15px]" value={input} onChange={e => setInput(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && !isKoreanComposition(e)) { e.preventDefault(); search(); } }} placeholder="검색어 입력 후 찾기 또는 Enter" data-testid="input-diary-search" />
       <button type="button" className="ki-tool !w-auto !px-5 shrink-0 !whitespace-nowrap" onClick={search} aria-label="일기 찾기" data-testid="button-diary-search">찾기</button>
       {applied && <button type="button" className="chip !h-11 !px-4 shrink-0 !whitespace-nowrap" onClick={() => { setInput(""); setApplied(undefined); }} data-testid="button-diary-search-clear">전체 보기</button>}
     </div>
