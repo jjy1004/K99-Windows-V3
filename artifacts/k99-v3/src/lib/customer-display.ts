@@ -1,7 +1,7 @@
 import { useGetMonitorVideoLibrary, type StoreSettings, type MonitorVideoLibrary } from "@workspace/api-client-react";
 import { safeHttps, uid } from "@/lib/k99";
-export { enlargeCustomerWindow, CUSTOMER_WINDOW_NOTICE } from "./customer-window";
-import { enlargeCustomerWindow } from "./customer-window";
+export { enlargeCustomerWindow, openCustomerDisplayWindow, primeCustomerScreen, CUSTOMER_WINDOW_NOTICE } from "./customer-window";
+import { openCustomerDisplayWindow } from "./customer-window";
 import { monitorVideoAudio } from "./monitor-video-audio";
 
 export const DISPLAY_CHANNEL = "k99-customer-display";
@@ -59,9 +59,8 @@ export function openCustomerProgram(url: string, title: string, storeName: strin
   window.dispatchEvent(new CustomEvent(CUSTOMER_PROGRAM_REQUEST, { detail: request }));
   if (request.handled) return request.opened !== false;
   const name = `${DISPLAY_CHANNEL}-${uid()}`, channel = new BroadcastChannel(name);
-  const target = window.open(displayUrl(name), "k99-customer-display", `popup,width=${window.screen.availWidth || 1280},height=${window.screen.availHeight || 800}`);
+  const target = openCustomerDisplayWindow(displayUrl(name));
   if (!target) { channel.close(); return false; }
-  enlargeCustomerWindow(target);
   standaloneDisplay?.channel.close();
   standaloneDisplay = { window: target, channel };
   let seq = 0;
@@ -82,9 +81,8 @@ export function openCustomerVideo(video: DisplayVideo, waitingVideo: DisplayVide
   if (typeof BroadcastChannel === "undefined") return false;
   const name = `${DISPLAY_CHANNEL}-${uid()}`;
   const channel = new BroadcastChannel(name);
-  const target = window.open(displayUrl(name), "k99-customer-display", `popup,width=${window.screen.availWidth || 1280},height=${window.screen.availHeight || 800}`);
+  const target = openCustomerDisplayWindow(displayUrl(name));
   if (!target) { channel.close(); return false; }
-  enlargeCustomerWindow(target);
   standaloneDisplay?.channel.close();
   standaloneDisplay = { window: target, channel };
   let state: DisplayPayload = { ts: Date.now(), seq: 0, storeName, mode: "video", items: [], general: 0, premium: 0, total: 0, video, waitingVideo };

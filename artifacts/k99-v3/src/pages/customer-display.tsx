@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ExternalLink, Play } from "lucide-react";
 import { DISPLAY_CHANNEL, classifyVideo, type DisplayMsg, type DisplayPayload, type VideoStatus } from "@/lib/customer-display";
+import { CUSTOMER_WINDOW_TITLE, positionCustomerWindow } from "@/lib/customer-window";
 import { monitorVideo } from "@/lib/customer-monitor";
 import { applyMonitorVideoAudio, monitorEmbedSource, monitorVideoAudio } from "@/lib/monitor-video-audio";
 import { CustomerPriceGuide } from "@/components/customer-price-guide";
@@ -19,8 +20,10 @@ export default function CustomerDisplay() {
   const supported = typeof BroadcastChannel !== "undefined";
 
   useEffect(() => {
-    document.title = "고객화면";
-    if (!supported) return;
+    document.title = CUSTOMER_WINDOW_TITLE;
+    // 팝업 초기 로드 직후 주 모니터에 남아 있으면 보조 모니터 좌표(음수 X 포함)로 한 번 더 보정한다.
+    const settleTimer = window.setTimeout(() => { void positionCustomerWindow(window, window); }, 180);
+    if (!supported) return () => window.clearTimeout(settleTimer);
     const channel = new URLSearchParams(window.location.search).get("channel");
     const ch = new BroadcastChannel(channel?.startsWith(`${DISPLAY_CHANNEL}-`) ? channel : DISPLAY_CHANNEL);
     chRef.current = ch;
@@ -38,7 +41,7 @@ export default function CustomerDisplay() {
       lastVideo.current = nextVideo;
     };
     ch.postMessage({ type: "hello" } satisfies DisplayMsg);
-    return () => { ch.close(); chRef.current = null; };
+    return () => { window.clearTimeout(settleTimer); ch.close(); chRef.current = null; };
   }, [supported]);
 
   const report = (status: VideoStatus, detail?: string) => {

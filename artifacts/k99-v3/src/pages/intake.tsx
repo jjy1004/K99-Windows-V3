@@ -32,7 +32,7 @@ import { VoucherCertificateDialog } from "@/components/voucher-certificate-dialo
 import { catalogGroups } from "@/lib/catalog-groups";
 import { CaptureSetupDialog, CaptureStudio, type CaptureTarget } from "@/components/capture";
 import { PAY_LABEL, STATUS_LABEL, STATUS_TONE, errMsg, fmtDate, fmtPhone, last4, receiptHtml, uid, won, download } from "@/lib/k99";
-import { DISPLAY_CHANNEL, VIDEO_LIST, CUSTOMER_VIDEO_REQUEST, CUSTOMER_PROGRAM_REQUEST, CUSTOMER_WINDOW_NOTICE, adoptCustomerVideoWindow, enlargeCustomerWindow, displayUrl, videoSource, useMonitorVideos, monitorVideoTitle, type CustomerProgramRequest, type CustomerVideoRequest, type DisplayMsg, type DisplayPayload, type VideoKey } from "@/lib/customer-display";
+import { DISPLAY_CHANNEL, VIDEO_LIST, CUSTOMER_VIDEO_REQUEST, CUSTOMER_PROGRAM_REQUEST, CUSTOMER_WINDOW_NOTICE, adoptCustomerVideoWindow, enlargeCustomerWindow, openCustomerDisplayWindow, primeCustomerScreen, displayUrl, videoSource, useMonitorVideos, monitorVideoTitle, type CustomerProgramRequest, type CustomerVideoRequest, type DisplayMsg, type DisplayPayload, type VideoKey } from "@/lib/customer-display";
 import { CustomerCommonNote, type CommonNoteState } from "@/components/customer-common-note";
 import { CustomerIntakeLookupDialog } from "@/components/customer-intake-lookup-dialog";
 import { CustomerPendingDetails } from "@/components/customer-pending-details";
@@ -317,9 +317,8 @@ function Intake({ ws, unavailable = false }: { ws: Workspace; unavailable?: bool
 
   const openDisplay = () => {
     if (typeof BroadcastChannel === "undefined") { toast({ variant: "destructive", title: "고객화면 동기화를 지원하지 않는 브라우저입니다", description: "최신 Chrome 또는 Edge를 사용하세요." }); return null; }
-    const w = window.open(displayUrl(channelRef.current), "k99-customer-display", `popup,width=${window.screen.availWidth || 1280},height=${window.screen.availHeight || 800}`);
+    const w = openCustomerDisplayWindow(displayUrl(channelRef.current));
     if (!w) { toast({ variant: "destructive", title: "팝업이 차단되었습니다", description: "주소창 오른쪽의 팝업 차단 아이콘에서 이 사이트의 팝업을 허용한 뒤 다시 누르세요." }); return null; }
-    enlargeCustomerWindow(w);
     winRef.current = w;
     return w;
   };
@@ -361,6 +360,7 @@ function Intake({ ws, unavailable = false }: { ws: Workspace; unavailable?: bool
       setDisplayProgram(detail.program);
     };
     const placementNotice = (event: Event) => toastRef.current({ title: "고객 모니터 배치 안내", description: String((event as CustomEvent).detail) });
+    void primeCustomerScreen();
     window.addEventListener(CUSTOMER_WINDOW_NOTICE, placementNotice);
     window.addEventListener(CUSTOMER_VIDEO_REQUEST, request);
     window.addEventListener(CUSTOMER_PROGRAM_REQUEST, programRequest);
