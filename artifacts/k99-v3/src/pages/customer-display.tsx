@@ -110,11 +110,13 @@ export default function CustomerDisplay() {
       {!supported ? (
         <Center title="이 브라우저는 고객화면 동기화를 지원하지 않습니다" sub="최신 Chrome 또는 Edge에서 열어 주세요." />
       ) : p?.mode === "program" ? (
-        <section className="flex-1 min-h-0 flex flex-col p-3 gap-2" data-testid="customer-program">
-          <h1 className="text-lg font-bold shrink-0">{p.program?.title ?? "K99 명품 세탁비 프로그램"}</h1>
-          {programUrl ? <iframe src={programUrl} title={p.program?.title ?? "K99 명품 세탁비 프로그램"} className="flex-1 min-h-0 w-full border-0 bg-white rounded-xl" sandbox="allow-scripts allow-forms allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads" referrerPolicy="no-referrer" data-testid="customer-program-frame" />
+        <section className="flex-1 min-h-0 flex flex-col p-2 gap-1.5" data-testid="customer-program">
+          <div className="flex items-center justify-between gap-2 px-1 shrink-0">
+            <h1 className="text-xl font-bold tracking-tight">{p.program?.title ?? "K99 명품 세탁비 프로그램"}</h1>
+            <span className="text-xs opacity-70">고객 안내용 큰 화면</span>
+          </div>
+          {programUrl ? <iframe src={programUrl} title={p.program?.title ?? "K99 명품 세탁비 프로그램"} className="flex-1 min-h-0 w-full h-full border-0 bg-white rounded-xl" sandbox="allow-scripts allow-forms allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads" referrerPolicy="no-referrer" data-testid="customer-program-frame" />
             : <Center title="계산기 주소를 확인해 주세요" sub="기존 매장설정에 등록된 HTTPS 주소만 고객창에 표시합니다." />}
-          <p className="text-sm shrink-0">외부 프로그램이 화면 내 표시를 제한하면 제공처의 허용 설정이 필요합니다.</p>
         </section>
       ) : video && kind ? (
         <div className="flex-1 min-h-0 flex flex-col p-3 gap-2">

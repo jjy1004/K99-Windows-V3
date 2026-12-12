@@ -11,7 +11,7 @@ import { InspectionMessageComposer } from "@/components/inspection-message-compo
 import { DeliveryMessageComposer } from "@/components/delivery-message-composer";
 import { Camera, CheckCircle2, FolderOpen } from "lucide-react";
 import { ComparisonDialog } from "@/components/comparison-dialog";
-import { ManualTagNumbers } from "@/components/manual-tag-numbers";
+import { ManualTagNumbers, manualTagHeaderLabel } from "@/components/manual-tag-numbers";
 import { OrderPaymentEditor } from "@/components/order-payment-editor";
 import { useQrScanner } from "@/components/qr-scanner-provider";
 import { ZONE_STYLE } from "@/lib/qr-scanner";
@@ -67,7 +67,7 @@ export function CustomerOrderDialog({ orderId, onClose, inspection = false, allo
               {!inspection && (order.status === "ready" || order.status === "delivered") && <DeliveryMessageComposer key={order.id} orderId={order.id} name={order.customerName} recipient={order.customerPhone} number={order.number} amount={order.total} createdAt={order.createdAt} />}
             </aside>
             <section className="min-w-0 space-y-3">
-              <div><p className="text-[12px] text-muted-foreground">접수번호 · {STATUS_LABEL[order.status]}</p><p className="num text-[14px] font-semibold">{order.manualTag ? `수기 접수번호 ${order.manualTag.customerNumber}` : order.number}</p></div>
+              <div><p className="text-[12px] text-muted-foreground">접수번호 · {STATUS_LABEL[order.status]}</p><p className="num text-[14px] font-semibold">{manualTagHeaderLabel(order) ?? order.number}</p></div>
               {scanCheck && scanCheck.totalScanned > 0 && (
                 <div
                   role="status"

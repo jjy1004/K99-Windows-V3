@@ -6,6 +6,7 @@
  * OpenAPI spec version: 3.0.0
  */
 import type { ManualTagLine } from './manualTagLine';
+import type { ManualTagSheetTagKind } from './manualTagSheetTagKind';
 
 export interface ManualTagSheet {
   orderNumber: string;
@@ -15,5 +16,6 @@ export interface ManualTagSheet {
      * @maximum 10000
      */
   customerNumber: number;
+  tagKind?: ManualTagSheetTagKind;
   items: ManualTagLine[];
 }

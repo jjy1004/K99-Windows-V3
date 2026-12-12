@@ -6,6 +6,7 @@ import { getGetWorkspaceQueryKey, useRestoreDelivery, type Order, type Workspace
 import { useRefresh, useWorkspace } from "@/hooks/use-k99";
 import { LoadState, PageTitle } from "@/components/shell";
 import { BackButton, GridToolbar, OrderGrid, OrderGridCard, PAGE_SIZE, Pager, matchOrder, sortOrders, type SortKey } from "@/components/order-grid";
+import { manualTagHeaderLabel } from "@/components/manual-tag-numbers";
 import { useAppBack, usePageState, useScrollRestore } from "@/hooks/use-k99-nav";
 import { useToast } from "@/hooks/use-toast";
 import { errMsg } from "@/lib/k99";
@@ -103,7 +104,7 @@ export default function RecentDeliveriesPage() {
     <OrderGrid orders={sorted} page={page} emptyText="오늘·어제 출고한 세탁물이 없습니다."
       render={o => {
         const b = busy.includes(o.id);
-        return <OrderGridCard order={o} flash={matchOrder(o, st.search)} busy={b} onOpen={() => { void doRestore(o); }} openLabel={`${o.customerName} 고객 ${o.manualTag ? `수기 접수번호 ${o.manualTag.customerNumber}` : o.number} 출고 복구 확인`}
+        return <OrderGridCard order={o} flash={matchOrder(o, st.search)} busy={b} onOpen={() => { void doRestore(o); }} openLabel={`${o.customerName} 고객 ${manualTagHeaderLabel(o) ?? o.number} 출고 복구 확인`}
           sub={<>출고 <span className="num">{krDateTime(o.deliveredAt)}</span></>}
           actions={<span className="text-xs text-muted-foreground" data-testid={`text-restore-hint-${o.id}`}>{b ? "복구 중" : "카드를 눌러 복구"}</span>} />;
       }} />

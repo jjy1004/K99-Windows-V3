@@ -12,5 +12,6 @@ export type StoreSettingsLaundryTagMode = typeof StoreSettingsLaundryTagMode[key
 export const StoreSettingsLaundryTagMode = {
   label: 'label',
   manual: 'manual',
+  number: 'number',
   none: 'none',
 } as const;

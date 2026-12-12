@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { getWorkspace, getGetWorkspaceQueryKey, useSaveSettings, type Workspace } from "@workspace/api-client-react";
 import { Link, useLocation } from "wouter";
@@ -12,10 +12,11 @@ import { AutoTagDelivery } from "@/components/auto-tag-delivery";
 import { VideoLibraryButton } from "@/components/video-library-button";
 import { LaundryDiaryButton } from "@/components/laundry-diary-button";
 import { DEFAULT_PRICING_URL, prescriptionLink, pricingLink } from "@/lib/ecosystem-links";
-import { openCustomerProgram } from "@/lib/customer-display";
+import { closeCustomerProgram, openCustomerProgram } from "@/lib/customer-display";
 import { SocialShortcuts } from "@/components/social-shortcuts";
 import { ContactVcfButton } from "@/components/contact-vcf-button";
 import { LocalUpdateButton } from "@/components/local-update-button";
+import { OwnerPricingWindow } from "@/components/owner-pricing-window";
 
 const NAV_ICONS = { intake: ClipboardList, inspection: ScanSearch, delivery: PackageCheck, recentDelivery: History, management: LayoutGrid, help: CircleHelp, settings: Settings2 };
 
@@ -26,6 +27,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const s = data?.settings;
   const saveSettings = useSaveSettings(), queryClient = useQueryClient();
   const pricingSaveLock = useRef(false);
+  const [ownerPricing, setOwnerPricing] = useState<{ url: string; title: string; focusSeq: number; customerOpened: boolean } | null>(null);
   const shellRef = useRef<HTMLDivElement>(null);
   const headerRef = useRef<HTMLElement>(null);
   const navScrollRef = useRef<HTMLDivElement>(null);
@@ -73,7 +75,15 @@ export function Shell({ children }: { children: ReactNode }) {
       return;
     }
     if (customerDisplay) {
-      if (!openCustomerProgram(safe, label, s?.storeName ?? "K99")) toast({ variant: "destructive", title: "고객창을 열지 못했습니다", description: "브라우저의 팝업 허용 설정을 확인해 주세요." });
+      // 1) 고객 측 보조 모니터에는 큰 화면으로 표시하고, 2) 점주 측(주 모니터)에는 직접 조작 가능한 적정 크기 창을 연다.
+      const customerOpened = openCustomerProgram(safe, label, s?.storeName ?? "K99");
+      setOwnerPricing((prev) => ({ url: safe, title: label, focusSeq: (prev?.focusSeq ?? 0) + 1, customerOpened }));
+      if (!customerOpened) {
+        toast({
+          title: "점주 조작창을 열었습니다 (고객창 팝업 확인 필요)",
+          description: "고객 모니터 큰 화면이 팝업 차단으로 열리지 않았습니다. 브라우저 팝업을 허용한 뒤 점주창 상단의 '고객창 열기'를 눌러 주세요.",
+        });
+      }
       return;
     }
     window.open(safe, "_blank", "noopener,noreferrer");
@@ -195,6 +205,25 @@ export function Shell({ children }: { children: ReactNode }) {
               input.scrollIntoView({ block: "start", inline: "nearest", behavior: "instant" });
           });
         }}>{children}</main>
+      {ownerPricing && (
+        <OwnerPricingWindow
+          url={ownerPricing.url}
+          title={ownerPricing.title}
+          focusSeq={ownerPricing.focusSeq}
+          customerOpened={ownerPricing.customerOpened}
+          onReopenCustomer={() => {
+            const ok = openCustomerProgram(ownerPricing.url, ownerPricing.title, s?.storeName ?? "K99");
+            setOwnerPricing((prev) => (prev ? { ...prev, customerOpened: ok } : prev));
+            if (!ok) {
+              toast({ variant: "destructive", title: "고객창을 열지 못했습니다", description: "브라우저의 팝업 허용 설정을 확인해 주세요." });
+            }
+          }}
+          onClose={() => {
+            setOwnerPricing(null);
+            closeCustomerProgram();
+          }}
+        />
+      )}
     </div>
   );
 }

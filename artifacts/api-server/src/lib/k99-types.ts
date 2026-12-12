@@ -100,9 +100,10 @@ export interface StoreSettings {
   videos?: { laundry?: string; dry?: string; pricing?: string; sneakers?: string; waiting?: string };
   labelPrinter?: "TSC" | "Xprinter XP-TT374B";
   tagMode?: "document" | "print-dialog";
-  laundryTagMode?: "label" | "manual" | "none";
+  laundryTagMode?: "label" | "manual" | "number" | "none";
   manualTagNextNumber?: number;
   manualTagNumbersExhausted?: boolean;
+  numberTagNextNumber?: number;
   captureZoomStep?: number;
   captureZoomKey?: "F6" | "F11";
   captureNextKey?: "F7" | "F10";
@@ -154,6 +155,9 @@ export interface PreviewState {
   manualTagRegistry?: {
     customers: Record<string, { number: number; nextItem: number }>;
     orders: Record<string, { customerId: string; items: Record<string, number[]>; number?: number; nextItem?: number }>;
+  };
+  numberTagRegistry?: {
+    orders: Record<string, { customerId: string; startNumber: number; items: Record<string, number[]> }>;
   };
   backupStatus?: { lastSuccess?: string; lastAttempt?: string; lastFailure?: string; error?: string };
 }

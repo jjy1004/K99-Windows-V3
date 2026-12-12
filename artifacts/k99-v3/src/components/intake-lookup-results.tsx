@@ -5,6 +5,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { STATUS_LABEL, errMsg, fmtDate, fmtPhone, won } from "@/lib/k99";
 import { appendLookupNote, intakeLookup, lookupNoteEntry } from "@/lib/intake-lookup";
 import { CustomerPendingDetails } from "@/components/customer-pending-details";
+import { manualTagHeaderLabel } from "@/components/manual-tag-numbers";
 
 export type LookupNoteState = { dirty: boolean; saving: boolean };
 
@@ -109,7 +110,7 @@ export function IntakeLookupResults({ open, query, customers, orders, unavailabl
           <ul className="divide-y rounded-md border bg-card">{results.orders.map(o => {
             const c = customers.find(row => row.id === o.customerId);
             return <li key={o.id} className="p-2 space-y-2">
-              <p className="flex flex-wrap gap-x-2">{o.manualTag && <b className="num">수기 접수번호 {o.manualTag.customerNumber}</b>}<b className="num">{o.number}</b><span>{STATUS_LABEL[o.status]}</span><span>{o.customerName}</span></p>
+              <p className="flex flex-wrap gap-x-2">{o.manualTag && <b className="num">{manualTagHeaderLabel(o)}</b>}<b className="num">{o.number}</b><span>{STATUS_LABEL[o.status]}</span><span>{o.customerName}</span></p>
               <p className="text-sm num">{fmtDate(o.createdAt)} · {fmtPhone(o.customerPhone)} · {won(o.total)}</p>
               <p className="text-sm break-words">{o.items.map(i => `${i.name}×${i.quantity}`).join(", ")}</p>
               {c?.note && <p className="text-sm whitespace-pre-wrap break-words rounded bg-accent/60 p-2">{c.note}</p>}

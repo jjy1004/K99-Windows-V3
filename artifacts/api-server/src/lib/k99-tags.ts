@@ -5,9 +5,13 @@ import { fail, type AutoTagRecord } from "./k99-types";
 import { safeSegment } from "./k99-paths";
 import { claimTagForDownload } from "./k99-tag-policy";
 import { manualTagSheet } from "./k99-manual-tags";
+import { numberTagSheet } from "./k99-number-tags";
 
 export function prepareManualTags(orderId: string) {
-  return transaction(state => manualTagSheet(state, findOrder(state, orderId)));
+  return transaction(state => {
+    const order = findOrder(state, orderId);
+    return state.settings.laundryTagMode === "number" ? numberTagSheet(state, order) : manualTagSheet(state, order);
+  });
 }
 
 export function autoTagFilePath(id: string) {

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { Customer, Order } from "@workspace/api-client-react";
 import { STATUS_LABEL, fmtDate, fmtPhone, won } from "@/lib/k99";
 import { pendingCustomerOrders, pendingOrderPeriod, pendingOrderPhotos } from "@/lib/customer-pending-lookup";
+import { manualTagHeaderLabel } from "@/components/manual-tag-numbers";
 
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
 
@@ -30,7 +31,7 @@ export function CustomerPendingDetails({ customer, orders, compact = false, show
     {pending.map(order => {
       const photos = pendingOrderPhotos(order);
       return <div key={order.id} className="rounded border border-slate-300 bg-white/60 p-2 space-y-1" data-testid={`lookup-pending-order-${order.id}`}>
-        <p className="font-semibold">{order.manualTag ? `수기 ${order.manualTag.customerNumber}` : order.number} · {STATUS_LABEL[order.status]}</p>
+        <p className="font-semibold">{manualTagHeaderLabel(order, true) ?? order.number} · {STATUS_LABEL[order.status]}</p>
         <p>{pendingOrderPeriod(order)} · {order.readyAt ? "완성일" : order.historyImport && !order.historyImport.receiptDateKnown ? "원본 날짜" : "접수일"} {fmtDate(order.readyAt ?? order.createdAt)}</p>
         <p className="break-words">{order.items.map(item => `${item.name} × ${item.quantity}`).join(", ")} · {won(order.total)}</p>
         {photos.length ? <div className="flex flex-wrap gap-2" aria-label={`${customer.name} 미출고 사진`}>

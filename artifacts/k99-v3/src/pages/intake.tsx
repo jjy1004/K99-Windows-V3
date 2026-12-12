@@ -4,7 +4,7 @@ import { useUpdateSafety } from "@/lib/update-safety";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   Search, MessageSquareText, Plus, Copy as CopyIcon, Trash2, Shirt, Footprints, PenLine,
-  Ticket, CheckCircle2, Save, Send, Eye, Tag, Camera, Wallet, WalletCards, Images, X, FilePlus2,
+  Ticket, CheckCircle2, Save, Send, Eye, Tag, Hash, Camera, Wallet, WalletCards, Images, X, FilePlus2,
   ScanSearch, TriangleAlert, MapPin, Clapperboard, MonitorUp, Lock,
 } from "lucide-react";
 import {
@@ -14,7 +14,7 @@ import {
 } from "@workspace/api-client-react";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { ManualTagDialog } from "@/components/manual-tag-dialog";
-import { ManualTagItems, ManualTagNumbers } from "@/components/manual-tag-numbers";
+import { ManualTagItems, ManualTagNumbers, manualTagHeaderLabel } from "@/components/manual-tag-numbers";
 import { SingleItemTagDialog } from "@/components/single-item-tag-dialog";
 import { isKoreanComposition, isKoreanTextField } from "@/lib/korean-input-policy";
 import { useKoreanCompositionTasks } from "@/hooks/use-korean-composition-tasks";
@@ -32,7 +32,7 @@ import { VoucherCertificateDialog } from "@/components/voucher-certificate-dialo
 import { catalogGroups } from "@/lib/catalog-groups";
 import { CaptureSetupDialog, CaptureStudio, type CaptureTarget } from "@/components/capture";
 import { PAY_LABEL, STATUS_LABEL, STATUS_TONE, errMsg, fmtDate, fmtPhone, last4, receiptHtml, uid, won, download } from "@/lib/k99";
-import { DISPLAY_CHANNEL, VIDEO_LIST, CUSTOMER_VIDEO_REQUEST, CUSTOMER_PROGRAM_REQUEST, CUSTOMER_WINDOW_NOTICE, adoptCustomerVideoWindow, enlargeCustomerWindow, openCustomerDisplayWindow, primeCustomerScreen, displayUrl, videoSource, useMonitorVideos, monitorVideoTitle, type CustomerProgramRequest, type CustomerVideoRequest, type DisplayMsg, type DisplayPayload, type VideoKey } from "@/lib/customer-display";
+import { DISPLAY_CHANNEL, VIDEO_LIST, CUSTOMER_VIDEO_REQUEST, CUSTOMER_PROGRAM_REQUEST, CUSTOMER_PROGRAM_CLOSE_REQUEST, CUSTOMER_WINDOW_NOTICE, adoptCustomerVideoWindow, enlargeCustomerWindow, openCustomerDisplayWindow, primeCustomerScreen, displayUrl, videoSource, useMonitorVideos, monitorVideoTitle, type CustomerProgramRequest, type CustomerVideoRequest, type DisplayMsg, type DisplayPayload, type VideoKey } from "@/lib/customer-display";
 import { CustomerCommonNote, type CommonNoteState } from "@/components/customer-common-note";
 import { CustomerIntakeLookupDialog } from "@/components/customer-intake-lookup-dialog";
 import { CustomerPendingDetails } from "@/components/customer-pending-details";
@@ -358,16 +358,23 @@ function Intake({ ws, unavailable = false }: { ws: Workspace; unavailable?: bool
       setDisplayVideo(null);
       setDisplayPricing(false);
       setDisplayProgram(detail.program);
+      // 고객창을 보조 모니터에 연 직후 점주 측 조작 포커스가 유지되도록 주 창 포커스 복원
+      try { window.focus(); } catch { /* ignore */ }
+    };
+    const programCloseRequest = () => {
+      setDisplayProgram(null);
     };
     const placementNotice = (event: Event) => toastRef.current({ title: "고객 모니터 배치 안내", description: String((event as CustomEvent).detail) });
     void primeCustomerScreen();
     window.addEventListener(CUSTOMER_WINDOW_NOTICE, placementNotice);
     window.addEventListener(CUSTOMER_VIDEO_REQUEST, request);
     window.addEventListener(CUSTOMER_PROGRAM_REQUEST, programRequest);
+    window.addEventListener(CUSTOMER_PROGRAM_CLOSE_REQUEST, programCloseRequest);
     return () => {
       window.removeEventListener(CUSTOMER_WINDOW_NOTICE, placementNotice);
       window.removeEventListener(CUSTOMER_VIDEO_REQUEST, request);
       window.removeEventListener(CUSTOMER_PROGRAM_REQUEST, programRequest);
+      window.removeEventListener(CUSTOMER_PROGRAM_CLOSE_REQUEST, programCloseRequest);
     };
   }, []);
 
@@ -752,6 +759,16 @@ function Intake({ ws, unavailable = false }: { ws: Workspace; unavailable?: bool
       });
       return;
     }
+    if (ws.settings.laundryTagMode === "number") {
+      if (!editing) { toast({ title: "먼저 가접수 또는 접수를 저장해 주세요", description: "저장된 접수의 번호 택 순번만 배정·확인합니다. 실물 태그는 출력하지 않습니다." }); return; }
+      if (dirty) { toast({ title: "변경 내용을 먼저 저장해 주세요", description: "번호 택은 저장된 품목과 수량을 기준으로 1~10,000 순번을 확인합니다." }); return; }
+      if (manualTags.isPending) return;
+      manualTags.mutate({ id: editing.id }, {
+        onSuccess: sheet => { setManualSheet(sheet); refresh(); },
+        onError: e => toast({ variant: "destructive", title: "번호 택 확인 실패", description: errMsg(e) }),
+      });
+      return;
+    }
     if (!ws.settings.tagEnabled) { toast({ title: "태그 사용안함 상태입니다", description: "매장설정에서 태그를 사용함으로 바꾸면 30mm 태그 문서를 만들 수 있습니다." }); return; }
     if (busy) return;
     if (editing && !dirty) { setTagOrder(editing); return; }
@@ -964,7 +981,7 @@ function Intake({ ws, unavailable = false }: { ws: Workspace; unavailable?: bool
                     className={`relative text-left rounded-lg border transition-all duration-200 ${on ? "border-[hsl(var(--sector-3))] bg-[hsl(36_60%_96%)] shadow-[inset_3px_0_0_hsl(var(--sector-3))]" : "border-[hsl(var(--card-border))] bg-card hover:border-[hsl(var(--sector-3)/.45)]"}`}>
                     <button type="button" className="k99-draft-open" disabled={busy} aria-label={`${o.customerName} 가접수 편집`} data-testid={`button-open-draft-${o.id}`}>
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="num text-[12px] font-semibold text-[hsl(var(--sector-3))]">{o.manualTag ? `수기 접수번호 ${o.manualTag.customerNumber}` : o.number}</span>
+                      <span className="num text-[12px] font-semibold text-[hsl(var(--sector-3))]">{manualTagHeaderLabel(o) ?? o.number}</span>
                       {on && <span className="text-[11px] px-1.5 rounded bg-[hsl(var(--sector-3))] text-[hsl(42_40%_96%)] font-semibold">편집 중</span>}
                       <span className="num text-[11.5px] text-muted-foreground ml-auto">{fmtDate(o.createdAt)}</span>
                     </div>
@@ -1099,7 +1116,7 @@ function Intake({ ws, unavailable = false }: { ws: Workspace; unavailable?: bool
             {displayVideo && <button type="button" className="chip" onClick={() => setDisplayVideo(null)} data-testid="button-video-stop">대기 홍보로 전환</button>}
           </section>
 
-          <Sector n={3} title="합계 · 결제" hint={editing ? `수정 중 ${editing.manualTag ? `수기 접수번호 ${editing.manualTag.customerNumber}` : editing.number}${dirty ? " · 미저장" : ""}` : dirty ? "새 접수 · 미저장" : "새 접수"}>
+          <Sector n={3} title="합계 · 결제" hint={editing ? `수정 중 ${manualTagHeaderLabel(editing) ?? editing.number}${dirty ? " · 미저장" : ""}` : dirty ? "새 접수 · 미저장" : "새 접수"}>
             <div className="ki-total">
               <div className="flex items-baseline justify-between gap-2">
                 <span className="text-[12px] opacity-80">예상 금액 · {qty}점</span>
@@ -1123,7 +1140,11 @@ function Intake({ ws, unavailable = false }: { ws: Workspace; unavailable?: bool
               </div>
               <div className="grid grid-cols-2 gap-1.5 mt-1.5 [&>button]:!h-auto [&>button]:!min-h-14 [&>button]:!whitespace-normal [&>button]:!px-2 [&>button]:!py-2 [&>button>svg]:shrink-0" data-testid="intake-priority-actions">
                 <button type="button" className="ki-tool ki-tool-brass" onClick={() => { if (guard()) setSendOpen(true); }} data-testid="button-send-receipt"><Send aria-hidden="true" className="w-[18px] h-[18px]" />접수증 보내기</button>
-                <button type="button" className="ki-tool ki-tool-ok" onClick={tagDoc} title="품목 선택 후 30mm 세로 태그 1장 발행" data-testid="button-tag-preview"><Tag className="w-[18px] h-[18px]" />태그 발행</button>
+                {ws.settings.laundryTagMode === "number" ? (
+                  <button type="button" className="ki-tool ki-tool-ok" onClick={tagDoc} title="번호 택 순번(1~10,000 · 하이픈 없음 · 미출력) 확인" data-testid="button-number-tag"><Hash className="w-[18px] h-[18px]" />번호 택</button>
+                ) : (
+                  <button type="button" className="ki-tool ki-tool-ok" onClick={tagDoc} title="품목 선택 후 30mm 세로 태그 1장 발행" data-testid="button-tag-preview"><Tag className="w-[18px] h-[18px]" />태그 발행</button>
+                )}
                 <button type="button" className="ki-tool" disabled={!customer} onClick={() => { pickupDrafts.set("pickupEstimate", pickupTemplate.text, pickupTemplate.text); setPickupText(pickupTemplate.text); }} data-testid="button-send-pickup"><MessageSquareText className="w-[18px] h-[18px]" />수거 세탁비 견적 안내</button>
                 <Act icon={Ticket} label="정액권" on={pay === "voucher"} onClick={() => setPay("voucher")} testid="button-pay-voucher" />
               </div>
@@ -1324,7 +1345,7 @@ function OrderView({ order, onClose }: { order: Order | null; onClose: () => voi
     <Dialog open={!!order} onOpenChange={(v) => { if (!v) onClose(); }}>
       <DialogContent className="max-w-md bg-card">
         {order && <>
-          <DialogTitle className="text-[16px] flex items-center gap-2"><Lock className="w-4 h-4" />{order.manualTag ? `수기 접수번호 ${order.manualTag.customerNumber}` : order.number} · 읽기 전용</DialogTitle>
+          <DialogTitle className="text-[16px] flex items-center gap-2"><Lock className="w-4 h-4" />{manualTagHeaderLabel(order) ?? order.number} · 읽기 전용</DialogTitle>
           <DialogDescription className="text-[12px]">{STATUS_LABEL[order.status]} 상태의 주문은 접수 화면에서 편집하지 않습니다.</DialogDescription>
           <div className="text-[13px]"><b>{order.customerName}</b> <span className="num text-muted-foreground">{fmtPhone(order.customerPhone)}</span> · <span className="num">{fmtDate(order.createdAt)}</span></div>
           <ul className="rounded-md border divide-y text-[12.5px] max-h-[40vh] overflow-auto">

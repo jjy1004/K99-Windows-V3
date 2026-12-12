@@ -512,6 +512,14 @@ export interface FinanceFilterInput {
   payment: FinanceFilterInputPayment;
 }
 
+export type ManualTagSheetTagKind = typeof ManualTagSheetTagKind[keyof typeof ManualTagSheetTagKind];
+
+
+export const ManualTagSheetTagKind = {
+  manual: 'manual',
+  number: 'number',
+} as const;
+
 export interface ManualTagLine {
   itemId: string;
   itemName: string;
@@ -526,6 +534,7 @@ export interface ManualTagSheet {
      * @maximum 10000
      */
   customerNumber: number;
+  tagKind?: ManualTagSheetTagKind;
   items: ManualTagLine[];
 }
 
@@ -1833,6 +1842,7 @@ export type StoreSettingsLaundryTagMode = typeof StoreSettingsLaundryTagMode[key
 export const StoreSettingsLaundryTagMode = {
   label: 'label',
   manual: 'manual',
+  number: 'number',
   none: 'none',
 } as const;
 
@@ -1970,6 +1980,11 @@ export interface StoreSettings {
      */
   manualTagNextNumber?: number;
   readonly manualTagNumbersExhausted?: boolean;
+  /**
+     * @minimum 1
+     * @maximum 10000
+     */
+  numberTagNextNumber?: number;
   footswitchKey: StoreSettingsFootswitchKey;
   /** @maxLength 1000 */
   prescriptionUrl?: string;

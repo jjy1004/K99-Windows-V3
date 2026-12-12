@@ -49,20 +49,24 @@ export const CUSTOMER_VIDEO_REQUEST = "k99-customer-video-request";
 export type CustomerVideoRequest = { video: DisplayVideo; handled: boolean };
 export const CUSTOMER_PROGRAM_REQUEST = "k99-customer-program-request";
 export type CustomerProgramRequest = { program: { url: string; title: string }; handled: boolean; opened?: boolean };
-let standaloneDisplay: { window: Window; channel: BroadcastChannel } | null = null;
+export const CUSTOMER_PROGRAM_CLOSE_REQUEST = "k99-customer-program-close-request";
+let standaloneDisplay: { window: Window; channel: BroadcastChannel; storeName?: string; mode?: DisplayPayload["mode"] } | null = null;
 
-/** 등록된 명품 계산기만 고객창에 표시하며, 주소나 업무 자료를 저장하지 않는다. */
+/** 등록된 명품 계산기만 고객창(보조 모니터 큰 화면)에 표시하며, 포커스는 점주 창에 유지한다. */
 export function openCustomerProgram(url: string, title: string, storeName: string): boolean {
   const safe = safeHttps(url);
   if (!safe || typeof BroadcastChannel === "undefined") return false;
   const request: CustomerProgramRequest = { program: { url: safe, title }, handled: false };
   window.dispatchEvent(new CustomEvent(CUSTOMER_PROGRAM_REQUEST, { detail: request }));
-  if (request.handled) return request.opened !== false;
+  if (request.handled) {
+    try { window.focus(); } catch { /* ignore */ }
+    return request.opened !== false;
+  }
   const name = `${DISPLAY_CHANNEL}-${uid()}`, channel = new BroadcastChannel(name);
   const target = openCustomerDisplayWindow(displayUrl(name));
   if (!target) { channel.close(); return false; }
   standaloneDisplay?.channel.close();
-  standaloneDisplay = { window: target, channel };
+  standaloneDisplay = { window: target, channel, storeName, mode: "program" };
   let seq = 0;
   const send = () => channel.postMessage({ type: "state", payload: {
     ts: Date.now(), seq: ++seq, storeName, mode: "program", program: request.program,
@@ -70,7 +74,32 @@ export function openCustomerProgram(url: string, title: string, storeName: strin
   } } satisfies DisplayMsg);
   channel.onmessage = (e: MessageEvent<DisplayMsg>) => { if (e.data?.type === "hello") send(); };
   send();
+  // 고객창을 보조 모니터에 연 직후 점주 측 조작 포커스가 빼앗기지 않도록 주 창 포커스 복원
+  try { window.focus(); } catch { /* ignore */ }
   return true;
+}
+
+/** 점주 조작창 닫기 시 고객창의 프로그램 표시도 안전하게 이전 화면(대기/가격 안내)으로 복귀한다. */
+export function closeCustomerProgram(): void {
+  window.dispatchEvent(new CustomEvent(CUSTOMER_PROGRAM_CLOSE_REQUEST));
+  if (standaloneDisplay && standaloneDisplay.mode === "program") {
+    standaloneDisplay.mode = "idle";
+    try {
+      standaloneDisplay.channel.postMessage({
+        type: "state",
+        payload: {
+          ts: Date.now(),
+          seq: Date.now(),
+          storeName: standaloneDisplay.storeName ?? "K99",
+          mode: "idle",
+          items: [],
+          general: 0,
+          premium: 0,
+          total: 0,
+        },
+      } satisfies DisplayMsg);
+    } catch { /* ignore */ }
+  }
 }
 
 /** 접수창이 열려 있으면 같은 고객창·입력 전환 흐름을 재사용한다. */

@@ -12,7 +12,7 @@ export function settingsDefaults(s: StoreSettings): StoreSettings {
   const policy = resolveDiscountPolicy(s);
   return {
     settingsRevision: 0,
-    labelPrinter: "TSC", tagMode: "document", manualTagNextNumber: 1, captureZoomStep: 0.25,
+    labelPrinter: "TSC", tagMode: "document", manualTagNextNumber: 1, numberTagNextNumber: 1, captureZoomStep: 0.25,
     captureZoomKey: "F6", captureNextKey: "F7", photoRetentionDays: 60,
     bankAccount: "", bankHolder: "",
     backupEnabled: true, backupHours: 24, backupIncludePhotos: false,

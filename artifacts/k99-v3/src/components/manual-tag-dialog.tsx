@@ -22,11 +22,18 @@ export function ManualTagGuide() {
 }
 
 export function ManualTagDialog({ sheet, onClose }: { sheet: ManualTagSheet | null; onClose: () => void }) {
+  const isNumber = sheet?.tagKind === "number";
+  const allNumbers = sheet?.items.flatMap(i => i.numbers) ?? [];
+  const rangeText = allNumbers.length > 1 ? `${allNumbers[0]}~${allNumbers[allNumbers.length - 1]}` : `${allNumbers[0] ?? sheet?.customerNumber ?? ""}`;
   return <Dialog open={!!sheet} onOpenChange={open => { if (!open) onClose(); }}>
     <DialogContent className="max-w-xl max-h-[85dvh] overflow-y-auto bg-card">
-      <DialogTitle>수기택 번호 · {sheet?.customerName}</DialogTitle>
-      <DialogDescription>수기 접수번호 {sheet?.customerNumber} · 배정된 번호를 수기택에 적으세요. 다시 열어도 기존 번호를 유지합니다.</DialogDescription>
-      {sheet && <table className="w-full text-sm" data-testid="table-manual-tags"><thead><tr className="border-b"><th className="p-2 text-left">세탁물</th><th className="p-2 text-left">수기 접수번호-품목번호</th></tr></thead><tbody>{sheet.items.map(item => <tr key={item.itemId} className="border-b"><td className="p-2">{item.itemName}</td><td className="p-2 num font-semibold"><span className="flex flex-wrap gap-2">{item.numbers.length ? item.numbers.map(number => <span key={number} className="rounded border px-2 py-1" data-testid={`manual-tag-piece-${number}`}>{number}</span>) : "미배정"}</span></td></tr>)}</tbody></table>}
+      <DialogTitle>{isNumber ? "번호 택 순번" : "수기택 번호"} · {sheet?.customerName}</DialogTitle>
+      <DialogDescription>
+        {isNumber
+          ? `번호 택 ${rangeText} (총 ${allNumbers.length}벌 · 하이픈 없음 · 실물 태그 미출력). 다시 열어도 기존 번호를 유지합니다.`
+          : `수기 접수번호 ${sheet?.customerNumber} · 배정된 번호를 수기택에 적으세요. 다시 열어도 기존 번호를 유지합니다.`}
+      </DialogDescription>
+      {sheet && <table className="w-full text-sm" data-testid="table-manual-tags"><thead><tr className="border-b"><th className="p-2 text-left">세탁물</th><th className="p-2 text-left">{isNumber ? "번호 택 순번 (1~10,000)" : "수기 접수번호-품목번호"}</th></tr></thead><tbody>{sheet.items.map(item => <tr key={item.itemId} className="border-b"><td className="p-2">{item.itemName}</td><td className="p-2 num font-semibold"><span className="flex flex-wrap gap-2">{item.numbers.length ? item.numbers.map(number => <span key={number} className="rounded border px-2 py-1" data-testid={`manual-tag-piece-${number}`}>{number}</span>) : "미배정"}</span></td></tr>)}</tbody></table>}
       <button type="button" className="chip" onClick={onClose}>닫기</button>
     </DialogContent>
   </Dialog>;

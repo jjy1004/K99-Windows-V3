@@ -41,6 +41,11 @@ export interface StoreSettings {
      */
   manualTagNextNumber?: number;
   readonly manualTagNumbersExhausted?: boolean;
+  /**
+     * @minimum 1
+     * @maximum 10000
+     */
+  numberTagNextNumber?: number;
   footswitchKey: StoreSettingsFootswitchKey;
   /** @maxLength 1000 */
   prescriptionUrl?: string;

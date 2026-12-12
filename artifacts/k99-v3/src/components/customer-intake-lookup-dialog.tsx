@@ -5,6 +5,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { customerReceptionLookup } from "@/lib/intake-lookup";
 import { STATUS_LABEL, fmtDate, fmtPhone, won } from "@/lib/k99";
 import { CustomerPendingDetails } from "@/components/customer-pending-details";
+import { manualTagHeaderLabel } from "@/components/manual-tag-numbers";
 import { useQrScanner } from "@/components/qr-scanner-provider";
 import { ZONE_STYLE } from "@/lib/qr-scanner";
 import { isKoreanComposition } from "@/lib/korean-input-policy";
@@ -38,7 +39,7 @@ export function CustomerIntakeLookupDialog({ customers, orders, unavailable, onC
         setQuery(next); setSearched(true); setLimit(40);
         const found = customerReceptionLookup(customers, orders, next);
         const receipt = found.orders.find(order => order.number.toLocaleLowerCase() === next.toLocaleLowerCase()
-          || (order.manualTag && String(order.manualTag.customerNumber) === next));
+          || (order.manualTag && (String(order.manualTag.customerNumber) === next || order.manualTag.items.some(i => i.numbers.includes(next)))));
         setTarget(found.customers.length === 1 ? { id: found.customers[0].id,
           number: receipt ? String(receipt.manualTag?.customerNumber ?? receipt.number) : undefined } : null);
       }}>
@@ -69,7 +70,7 @@ export function CustomerIntakeLookupDialog({ customers, orders, unavailable, onC
           <h3 className="font-bold">접수 내역 · {history.length}건</h3>
           {target && !history.length && <p>등록된 접수 이력이 없습니다.</p>}
           {history.slice(0, limit).map(order => <article key={order.id} className="rounded-md border bg-accent/30 p-3 space-y-1" data-testid={`reception-history-${order.id}`}>
-            <p><b>{order.customerName}</b> · <b className="num">{order.manualTag ? `수기 ${order.manualTag.customerNumber}` : order.number}</b> · {STATUS_LABEL[order.status]}</p>
+            <p><b>{order.customerName}</b> · <b className="num">{manualTagHeaderLabel(order, true) ?? order.number}</b> · {STATUS_LABEL[order.status]}</p>
             <p className="num">{fmtDate(order.createdAt)} · {fmtPhone(order.customerPhone)} · {won(order.total)}</p>
             <p className="flex flex-wrap items-center gap-1.5 break-words">{order.items.map(item => (
               <span key={item.id} className="inline-flex items-center gap-1">

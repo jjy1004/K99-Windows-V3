@@ -18,7 +18,7 @@ export async function printItemTagSilently(orderId: string, itemId: string, inpu
   if (input.silent !== true || input.pages.length !== 1) throw fail("선택한 품목의 30mm 세로 태그 1장만 요청해 주세요.");
   const state = readState();
   if (!state.settings.tagEnabled || (state.settings.laundryTagMode && state.settings.laundryTagMode !== "label"))
-    throw fail("라벨 사용 설정이 아닙니다. 수기택·태그 사용안함에서는 자동 출력하지 않습니다.", 409);
+    throw fail("라벨 사용 설정이 아닙니다. 수기택·번호택·태그 사용안함에서는 자동 출력하지 않습니다.", 409);
   if (!state.settings.labelPrinter?.trim())
     throw fail("매장 맞춤 설정 > 02 라벨프린터에서 사용할 프린터를 먼저 선택·저장해 주세요.", 409);
   const order = state.orders.find(candidate => candidate.id === orderId);

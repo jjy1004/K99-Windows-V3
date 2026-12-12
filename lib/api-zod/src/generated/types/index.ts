@@ -135,6 +135,7 @@ export * from './localUpdateStepState';
 export * from './managedPhoto';
 export * from './manualTagLine';
 export * from './manualTagSheet';
+export * from './manualTagSheetTagKind';
 export * from './messageHistoryInput';
 export * from './messageHistoryInputChannel';
 export * from './messageHistoryInputKind';

@@ -24,7 +24,7 @@ export function customerReceptionLookup(customers: Customer[], orders: Order[], 
   const ids = new Set(customers.filter(c => normalized(c.name).includes(term) || phoneMatches(c.phone, term)).map(c => c.id));
   for (const order of orders) {
     if (normalized(order.number).includes(term) || normalized(order.customerName).includes(term) || phoneMatches(order.customerPhone, term)
-        || (order.manualTag && normalized(String(order.manualTag.customerNumber)) === term))
+        || (order.manualTag && (normalized(String(order.manualTag.customerNumber)) === term || order.manualTag.items.some(i => i.numbers.some(n => normalized(n) === term)))))
       ids.add(order.customerId);
   }
   return {

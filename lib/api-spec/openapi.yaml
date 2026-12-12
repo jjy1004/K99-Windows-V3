@@ -1914,6 +1914,7 @@ components:
         orderNumber: { type: string }
         customerName: { type: string }
         customerNumber: { type: integer, minimum: 1, maximum: 10000 }
+        tagKind: { type: string, enum: [manual, number] }
         items: { type: array, items: { $ref: "#/components/schemas/ManualTagLine" } }
     StoreSettings:
       type: object
@@ -1924,9 +1925,10 @@ components:
         phone: { type: string, maxLength: 30 }
         archiveRoot: { type: string, minLength: 3, maxLength: 200 }
         tagEnabled: { type: boolean }
-        laundryTagMode: { type: string, enum: [label, manual, none] }
+        laundryTagMode: { type: string, enum: [label, manual, number, none] }
         manualTagNextNumber: { type: integer, minimum: 1, maximum: 10000 }
         manualTagNumbersExhausted: { type: boolean, readOnly: true }
+        numberTagNextNumber: { type: integer, minimum: 1, maximum: 10000 }
         footswitchKey: { type: string, enum: [F8, F9, Space] }
         prescriptionUrl: { type: string, maxLength: 1000 }
         pricingUrl: { type: string, maxLength: 1000 }

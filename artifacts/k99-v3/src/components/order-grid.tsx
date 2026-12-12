@@ -3,7 +3,7 @@ import { ArrowLeft, ChevronLeft, ChevronRight, Search, Trash2 } from "lucide-rea
 import type { Order } from "@workspace/api-client-react";
 import { orderCardStyle, OrderPaymentBadge } from "@/components/order-payment";
 import { fmtPhone } from "@/lib/k99";
-import { ManualTagItems } from "@/components/manual-tag-numbers";
+import { ManualTagItems, manualTagHeaderLabel } from "@/components/manual-tag-numbers";
 
 export const PAGE_SIZE = 32;
 export type SortKey = "name" | "date";
@@ -73,7 +73,7 @@ export function OrderGridCard({ order, flash, busy, onOpen, onDelete, sub, actio
     <button type="button" className="kg-open" onClick={onOpen} data-testid={`button-open-${order.id}`} aria-label={openLabel ?? `${order.customerName} 고객 상세`}>
       <span className="num kg-date">{krDate6(order.createdAt)}</span>
       <strong className="kg-name">{order.customerName}</strong>
-      {order.manualTag && <span className="num block text-sm font-semibold break-words" data-testid={`manual-tag-number-${order.id}`}>수기 접수번호 {order.manualTag.customerNumber}</span>}
+      {order.manualTag && <span className="num block text-sm font-semibold break-words" data-testid={`manual-tag-number-${order.id}`}>{manualTagHeaderLabel(order)}</span>}
       <span className="num kg-phone">{fmtPhone(order.customerPhone)}</span>
       <span className="kg-row"><OrderPaymentBadge order={order} /><span className="num kg-count">총 {count}벌</span></span>
       {order.manualTag ? <ManualTagItems order={order} /> : <span className="kg-items">{order.items.map(i => `${i.name}${i.quantity > 1 ? ` ×${i.quantity}` : ""}`).join(", ")}</span>}

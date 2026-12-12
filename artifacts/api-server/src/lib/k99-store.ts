@@ -1,6 +1,7 @@
 import { DatabaseSync } from "node:sqlite";
 import fs from "node:fs";
 import { manualTagSheet, storedManualTagSheet, tagSettings } from "./k99-manual-tags";
+import { numberTagSettings, numberTagSheet, storedNumberTagSheet } from "./k99-number-tags";
 import { effectiveCatalog } from "./k99-catalog";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
@@ -76,7 +77,7 @@ function normalizeState(state: PreviewState): PreviewState {
   for (const c of state.customers) c.address ??= "";
   for (const o of state.orders) for (const i of o.items) i.amountClass ??= "general";
   for (const o of state.orders) {
-    const sheet = storedManualTagSheet(state, o);
+    const sheet = storedManualTagSheet(state, o) ?? storedNumberTagSheet(state, o);
     if (sheet) o.manualTag = sheet;
   }
   state.settings = settingsDefaults(state.settings);
@@ -253,6 +254,7 @@ export function createOrder(input: { customerId: string; items: LaundryItem[]; s
     if (input.customerNote !== undefined) customer.note = input.customerNote.normalize("NFC").trim();
     state.orders.unshift(order);
     if (state.settings.laundryTagMode === "manual") order.manualTag = manualTagSheet(state, order);
+    else if (state.settings.laundryTagMode === "number") order.manualTag = numberTagSheet(state, order);
     if (order.status !== "draft") { recordSalesDate(order); customer.visits++; customer.lastVisit = order.createdAt; }
     return order;
   });
@@ -324,6 +326,7 @@ export function updateOrder(id: string, update: Partial<Pick<Order, "items" | "s
       customer.visits++; customer.lastVisit = new Date().toISOString();
     }
     if (update.items && state.settings.laundryTagMode === "manual") order.manualTag = manualTagSheet(state, order);
+    else if (update.items && state.settings.laundryTagMode === "number") order.manualTag = numberTagSheet(state, order);
     return order;
   });
 }
@@ -437,6 +440,7 @@ export function saveSettings(input: StoreSettings) {
     if (input.settingsRevision !== undefined && input.settingsRevision !== (state.settings.settingsRevision ?? 0)) throw fail("다른 화면에서 설정이 변경되었습니다. 최신 설정을 불러온 뒤 입력 내용을 다시 저장해 주세요.", 409);
     const revision = (state.settings.settingsRevision ?? 0) + 1;
     tagSettings(state, input);
+    numberTagSettings(state, input);
     state.settings = settingsDefaults({ ...state.settings, ...input, settingsRevision: revision, videos: { ...state.settings.videos, ...input.videos }, messages: {...state.settings.messages,...input.messages}, messageTitles: input.messageTitles ? { ...state.settings.messageTitles, ...input.messageTitles } : state.settings.messageTitles });
     return state.settings;
   });

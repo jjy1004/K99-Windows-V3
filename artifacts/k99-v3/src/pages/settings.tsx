@@ -5,7 +5,7 @@ import { canRestoreKoreanFocus } from "@/lib/korean-input-policy";
 import { useKoreanCompositionTasks } from "@/hooks/use-korean-composition-tasks";
 import { useQueryClient } from "@tanstack/react-query";
 import {
-  Download, Keyboard, Database, HardDrive, Film, PhoneCall, MessagesSquare, Percent, Printer, QrCode, RotateCw, Save, ShieldAlert, ShieldCheck, Smartphone, Store, Tag,
+  Download, Hash, Keyboard, Database, HardDrive, Film, PhoneCall, MessagesSquare, Percent, Printer, QrCode, RotateCw, Save, ShieldAlert, ShieldCheck, Smartphone, Store, Tag,
 } from "lucide-react";
 import { downloadZoneQrSheetHtml, downloadZoneQrSheetPng, printZoneQrSheet } from "@/lib/zone-qr-sheet";
 import {
@@ -41,7 +41,7 @@ type K = keyof StoreSettings;
 type TabId = "hw" | "printer" | "camera" | "shopPhone" | "photos" | "messages" | "store" | "price" | "backup";
 const TABS: { id: TabId; l: string; I: typeof Store; fields: K[] }[] = [
   { id: "hw", l: "풋 스위치", I: Keyboard, fields: ["footswitchKey", "captureZoomKey", "captureNextKey", "captureZoomStep"] },
-  { id: "printer", l: "라벨프린터", I: Printer, fields: ["labelPrinter", "tagMode", "tagEnabled", "laundryTagMode", "manualTagNextNumber"] },
+  { id: "printer", l: "라벨프린터", I: Printer, fields: ["labelPrinter", "tagMode", "tagEnabled", "laundryTagMode", "manualTagNextNumber", "numberTagNextNumber"] },
   { id: "camera", l: "촬영용 휴대폰", I: Smartphone, fields: [] },
   { id: "shopPhone", l: "매장 전용 휴대폰", I: PhoneCall, fields: [] },
   { id: "photos", l: "영상관리", I: Film, fields: ["intakePhotoPath", "comparisonPhotoPath", "archiveRoot", "photoRetentionDays"] },
@@ -69,8 +69,8 @@ function Block({ n, title, children, right }: { n: number; title: string; childr
     </section>
   );
 }
-function Chips<T extends string | number>({ value, opts, onChange, id, disabled }: { value: T | undefined; opts: { v: T; l: string }[]; onChange: (v: T) => void; id: string; disabled?: boolean }) {
-  return <div className="flex flex-wrap gap-1.5">{opts.map((o) => <button type="button" key={String(o.v)} className="chip num !h-9 !px-3.5 !text-[13px]" disabled={disabled} data-on={value === o.v} onClick={() => onChange(o.v)} data-testid={`chip-${id}-${o.v}`}>{o.l}</button>)}</div>;
+function Chips<T extends string | number>({ value, opts, onChange, id, disabled }: { value: T | undefined; opts: { v: T; l: string; icon?: ReactNode }[]; onChange: (v: T) => void; id: string; disabled?: boolean }) {
+  return <div className="flex flex-wrap gap-1.5">{opts.map((o) => <button type="button" key={String(o.v)} className="chip num !h-9 !px-3.5 !text-[13px] inline-flex items-center gap-1.5" disabled={disabled} data-on={value === o.v} onClick={() => onChange(o.v)} data-testid={`chip-${id}-${o.v}`}>{o.icon}{o.l}</button>)}</div>;
 }
 const Hint = ({ children }: { children: ReactNode }) => <p className="text-[11.5px] text-muted-foreground leading-relaxed">{children}</p>;
 
@@ -95,6 +95,7 @@ function Settings({ ws }: { ws: Workspace }) {
     });
   }, [ws.settings]);
   const manualStartEdited = useRef(false);
+  const numberStartEdited = useRef(false);
   const kakaoBase = useRef(ws.settings.kakaoExecutablePath);
   useEffect(() => {
     const previous = kakaoBase.current;
@@ -104,6 +105,9 @@ function Settings({ ws }: { ws: Workspace }) {
   useEffect(() => {
     if (!manualStartEdited.current) setF(cur => ({ ...cur, manualTagNextNumber: ws.settings.manualTagNextNumber }));
   }, [ws.settings.manualTagNextNumber]);
+  useEffect(() => {
+    if (!numberStartEdited.current) setF(cur => ({ ...cur, numberTagNextNumber: ws.settings.numberTagNextNumber }));
+  }, [ws.settings.numberTagNextNumber]);
   latest.current = ws.settings;
   const [tab, setTab] = useState<TabId>(() => {
     const section = new URLSearchParams(window.location.search).get("section");
@@ -113,11 +117,12 @@ function Settings({ ws }: { ws: Workspace }) {
     if (new URLSearchParams(search).get("section") === "google-contacts") setTab("shopPhone");
   }, [search]);
   const busy = save.isPending;
-  const set = <Key extends K>(k: Key, v: StoreSettings[Key]) => { if (!busy) { if (k === "manualTagNextNumber") manualStartEdited.current = true; setF((s) => ({ ...s, [k]: v })); } };
+  const set = <Key extends K>(k: Key, v: StoreSettings[Key]) => { if (!busy) { if (k === "manualTagNextNumber") manualStartEdited.current = true; if (k === "numberTagNextNumber") numberStartEdited.current = true; setF((s) => ({ ...s, [k]: v })); } };
   const dirty = (id: TabId) => { const t = TABS.find((x) => x.id === id)!; return t.fields.some((k) => !same(f[k], ws.settings[k])); };
 
   const validate = (id: TabId): string | null => {
     if (id === "printer" && f.laundryTagMode === "manual" && (!Number.isInteger(f.manualTagNextNumber) || (f.manualTagNextNumber ?? 0) < 1 || (f.manualTagNextNumber ?? 0) > 10000)) return "수기택 시작 번호는 1~10000의 정수로 입력하세요";
+    if (id === "printer" && f.laundryTagMode === "number" && (!Number.isInteger(f.numberTagNextNumber) || (f.numberTagNextNumber ?? 0) < 1 || (f.numberTagNextNumber ?? 0) > 10000)) return "번호 택 시작 번호는 1~10000의 정수로 입력하세요";
     if (id === "store") {
       if (!f.storeName.trim()) return "매장명을 입력하세요";
       const bad = LINKS.find((l) => f[l.k] && !safeHttps(f[l.k]));
@@ -145,11 +150,12 @@ function Settings({ ws }: { ws: Workspace }) {
       : { ...latest.current, ...pick(f, t.fields) };
     if (id === "messages") data.settingsRevision = messageBase.current.settingsRevision ?? 0;
     if (id === "printer" && !printer && (data.laundryTagMode !== "manual" || !manualStartEdited.current)) data.manualTagNextNumber = latest.current.manualTagNextNumber;
+    if (id === "printer" && !printer && (data.laundryTagMode !== "number" || !numberStartEdited.current)) data.numberTagNextNumber = latest.current.numberTagNextNumber;
     save.mutate({ data }, {
       onSuccess: (s) => {
         latest.current = s;
         if (id === "messages") messageBase.current = s;
-        if (id === "printer" && !printer) manualStartEdited.current = false;
+        if (id === "printer" && !printer) { manualStartEdited.current = false; numberStartEdited.current = false; }
         qc.setQueryData<Workspace>(getGetWorkspaceQueryKey(), old => old ? {...old,settings:s} : old);
         setF((cur) => ({ ...cur, ...pick(s, printer ? ["labelPrinter", "tagMode"] : t.fields) }));
         refresh();
@@ -159,7 +165,7 @@ function Settings({ ws }: { ws: Workspace }) {
       onError: (e) => { refresh(); toast({ variant: "destructive", title: "저장 실패 · 입력 내용은 그대로 남아 있습니다", description: errMsg(e) }); },
     });
   };
-  const revert = (id: TabId) => { const t = TABS.find((x) => x.id === id)!; if (id === "printer") manualStartEdited.current = false; setF((s) => ({ ...s, ...pick(ws.settings, t.fields) })); };
+  const revert = (id: TabId) => { const t = TABS.find((x) => x.id === id)!; if (id === "printer") { manualStartEdited.current = false; numberStartEdited.current = false; } setF((s) => ({ ...s, ...pick(ws.settings, t.fields) })); };
   const cur = TABS.find((t) => t.id === tab)!;
   const bar = cur.fields.length > 0 && (
     <div className="sticky bottom-0 z-10 mt-4 -mx-1 px-3 py-2.5 rounded-lg border bg-card/95 backdrop-blur flex flex-wrap items-center gap-2 shadow-[0_-8px_24px_-18px_hsl(222_30%_20%/.4)]">
@@ -233,13 +239,18 @@ function PrinterSec({ f, set, busy, onPrinter, exhausted }: SecP & { onPrinter: 
       <Chips id="printer" disabled={busy} value={f.labelPrinter} onChange={v => { if (v === "TSC" || v === "Xprinter XP-TT374B") onPrinter(v); }} opts={[{ v: "TSC", l: "TSC" }, { v: "Xprinter XP-TT374B", l: "Xprinter XP-TT374B" }]} />
       <Hint>프린터를 선택하면 브라우저 인쇄창 방식으로 바로 저장합니다. 다른 화면과 이 화면의 미저장 입력은 함께 저장하지 않습니다.</Hint>
       <label className="label block pt-2">세탁물 태그 방식</label>
-      <Chips id="laundry-tag-mode" disabled={busy} value={mode} onChange={v => { set("laundryTagMode", v); set("tagEnabled", v === "label"); if (v === "label") set("tagMode", "print-dialog"); }} opts={[{ v: "label", l: "라벨 프린터" }, { v: "manual", l: "수기택" }, { v: "none", l: "택 미사용" }]} />
-      <Hint>{mode === "label" ? "세탁물별 첫 사진 저장 시 한 번만 라벨 인쇄창을 엽니다. 수기택 번호는 표시하지 않습니다. 같은 품목 반복 촬영에는 재발행하지 않습니다." : mode === "manual" ? "수기 접수번호-품목번호(예: 3-1, 3-2)를 사용하며 라벨 자동 인쇄는 하지 않습니다. 기존 접수번호도 함께 보존합니다." : "새 택 번호를 배정하지 않고 라벨도 자동 발행하지 않습니다. 과거 번호는 보존합니다."}</Hint>
+      <Chips id="laundry-tag-mode" disabled={busy} value={mode} onChange={v => { set("laundryTagMode", v); set("tagEnabled", v === "label"); if (v === "label") set("tagMode", "print-dialog"); }} opts={[{ v: "label", l: "라벨 프린터" }, { v: "manual", l: "수기택" }, { v: "number", l: "번호 택", icon: <Hash className="w-4 h-4 shrink-0" /> }, { v: "none", l: "택 미사용" }]} />
+      <Hint>{mode === "label" ? "세탁물별 첫 사진 저장 시 한 번만 라벨 인쇄창을 엽니다. 수기택·번호택 번호는 표시하지 않습니다. 같은 품목 반복 촬영에는 재발행하지 않습니다." : mode === "manual" ? "수기 접수번호-품목번호(예: 3-1, 3-2)를 사용하며 라벨 자동 인쇄는 하지 않습니다. 기존 접수번호도 함께 보존합니다." : mode === "number" ? "1~10,000 순수 숫자 순번(예: 4, 5, 6 ... 13 · 하이픈 없음)을 세탁물 벌수만큼 연속 부여하며 실물 태그 출력은 하지 않습니다." : "새 택 번호를 배정하지 않고 라벨도 자동 발행하지 않습니다. 과거 번호는 보존합니다."}</Hint>
       {mode === "manual" && <div className="space-y-2 rounded-md border bg-muted/25 p-3">
         {exhausted && <p role="alert" className="text-sm text-destructive">수기 접수번호 1~10000을 모두 사용했습니다. 기존 번호는 재사용하지 않으며, 수기택 신규 배정은 중단됩니다.</p>}
         <label className="label block" htmlFor="manual-tag-next">다음 접수 시작 번호 (1~10000)</label>
         <input id="manual-tag-next" className="field num max-w-xs" type="number" min={1} max={10000} step={1} disabled={busy} value={f.manualTagNextNumber === 0 ? "" : f.manualTagNextNumber ?? 1} onChange={e => set("manualTagNextNumber", Number(e.target.value))} data-testid="input-manual-tag-next" />
         <Hint>저장한 시작 번호는 다음 새 접수부터 적용하며, 같은 고객의 재접수도 새 번호를 사용합니다. 이미 사용한 번호는 건너뜁니다. 기존 접수·수기택 번호는 보존하고, 해당 접수의 품목·수량을 늘려 저장하면 품목번호를 이어서 배정합니다.</Hint>
+      </div>}
+      {mode === "number" && <div className="space-y-2 rounded-md border bg-muted/25 p-3" data-testid="section-number-tag-settings">
+        <label className="label block" htmlFor="number-tag-next">다음 번호 택 시작 번호 (1~10000)</label>
+        <input id="number-tag-next" className="field num max-w-xs" type="number" min={1} max={10000} step={1} disabled={busy} value={f.numberTagNextNumber === 0 ? "" : f.numberTagNextNumber ?? 1} onChange={e => set("numberTagNextNumber", Number(e.target.value))} data-testid="input-number-tag-next" />
+        <Hint>1부터 10,000까지의 숫자만 사용하며 하이픈(-1, -2)은 붙지 않습니다. 예: 시작 번호가 4이고 세탁물이 10벌이면 4~13이 부여되고 다음 고객 시작 번호는 14가 됩니다. 10,000 다음은 1부터 순환하며 실물 태그는 출력하지 않습니다.</Hint>
       </div>}
       <div className="flex items-center gap-3 rounded-md border p-3">
         <Tag className="w-5 h-5 text-[hsl(var(--brass))]" />

@@ -881,6 +881,7 @@ export const QueryFinanceResponse = zod.object({
   "orderNumber": zod.string(),
   "customerName": zod.string(),
   "customerNumber": zod.int().min(1).max(queryFinanceResponseOrdersItemOneManualTagCustomerNumberMax),
+  "tagKind": zod.enum(['manual', 'number']).optional(),
   "items": zod.array(zod.object({
   "itemId": zod.string(),
   "itemName": zod.string(),
@@ -1565,6 +1566,8 @@ export const getWorkspaceResponseSettingsArchiveRootMax = 200;
 
 export const getWorkspaceResponseSettingsManualTagNextNumberMax = 10000;
 
+export const getWorkspaceResponseSettingsNumberTagNextNumberMax = 10000;
+
 export const getWorkspaceResponseSettingsPrescriptionUrlMax = 1000;
 
 export const getWorkspaceResponseSettingsPricingUrlMax = 1000;
@@ -1681,6 +1684,7 @@ export const GetWorkspaceResponse = zod.object({
   "orderNumber": zod.string(),
   "customerName": zod.string(),
   "customerNumber": zod.int().min(1).max(getWorkspaceResponseOrdersItemManualTagCustomerNumberMax),
+  "tagKind": zod.enum(['manual', 'number']).optional(),
   "items": zod.array(zod.object({
   "itemId": zod.string(),
   "itemName": zod.string(),
@@ -1799,9 +1803,10 @@ export const GetWorkspaceResponse = zod.object({
   "phone": zod.string().max(getWorkspaceResponseSettingsPhoneMax),
   "archiveRoot": zod.string().min(getWorkspaceResponseSettingsArchiveRootMin).max(getWorkspaceResponseSettingsArchiveRootMax),
   "tagEnabled": zod.boolean(),
-  "laundryTagMode": zod.enum(['label', 'manual', 'none']).optional(),
+  "laundryTagMode": zod.enum(['label', 'manual', 'number', 'none']).optional(),
   "manualTagNextNumber": zod.int().min(1).max(getWorkspaceResponseSettingsManualTagNextNumberMax).optional(),
   "manualTagNumbersExhausted": zod.boolean().optional(),
+  "numberTagNextNumber": zod.int().min(1).max(getWorkspaceResponseSettingsNumberTagNextNumberMax).optional(),
   "footswitchKey": zod.enum(['F8', 'F9', 'Space']),
   "prescriptionUrl": zod.string().max(getWorkspaceResponseSettingsPrescriptionUrlMax).optional(),
   "pricingUrl": zod.string().max(getWorkspaceResponseSettingsPricingUrlMax).optional(),
@@ -2061,6 +2066,7 @@ export const CreateOrderResponse = zod.object({
   "orderNumber": zod.string(),
   "customerName": zod.string(),
   "customerNumber": zod.int().min(1).max(createOrderResponseManualTagCustomerNumberMax),
+  "tagKind": zod.enum(['manual', 'number']).optional(),
   "items": zod.array(zod.object({
   "itemId": zod.string(),
   "itemName": zod.string(),
@@ -2262,6 +2268,7 @@ export const AssignStorageZonesResponse = zod.object({
   "orderNumber": zod.string(),
   "customerName": zod.string(),
   "customerNumber": zod.int().min(1).max(assignStorageZonesResponseUpdatedOrdersItemManualTagCustomerNumberMax),
+  "tagKind": zod.enum(['manual', 'number']).optional(),
   "items": zod.array(zod.object({
   "itemId": zod.string(),
   "itemName": zod.string(),
@@ -2488,6 +2495,7 @@ export const UpdateOrderResponse = zod.object({
   "orderNumber": zod.string(),
   "customerName": zod.string(),
   "customerNumber": zod.int().min(1).max(updateOrderResponseManualTagCustomerNumberMax),
+  "tagKind": zod.enum(['manual', 'number']).optional(),
   "items": zod.array(zod.object({
   "itemId": zod.string(),
   "itemName": zod.string(),
@@ -2671,6 +2679,7 @@ export const GetCaptureCompletionResponse = zod.object({
   "orderNumber": zod.string(),
   "customerName": zod.string(),
   "customerNumber": zod.int().min(1).max(getCaptureCompletionResponseOrderManualTagCustomerNumberMax),
+  "tagKind": zod.enum(['manual', 'number']).optional(),
   "items": zod.array(zod.object({
   "itemId": zod.string(),
   "itemName": zod.string(),
@@ -2872,6 +2881,7 @@ export const CompleteCaptureIntakeResponse = zod.object({
   "orderNumber": zod.string(),
   "customerName": zod.string(),
   "customerNumber": zod.int().min(1).max(completeCaptureIntakeResponseManualTagCustomerNumberMax),
+  "tagKind": zod.enum(['manual', 'number']).optional(),
   "items": zod.array(zod.object({
   "itemId": zod.string(),
   "itemName": zod.string(),
@@ -3063,6 +3073,7 @@ export const RestoreDeliveryResponse = zod.object({
   "orderNumber": zod.string(),
   "customerName": zod.string(),
   "customerNumber": zod.int().min(1).max(restoreDeliveryResponseManualTagCustomerNumberMax),
+  "tagKind": zod.enum(['manual', 'number']).optional(),
   "items": zod.array(zod.object({
   "itemId": zod.string(),
   "itemName": zod.string(),
@@ -3339,6 +3350,8 @@ export const saveSettingsBodyArchiveRootMax = 200;
 
 export const saveSettingsBodyManualTagNextNumberMax = 10000;
 
+export const saveSettingsBodyNumberTagNextNumberMax = 10000;
+
 export const saveSettingsBodyPrescriptionUrlMax = 1000;
 
 export const saveSettingsBodyPricingUrlMax = 1000;
@@ -3439,8 +3452,9 @@ export const SaveSettingsBody = zod.object({
   "phone": zod.string().max(saveSettingsBodyPhoneMax),
   "archiveRoot": zod.string().min(saveSettingsBodyArchiveRootMin).max(saveSettingsBodyArchiveRootMax),
   "tagEnabled": zod.boolean(),
-  "laundryTagMode": zod.enum(['label', 'manual', 'none']).optional(),
+  "laundryTagMode": zod.enum(['label', 'manual', 'number', 'none']).optional(),
   "manualTagNextNumber": zod.int().min(1).max(saveSettingsBodyManualTagNextNumberMax).optional(),
+  "numberTagNextNumber": zod.int().min(1).max(saveSettingsBodyNumberTagNextNumberMax).optional(),
   "footswitchKey": zod.enum(['F8', 'F9', 'Space']),
   "prescriptionUrl": zod.string().max(saveSettingsBodyPrescriptionUrlMax).optional(),
   "pricingUrl": zod.string().max(saveSettingsBodyPricingUrlMax).optional(),
@@ -3512,6 +3526,8 @@ export const saveSettingsResponseArchiveRootMin = 3;
 export const saveSettingsResponseArchiveRootMax = 200;
 
 export const saveSettingsResponseManualTagNextNumberMax = 10000;
+
+export const saveSettingsResponseNumberTagNextNumberMax = 10000;
 
 export const saveSettingsResponsePrescriptionUrlMax = 1000;
 
@@ -3613,9 +3629,10 @@ export const SaveSettingsResponse = zod.object({
   "phone": zod.string().max(saveSettingsResponsePhoneMax),
   "archiveRoot": zod.string().min(saveSettingsResponseArchiveRootMin).max(saveSettingsResponseArchiveRootMax),
   "tagEnabled": zod.boolean(),
-  "laundryTagMode": zod.enum(['label', 'manual', 'none']).optional(),
+  "laundryTagMode": zod.enum(['label', 'manual', 'number', 'none']).optional(),
   "manualTagNextNumber": zod.int().min(1).max(saveSettingsResponseManualTagNextNumberMax).optional(),
   "manualTagNumbersExhausted": zod.boolean().optional(),
+  "numberTagNextNumber": zod.int().min(1).max(saveSettingsResponseNumberTagNextNumberMax).optional(),
   "footswitchKey": zod.enum(['F8', 'F9', 'Space']),
   "prescriptionUrl": zod.string().max(saveSettingsResponsePrescriptionUrlMax).optional(),
   "pricingUrl": zod.string().max(saveSettingsResponsePricingUrlMax).optional(),
@@ -4711,6 +4728,7 @@ export const PrepareManualTagsResponse = zod.object({
   "orderNumber": zod.string(),
   "customerName": zod.string(),
   "customerNumber": zod.int().min(1).max(prepareManualTagsResponseCustomerNumberMax),
+  "tagKind": zod.enum(['manual', 'number']).optional(),
   "items": zod.array(zod.object({
   "itemId": zod.string(),
   "itemName": zod.string(),
