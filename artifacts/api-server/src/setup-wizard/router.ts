@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
+import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { Router, type IRouter, type Request } from "express";
 import { DEFAULT_MESSAGES, DEFAULT_MESSAGE_TITLES, MESSAGE_VARIABLES } from "@workspace/k99-core/policies";
 
@@ -1050,6 +1052,61 @@ export function createSetupWizardRouter(options: SetupWizardRouterOptions = {}):
     const ctx = executionContextFromRequest(req, options.platform);
     const stepId = String(req.query.stepId ?? "general").trim() || "general";
     res.json(buildDiagnosticSummary({ stepId, baseDataRoot: options.baseDataRoot, ctx }));
+  });
+
+  router.get("/guide/pdf", (req, res) => {
+    const dir = path.dirname(fileURLToPath(import.meta.url));
+    const pdfPath = path.join(dir, "assets", "K99-V3-초기설정도우미-사용매뉴얼.pdf");
+    if (!fs.existsSync(pdfPath)) {
+      res.status(404).json({ error: "사용 매뉴얼 PDF 파일이 아직 준비되지 않았습니다." });
+      return;
+    }
+    const isDownload = String(req.query.download ?? "") === "1";
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader(
+      "Content-Disposition",
+      `${isDownload ? "attachment" : "inline"}; filename="K99-V3-Setup-Wizard-Manual.pdf"; filename*=UTF-8''${encodeURIComponent("K99-V3-초기설정도우미-사용매뉴얼.pdf")}`,
+    );
+    fs.createReadStream(pdfPath).pipe(res);
+  });
+
+  router.get("/guide/images.zip", (_req, res) => {
+    const dir = path.dirname(fileURLToPath(import.meta.url));
+    const zipPath = path.join(dir, "assets", "K99-V3-초기설정도우미-단계별이미지.zip");
+    if (!fs.existsSync(zipPath)) {
+      res.status(404).json({ error: "단계별 시각 이미지 ZIP 파일이 아직 준비되지 않았습니다." });
+      return;
+    }
+    res.setHeader("Content-Type", "application/zip");
+    res.setHeader(
+      "Content-Disposition",
+      `attachment; filename="K99-V3-Setup-Wizard-Images.zip"; filename*=UTF-8''${encodeURIComponent("K99-V3-초기설정도우미-단계별이미지.zip")}`,
+    );
+    fs.createReadStream(zipPath).pipe(res);
+  });
+
+  router.get("/guide/flow-ppt", (_req, res) => {
+    const dir = path.dirname(fileURLToPath(import.meta.url));
+    const pptPath = path.join(dir, "assets", "K99-Setup-Wizard-Flow-1Page.pptx");
+    if (!fs.existsSync(pptPath)) {
+      res.status(404).json({ error: "1페이지 모식도 PPT 파일이 아직 준비되지 않았습니다." });
+      return;
+    }
+    res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.presentationml.presentation");
+    res.setHeader("Content-Disposition", 'attachment; filename="K99-Setup-Wizard-Flow-1Page.pptx"');
+    fs.createReadStream(pptPath).pipe(res);
+  });
+
+  router.get("/guide/manual-ppt", (_req, res) => {
+    const dir = path.dirname(fileURLToPath(import.meta.url));
+    const pptPath = path.join(dir, "assets", "K99-Setup-Wizard-User-Manual.pptx");
+    if (!fs.existsSync(pptPath)) {
+      res.status(404).json({ error: "사용 매뉴얼 PPT 파일이 아직 준비되지 않았습니다." });
+      return;
+    }
+    res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.presentationml.presentation");
+    res.setHeader("Content-Disposition", 'attachment; filename="K99-Setup-Wizard-User-Manual.pptx"');
+    fs.createReadStream(pptPath).pipe(res);
   });
 
   return router;

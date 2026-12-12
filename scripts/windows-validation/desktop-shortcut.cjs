@@ -20,8 +20,13 @@ function ensureDesktopShortcut(root, getAsset, desktop, executable = process.exe
   };
   const file = write("create-desktop-shortcut.ps1", script);
   const ico = write("세탁박사.ico", icon);
+  let wizardIco = ico;
+  try {
+    const rawWizardIcon = getAsset("desktop-shortcut-wizard-icon");
+    if (rawWizardIcon) wizardIco = write("세탁박사 설치도우미.ico", Buffer.from(rawWizardIcon));
+  } catch { /* 전용 아이콘 에셋이 없는 구버전/테스트에서는 기본 아이콘 유지 */ }
   const args = ["-NoLogo", "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-ExecutionPolicy", "Bypass",
-    "-File", file, "-NonInteractive", "-ExecutablePath", executable, "-IconPath", ico];
+    "-File", file, "-NonInteractive", "-ExecutablePath", executable, "-IconPath", ico, "-WizardIconPath", wizardIco];
   if (desktop) args.push("-DesktopDirectory", desktop);
   // 단발성 도우미는 분리하지 않는다. GUI 부모에서도 표준 핸들이 있는 숨김 파이프로 완료를 확인한다.
   const result = spawnSync("powershell.exe", args, { windowsHide: true, stdio: ["ignore", "pipe", "pipe"],

@@ -108,6 +108,7 @@ fs.writeFileSync(seaConfig, JSON.stringify({ main: bootstrap, output: blob, disa
   useCodeCache: false, useSnapshot: false, execArgvExtension: "none", assets: {
     manifest: manifestFile, "desktop-shortcut-script": shortcut, "desktop-shortcut-native": nativeShortcut,
     "desktop-shortcut-icon": path.resolve("artifacts/k99-v3/public/icons/setakbaksa.ico"),
+    "desktop-shortcut-wizard-icon": path.resolve("artifacts/k99-v3/public/icons/setakbaksa-setup-wizard.ico"),
     "desktop-shortcut-cmd": path.resolve("scripts/windows-validation/create-desktop-shortcut.cmd"),
     ...Object.fromEntries(files.map(f => [f.path, path.join(payload, f.path)])),
   } }));
@@ -129,6 +130,9 @@ const entries = {
   "교육용매뉴얼/K99-V3-통합-교육용.pdf": new Uint8Array(pdf),
   "교육용매뉴얼/K99-V3-PC-설치실행-안내.pdf": new Uint8Array(pcPdf),
   "세탁박사.ico": new Uint8Array(fs.readFileSync("artifacts/k99-v3/public/icons/setakbaksa.ico")),
+  "세탁박사 설치도우미.ico": new Uint8Array(fs.readFileSync("artifacts/k99-v3/public/icons/setakbaksa-setup-wizard.ico")),
+  "launch-setup-wizard.ps1": text("\uFEFF" + fs.readFileSync("scripts/windows-validation/launch-setup-wizard.ps1", "utf8").replace(/^\uFEFF/, "").replace(/\r?\n/g, "\r\n")),
+  "세탁박사 설치도우미.cmd": text(fs.readFileSync("scripts/windows-validation/세탁박사 설치도우미.cmd", "utf8").replace(/\r?\n/g, "\r\n")),
   "create-desktop-shortcut.ps1": new Uint8Array(fs.readFileSync(shortcut)),
   "바탕화면-바로가기-만들기.cmd": text(fs.readFileSync("scripts/windows-validation/create-desktop-shortcut.cmd", "utf8").replace(/\r?\n/g, "\r\n")),
   "먼저-읽어주세요.txt": text("K99 스마트 접수 V3 · ZIP 직접 실행판\n\n" +

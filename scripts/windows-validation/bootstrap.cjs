@@ -10,6 +10,16 @@ const { ensureDesktopShortcut } = require("./desktop-shortcut.cjs");
 const { installIfNeeded } = require("./auto-install.cjs");
 const { createAutoController } = require("./auto-control.cjs");
 const autoPaths = require("./auto-paths.cjs");
+function openDefaultBrowser(url) {
+  startup.stage("기본 웹 브라우저로 설치도우미 열기", "접속 주소: " + url);
+  const child = spawn("rundll32.exe", ["url.dll,FileProtocolHandler", url], {
+    detached: true, windowsHide: true, stdio: "ignore",
+  });
+  return new Promise((resolve, reject) => {
+    child.once("spawn", () => { startup.stage("기본 브라우저 실행 요청 성공", url); child.unref(); resolve(); });
+    child.once("error", reject);
+  });
+}
 function openBrowser(url, root) {
   startup.stage("업무 화면 브라우저 준비", "접속 주소: " + url);
   const choices = [
@@ -49,6 +59,7 @@ async function main() {
   startup.stage("내장 실행 환경 확인");
   if (!sea.isSea()) throw new Error("패키징된 실행 파일로 실행해 주세요.");
   const args = process.argv.slice(2);
+  const openSetupWizard = args.includes("--k99-setup-wizard");
   const manifest = JSON.parse(sea.getAsset("manifest", "utf8"));
   startup.stage("실행 목록 읽기 완료", "버전: " + manifest.version + "\n배포 지문: " + manifest.payloadId);
   if (args.includes("--k99-startup-diagnostics-check")) {
@@ -117,6 +128,10 @@ async function main() {
     }
     if (existingServer) {
       startup.stage("동일 버전 서버 확인 · 코드 재추출 생략");
+      if (openSetupWizard) {
+        await openDefaultBrowser("http://localhost:47993/setup-wizard");
+        startup.ready("기존 서버에서 세탁박사 설치도우미를 기본 브라우저로 열었습니다."); return;
+      }
       await openBrowser("http://127.0.0.1:47993", root);
       startup.ready("기존 동일 버전 서버의 화면 열기를 요청했습니다."); return;
     }
@@ -182,8 +197,15 @@ async function main() {
   startup.stage("로컬 서버 준비 완료", running.origin);
   const stop = async () => { await running.close(); process.exit(0); };
   process.once("SIGINT", stop); process.once("SIGTERM", stop);
-  if (!args.includes("--k99-updated")) await openBrowser(running.origin, root);
-  startup.ready(args.includes("--k99-updated") ? "업데이트 재시작 서버 준비 완료" : "업무 화면 브라우저 열기 요청 완료");
+  if (!args.includes("--k99-updated")) {
+    if (openSetupWizard) {
+      const wizardUrl = running.origin.replace("127.0.0.1", "localhost") + "/setup-wizard";
+      await openDefaultBrowser(wizardUrl);
+    } else {
+      await openBrowser(running.origin, root);
+    }
+  }
+  startup.ready(args.includes("--k99-updated") ? "업데이트 재시작 서버 준비 완료" : (openSetupWizard ? "세탁박사 설치도우미 브라우저 열기 요청 완료" : "업무 화면 브라우저 열기 요청 완료"));
 }
 main().catch(error => {
   startup.fail(error);

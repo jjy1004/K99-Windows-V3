@@ -1,6 +1,6 @@
 # 배포 시 UTF-8 BOM으로 저장한다. Windows PowerShell 5에서도 한글을 보존한다.
 [CmdletBinding()]
-param([switch]$NonInteractive, [switch]$ShowMessageBox, [string]$DesktopDirectory, [string]$ExecutablePath, [string]$IconPath)
+param([switch]$NonInteractive, [switch]$ShowMessageBox, [string]$DesktopDirectory, [string]$ExecutablePath, [string]$IconPath, [string]$WizardIconPath)
 $ErrorActionPreference = 'Stop'
 $nativeSource = @'
 using System;
@@ -125,6 +125,35 @@ try {
             }
         }catch{Write-Host '이전 이름의 바로가기는 변경 여부를 확인하지 못했습니다. K99 스마트 접수 V3 바로가기를 사용하세요.'}
     }
+    # 어르신 점주님용 '세탁박사 설치도우미' 바탕화면 바로가기도 안전하게 함께 생성·갱신한다.
+    try {
+        $wizardIcon = if ($WizardIconPath) { [IO.Path]::GetFullPath($WizardIconPath) } else { Join-Path $folder '세탁박사 설치도우미.ico' }
+        if (-not (Test-Path -LiteralPath $wizardIcon -PathType Leaf)) { $wizardIcon = $icon }
+        $wizardShortcutPath = Join-Path $desktop '세탁박사 설치도우미.lnk'
+        $canWriteWizard = $true
+        if (Test-Path -LiteralPath $wizardShortcutPath) {
+            $canWriteWizard = $false
+            if (Test-Path -LiteralPath $wizardShortcutPath -PathType Leaf) {
+                try {
+                    $oldWiz = $shell.CreateShortcut($wizardShortcutPath)
+                    $isKnownWiz = ([IO.Path]::GetFileName($oldWiz.TargetPath) -ieq 'K99-V3-Verification.exe') -and
+                        ($oldWiz.Arguments -eq '--k99-setup-wizard' -or $oldWiz.Description -eq 'K99 세탁박사 설치도우미')
+                    if ($isKnownWiz) { $canWriteWizard = $true }
+                } catch {}
+            }
+        }
+        if ($canWriteWizard) {
+            $wiz = $shell.CreateShortcut($wizardShortcutPath)
+            $wiz.TargetPath = $target
+            $wiz.Arguments = '--k99-setup-wizard'
+            $wiz.WorkingDirectory = $folder
+            $wiz.IconLocation = "$wizardIcon,0"
+            $wiz.Description = 'K99 세탁박사 설치도우미'
+            $wiz.WindowStyle = 1
+            $wiz.Save()
+            Write-Host "세탁박사 설치도우미 바탕화면 바로가기를 만들었습니다: $wizardShortcutPath"
+        }
+    } catch { Write-Host '세탁박사 설치도우미 바로가기 생성 중 오류가 있었지만 기본 접수 바로가기는 정상입니다.' }
     Write-Host "바탕화면 바로가기를 만들었습니다: $shortcutPath"
     Write-Host "연결된 실행 파일: $target"
     Write-Host '이 실행 폴더를 옮기거나 삭제하면 바로가기도 다시 만들어야 합니다.'

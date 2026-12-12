@@ -102,7 +102,7 @@ export const DIAGNOSIS_QUESTIONS: readonly DiagnosisQuestionDefinition[] = [
     order: 6,
     key: "sameWifiConnected",
     title: "매장 컴퓨터와 휴대폰이 같은 와이파이(인터넷 공유기)에 연결되어 있나요?",
-    helperText: "같은 와이파이라면 무선 연결이 가능하고, 다르거나 유선 컴퓨터라면 정품 USB 연결선을 추천합니다.",
+    helperText: "같은 와이파이라면 무선 연결이 가능하고, 다르거나 유선 컴퓨터라면 정품 연결선(데이터선)을 추천합니다.",
     options: [
       { value: "yes", label: "예, 같은 와이파이에 연결됨" },
       { value: "no", label: "아니오, 다르거나 컴퓨터가 유선임" },

@@ -55,7 +55,7 @@ export function StepP3GeneralPricing({ onCompleted }: { onCompleted: () => void 
   }, [load]);
 
   const categories = useMemo(() => {
-    const set = new Set<string>(["전체"]);
+    const set = new Set<string>(["자주 쓰는 품목", "전체"]);
     for (const item of items) set.add(item.category);
     return [...set];
   }, [items]);
@@ -63,7 +63,12 @@ export function StepP3GeneralPricing({ onCompleted }: { onCompleted: () => void 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return items.filter((item) => {
-      if (category !== "전체" && item.category !== category) return false;
+      if (category === "자주 쓰는 품목") {
+        const popular = /와이셔츠|정장|바지|코트|패딩|운동화|니트|원피스|점퍼|이불/.test(item.name);
+        if (!popular && !q) return false;
+      } else if (category !== "전체" && item.category !== category) {
+        return false;
+      }
       if (!q) return true;
       return item.name.toLowerCase().includes(q) || item.category.toLowerCase().includes(q);
     });
@@ -210,7 +215,7 @@ export function StepP3GeneralPricing({ onCompleted }: { onCompleted: () => void 
                     className="mt-1 h-11 w-full rounded-lg border-2 border-slate-300 px-3 text-right text-[16px] font-bold"
                   />
                 </label>
-                <div className="mt-5 flex items-center gap-1.5">
+                <div className="mt-5 flex flex-wrap items-center gap-3">
                   {dirty && (
                     <button
                       type="button"
@@ -220,7 +225,7 @@ export function StepP3GeneralPricing({ onCompleted }: { onCompleted: () => void 
                           [item.id]: { price: String(item.price), premiumPrice: String(item.premiumPrice) },
                         }))
                       }
-                      className="min-h-[44px] rounded-lg border-2 border-slate-300 bg-white px-2.5 text-[13px] font-bold text-slate-700 hover:bg-slate-50"
+                      className="min-h-[44px] rounded-lg border-2 border-slate-300 bg-white px-3.5 text-[14px] font-bold text-slate-700 hover:bg-slate-50"
                     >
                       되돌리기
                     </button>
@@ -329,6 +334,9 @@ export function StepP4LuxuryPricing({ onCompleted }: { onCompleted: () => void }
         <p className="text-[14.5px] text-slate-800">
           명품 관리비는 고가 의류·운동화를 세탁할 때 혹시 모를 사고·변색·복원 책임을 대비하는{" "}
           <strong>보험 성격의 안전 관리비</strong>입니다.
+        </p>
+        <p className="text-[13.5px] font-bold text-amber-950">
+          ※ 이 비율은 매장 상담·계산 참고 기준이며 실제 접수 금액은 접수 화면에서 최종 확인합니다.
         </p>
         <div className="grid gap-2 sm:grid-cols-2 rounded-lg border border-amber-300 bg-white p-3 text-[14.5px] font-bold text-slate-900">
           <div>
@@ -577,6 +585,7 @@ export function StepP5CustomerMessages({ onCompleted }: { onCompleted: () => voi
   const [hours, setHours] = useState("");
   const [discountNotice, setDiscountNotice] = useState("");
   const [allowOverwrite, setAllowOverwrite] = useState(false);
+  const [highlightOverwrite, setHighlightOverwrite] = useState(false);
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -658,9 +667,10 @@ export function StepP5CustomerMessages({ onCompleted }: { onCompleted: () => voi
                 type="button"
                 onClick={() => {
                   updateCurrent({ title: ex.title, body: ex.body });
+                  setHighlightOverwrite(true);
                   setFeedback({
                     ok: true,
-                    text: `[${ex.badge}] 문구를 편집창에 불러왔습니다. 기존 저장 문구가 있다면 아래 [기존 문구도 함께 수정하기]를 체크한 뒤 저장하세요.`,
+                    text: `[${ex.badge}] 문구를 편집창에 불러왔습니다. 이미 저장된 기존 문구가 있다면 아래 주황색 테두리의 [기존 문구도 함께 수정하기]를 체크한 뒤 저장하세요.`,
                   });
                 }}
                 className="mt-2.5 min-h-[38px] w-full rounded-lg border-2 border-blue-600 bg-blue-50 px-2.5 text-[13px] font-extrabold text-blue-900 hover:bg-blue-100"
@@ -758,16 +768,31 @@ export function StepP5CustomerMessages({ onCompleted }: { onCompleted: () => voi
           </label>
         </div>
 
-        <label className="flex cursor-pointer items-center gap-2.5 rounded-lg border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-[14px] font-bold text-amber-950">
+        <label
+          className={`flex cursor-pointer items-center gap-2.5 rounded-lg border-2 bg-amber-50 px-3.5 py-2.5 text-[14px] font-bold text-amber-950 transition ${
+            highlightOverwrite && !allowOverwrite
+              ? "border-amber-600 ring-4 ring-amber-300"
+              : "border-amber-300"
+          }`}
+        >
           <input
             type="checkbox"
             checked={allowOverwrite}
-            onChange={(e) => setAllowOverwrite(e.target.checked)}
+            onChange={(e) => {
+              setAllowOverwrite(e.target.checked);
+              if (e.target.checked) setHighlightOverwrite(false);
+            }}
             className="h-5 w-5"
           />
           이미 저장된 기존 문구가 있더라도 지금 적은 내용으로 함께 수정하기
         </label>
       </div>
+
+      {!allowOverwrite && highlightOverwrite && (
+        <div className="rounded-xl border-2 border-amber-500 bg-amber-50 px-4 py-2.5 text-[14.5px] font-extrabold text-amber-950">
+          기존 문구 보호 중 — 예시 문구로 덮어쓰시려면 위 체크박스를 먼저 체크한 뒤 저장 버튼을 눌러 주세요.
+        </div>
+      )}
 
       <button
         type="button"
@@ -1126,6 +1151,23 @@ export function StepP7FinalCheck({
         ) : (
           <p className="py-4 text-center text-[14.5px] text-slate-600">기존 V3 상태를 점검하는 중입니다...</p>
         )}
+      </div>
+
+      <div className="flex flex-wrap gap-2.5">
+        <a
+          href="/api/k99/setup-wizard/guide/pdf"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex min-h-[48px] flex-1 items-center justify-center rounded-xl border-2 border-emerald-700 bg-emerald-50 px-4 text-[15px] font-extrabold text-emerald-950 hover:bg-emerald-100"
+        >
+          큰 글씨 매뉴얼 PDF 열기 · 인쇄
+        </a>
+        <a
+          href="/api/k99/setup-wizard/guide/images.zip"
+          className="inline-flex min-h-[48px] flex-1 items-center justify-center rounded-xl border-2 border-slate-400 bg-white px-4 text-[15px] font-extrabold text-slate-800 hover:bg-slate-50"
+        >
+          단계별 그림 ZIP 다운로드
+        </a>
       </div>
 
       <button

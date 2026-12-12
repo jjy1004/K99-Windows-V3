@@ -79,6 +79,39 @@ export function SetupWizardPage() {
 
   // 초기화 오클릭 방지 확인 상태
   const [confirmReset, setConfirmReset] = useState(false);
+  const [fontScale, setFontScale] = useState<"normal" | "large" | "xlarge">(() => {
+    try {
+      const saved = window.localStorage.getItem("k99_setup_wizard_font_scale");
+      if (saved === "large" || saved === "xlarge") return saved;
+    } catch {
+      /* ignore */
+    }
+    return "normal";
+  });
+  const handleFontScaleChange = (next: "normal" | "large" | "xlarge") => {
+    setFontScale(next);
+    try {
+      window.localStorage.setItem("k99_setup_wizard_font_scale", next);
+    } catch {
+      /* ignore */
+    }
+  };
+  const phoneCallSummary = {
+    os:
+      wizard.state.diagnosis.windowsVersion === "win11"
+        ? "윈도우 11 컴퓨터"
+        : wizard.state.diagnosis.windowsVersion === "win10"
+          ? "윈도우 10 컴퓨터"
+          : "확인 필요 (윈도우 PC)",
+    phone:
+      wizard.state.diagnosis.phoneModel === "galaxy"
+        ? "삼성 갤럭시"
+        : wizard.state.diagnosis.phoneModel === "iphone"
+          ? "애플 아이폰"
+          : wizard.state.diagnosis.phoneModel === "other_android"
+            ? "기타 안드로이드"
+            : "아직 선택 전",
+  };
 
   // 매장 기본정보 안전 보완 폼 상태 (P1)
   const [storeForm, setStoreForm] = useState({
@@ -407,11 +440,28 @@ export function SetupWizardPage() {
 
   return (
     <div
-      className="mx-auto w-full max-w-4xl px-3 py-5 sm:px-6 space-y-6 text-[17px] leading-relaxed text-foreground"
+      className="k99-wizard-root mx-auto w-full max-w-4xl px-3 py-5 sm:px-6 space-y-6 text-[17px] leading-relaxed text-foreground break-keep"
       data-wizard-id={SETUP_WIZARD_ID}
       data-official-name={SETUP_WIZARD_OFFICIAL_NAME}
       data-testid="page-setup-wizard"
+      data-font-scale={fontScale}
     >
+      <style>{`
+        .k99-wizard-root[data-font-scale="large"] { font-size: 19px; line-height: 1.65; }
+        .k99-wizard-root[data-font-scale="large"] p,
+        .k99-wizard-root[data-font-scale="large"] span,
+        .k99-wizard-root[data-font-scale="large"] label,
+        .k99-wizard-root[data-font-scale="large"] button,
+        .k99-wizard-root[data-font-scale="large"] a { font-size: max(1rem, 1.07em); }
+        .k99-wizard-root[data-font-scale="xlarge"] { font-size: 21px; line-height: 1.7; }
+        .k99-wizard-root[data-font-scale="xlarge"] p,
+        .k99-wizard-root[data-font-scale="xlarge"] span,
+        .k99-wizard-root[data-font-scale="xlarge"] label,
+        .k99-wizard-root[data-font-scale="xlarge"] button,
+        .k99-wizard-root[data-font-scale="xlarge"] a { font-size: max(1.12rem, 1.13em); }
+        .k99-wizard-root[data-font-scale="xlarge"] button,
+        .k99-wizard-root[data-font-scale="xlarge"] a { height: auto !important; min-height: 52px; padding-top: 0.65rem; padding-bottom: 0.65rem; white-space: normal; }
+      `}</style>
       {/* 상단 헤더 */}
       <header className="rounded-2xl border-2 border-primary/30 bg-card p-5 sm:p-6 shadow-sm space-y-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -438,6 +488,69 @@ export function SetupWizardPage() {
             >
               접수 화면으로 나가기
             </button>
+          </div>
+        </div>
+
+        {/* 상단 고령자 편의 바: 글자 크기 3단계 원터치 토글 + 큰 글씨 PDF 사용 매뉴얼 바로 열기·인쇄 */}
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border-2 border-blue-200 bg-blue-50/60 px-4 py-3">
+          <div className="flex flex-wrap items-center gap-2" role="group" aria-label="글자 크기 조절">
+            <span className="text-[15px] font-extrabold text-slate-900">글자 크기:</span>
+            {(
+              [
+                { id: "normal", label: "보통" },
+                { id: "large", label: "크게" },
+                { id: "xlarge", label: "아주 크게" },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => handleFontScaleChange(opt.id)}
+                data-testid={`btn-font-scale-${opt.id}`}
+                className={`min-h-[42px] rounded-lg border-2 px-3.5 text-[15px] font-extrabold transition ${
+                  fontScale === opt.id
+                    ? "border-blue-700 bg-blue-700 text-white"
+                    : "border-slate-300 bg-white text-slate-900 hover:bg-slate-50"
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <a
+              href="/api/k99/setup-wizard/guide/pdf"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-lg border-2 border-emerald-700 bg-emerald-700 px-3.5 text-[14.5px] font-extrabold text-white hover:bg-emerald-800"
+            >
+              큰 글씨 매뉴얼 보기 · 인쇄
+            </a>
+            <a
+              href="/api/k99/setup-wizard/guide/pdf?download=1"
+              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-lg border-2 border-emerald-600 bg-white px-3.5 text-[14.5px] font-extrabold text-emerald-900 hover:bg-emerald-50"
+            >
+              매뉴얼 PDF 저장
+            </a>
+            <a
+              href="/api/k99/setup-wizard/guide/images.zip"
+              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-lg border-2 border-slate-400 bg-white px-3.5 text-[14.5px] font-extrabold text-slate-800 hover:bg-slate-50"
+            >
+              단계별 그림 ZIP
+            </a>
+            <a
+              href="/api/k99/setup-wizard/guide/flow-ppt"
+              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-lg border-2 border-blue-600 bg-white px-3.5 text-[14.5px] font-extrabold text-blue-900 hover:bg-blue-50"
+            >
+              1페이지 모식도 PPT
+            </a>
+            <a
+              href="/api/k99/setup-wizard/guide/manual-ppt"
+              className="inline-flex min-h-[42px] items-center gap-1.5 rounded-lg border-2 border-blue-600 bg-white px-3.5 text-[14.5px] font-extrabold text-blue-900 hover:bg-blue-50"
+            >
+              사용 매뉴얼 PPT
+            </a>
           </div>
         </div>
 
@@ -935,13 +1048,13 @@ export function SetupWizardPage() {
                           </span>
                         )}
                         {folderResult.fallbackKind === "local_appdata" && (
-                          <span className="rounded-lg border-2 border-amber-400 bg-amber-50 px-3 py-1 text-[13.5px] font-extrabold text-amber-950">
-                            권한 제한 → 사용자 안전 폴더(%LOCALAPPDATA%) 자동 전환
+                          <span className="rounded-lg border-2 border-amber-400 bg-amber-50 px-3 py-1 text-[14px] font-extrabold text-amber-950">
+                            권한 제한 → 내 컴퓨터 안전 폴더로 자동 저장
                           </span>
                         )}
-                        <span className="rounded-lg border border-blue-300 bg-white px-3 py-1 text-[13.5px] font-bold text-blue-900">
-                          연결된 보관 경로: {folderResult.resolvedRoot}
-                        </span>
+                      </div>
+                      <div className="rounded-lg border border-blue-200 bg-white px-3.5 py-2 text-[13.5px] text-slate-700 break-all">
+                        <strong className="text-blue-900">실제 저장 폴더 위치:</strong> {folderResult.resolvedRoot}
                       </div>
                       <p className="rounded-xl border-2 bg-card px-4 py-3 text-[16px] font-bold">
                         {folderResult.message}
@@ -1254,11 +1367,25 @@ export function SetupWizardPage() {
             >
               기초 질문 다시 보기
             </button>
+            <a
+              href="/api/k99/setup-wizard/guide/pdf"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex h-14 items-center px-5 rounded-xl border-2 border-emerald-700 bg-emerald-50 text-[16px] font-extrabold text-emerald-950 hover:bg-emerald-100"
+            >
+              큰 글씨 매뉴얼 PDF 열기 · 인쇄
+            </a>
+            <a
+              href="/api/k99/setup-wizard/guide/images.zip"
+              className="inline-flex h-14 items-center px-5 rounded-xl border-2 border-slate-400 bg-white text-[16px] font-extrabold text-slate-800 hover:bg-slate-50"
+            >
+              단계별 그림 ZIP 다운로드
+            </a>
           </div>
         </section>
       )}
 
-      {/* 막혔을 때 안전장치 바 (심리적 안심 톤 + 쉬운 한글 단계명) */}
+      {/* 막혔을 때 안전장치 바 (심리적 안심 톤 + 전화 불러주기용 3줄 요약 카드) */}
       <footer className="rounded-2xl border-2 border-amber-400/70 bg-amber-50/40 p-5 sm:p-6 space-y-4" data-testid="section-safety-guard">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 text-[19px] font-extrabold text-foreground">
@@ -1268,6 +1395,21 @@ export function SetupWizardPage() {
           <span className="rounded-lg border bg-card px-3 py-1 text-[14px] font-bold text-foreground/85">
             현재 단계: {activeStepTitle}
           </span>
+        </div>
+
+        {/* 전화 지원 시 그대로 읽어주는 3줄 요약 카드 */}
+        <div
+          className="rounded-xl border-2 border-blue-300 bg-white p-4 space-y-1.5"
+          data-testid="card-remote-support-3line"
+        >
+          <div className="text-[15px] font-extrabold text-blue-900">
+            전화로 도움을 받으실 때 아래 3줄만 그대로 읽어 주세요
+          </div>
+          <div className="grid gap-1.5 sm:grid-cols-3 text-[15.5px] font-bold text-slate-900">
+            <div className="rounded-lg bg-slate-50 px-3 py-2">① 매장 PC 종류: {phoneCallSummary.os}</div>
+            <div className="rounded-lg bg-slate-50 px-3 py-2">② 현재 막힌 단계: {activeStepTitle}</div>
+            <div className="rounded-lg bg-slate-50 px-3 py-2">③ 휴대폰 종류: {phoneCallSummary.phone}</div>
+          </div>
         </div>
 
         <p className="text-[16px] text-foreground/90">{safety.lastMessage}</p>
