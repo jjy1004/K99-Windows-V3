@@ -10,6 +10,14 @@ import { completeTagPng } from "./k99-tag-png";
 import { fail } from "./k99-types";
 import type { SilentTagInput, SilentTagResult } from "@workspace/api-zod";
 
+/** 동일 USB 라벨 프린터에 여러 무인 인쇄 프로세스가 동시에 몰리지 않도록 직렬화한다. */
+let silentPrintQueue: Promise<void> = Promise.resolve();
+function enqueueSilentPrint<T>(work: () => Promise<T>): Promise<T> {
+  const next = silentPrintQueue.then(work, work);
+  silentPrintQueue = next.then(() => undefined, () => undefined);
+  return next;
+}
+
 /** 입력 오류는 출력 시도 기록을 남기기 전에 거절한다. */
 export function validateSilentTagPages(pages: readonly string[]): Buffer[] {
   let totalBytes = 0;
@@ -49,6 +57,13 @@ export async function printAutoTagSilently(id: string, input: SilentTagInput,
       units => printAutoTagSilently(id, input, { ...options, pageUnits: units }));
   }
   const marker = documentPath.replace(/\.html$/, ".silent-print.json");
+  if (!options.itemDocument && fs.existsSync(marker)) {
+    let previous: { state?: string } = {};
+    try { previous = JSON.parse(fs.readFileSync(marker, "utf8")); } catch { /* 손상된 기록은 아래 차단 경로로 유지한다. */ }
+    if (previous.state === "failed" || previous.state === "not-installed") {
+      try { fs.unlinkSync(marker); } catch { /* ignore */ }
+    }
+  }
   try {
     fs.writeFileSync(marker, JSON.stringify({ state: "started", units: options.pageUnits ?? images.map((_, i) => i + 1), requestedAt: new Date().toISOString() }), { flag: "wx", mode: 0o600 });
   } catch (error) {
@@ -72,9 +87,13 @@ export async function printAutoTagSilently(id: string, input: SilentTagInput,
       fs.writeFileSync(file, image, { flag: "wx", mode: 0o600 });
       return [file];
     });
-    invoked = true;
-    const raw = JSON.parse(await (options.run ?? runDesktopScript)(SILENT_TAG_SCRIPT,
-      { silent: true, printer: typeof state.settings.labelPrinter === "string" ? state.settings.labelPrinter.trim() : "", pages: files })) as SilentTagResult;
+    const runPrinter = options.run ?? runDesktopScript;
+    const payload = { silent: true, printer: typeof state.settings.labelPrinter === "string" ? state.settings.labelPrinter.trim() : "", pages: files };
+    const rawText = await enqueueSilentPrint(() => {
+      invoked = true;
+      return runPrinter(SILENT_TAG_SCRIPT, payload);
+    });
+    const raw = JSON.parse(rawText) as SilentTagResult;
     if (!["submitted", "failed", "uncertain", "not-installed"].includes(raw.state) || typeof raw.message !== "string") throw new Error();
     result = raw;
   } catch {

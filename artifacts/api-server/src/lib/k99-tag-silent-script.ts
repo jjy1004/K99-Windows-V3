@@ -1,7 +1,7 @@
 /** 라벨 전용 Windows 인쇄. 표준 인쇄 대화상자·기본 프린터 변경·키 입력은 사용하지 않는다. */
 export const INTERACTIVE_TAG_PORT = String.raw`(?:^|,)\s*(?:FILE|PORTPROMPT|PROMPT|XPSPort|NUL|SHRFAX):?\s*(?:,|$)`;
 export const VIRTUAL_TAG_DRIVER = String.raw`PDF|XPS|OneNote|Fax`;
-export const XPRINTER_TAG_PRINTER = String.raw`Xprinter|XP[\s_-]*TT374B`;
+export const XPRINTER_TAG_PRINTER = String.raw`Xprinter|XP[\s_-]*TT(?:374|434)B`;
 export const TSC_TAG_PRINTER = String.raw`TSC|TTP[\s_-]*\d|TDP[\s_-]*\d|TE[\s_-]*2\d{2}|TC[\s_-]*2\d{2}|DA[\s_-]*2\d{2}`;
 export const SUPPORTED_TAG_PRINTER = `${XPRINTER_TAG_PRINTER}|${TSC_TAG_PRINTER}`;
 export const SILENT_TAG_SCRIPT = String.raw`$ErrorActionPreference="Stop"
@@ -59,6 +59,20 @@ try {
  foreach($ps in $document.PrinterSettings.PaperSizes){
   if([Math]::Abs($ps.Width - 118) -le 4 -and [Math]::Abs($ps.Height - $script:k99PaperHeight) -le 4){
    $script:k99PaperSize=$ps; break
+  }
+ }
+ if(!$script:k99PaperSize){
+  foreach($ps in $document.PrinterSettings.PaperSizes){
+   if([Math]::Abs($ps.Width - 118) -le 4 -and [Math]::Abs($ps.Height - 197) -le 4){
+    $script:k99PaperSize=$ps; break
+   }
+  }
+ }
+ if(!$script:k99PaperSize){
+  foreach($ps in $document.PrinterSettings.PaperSizes){
+   if([Math]::Abs($ps.Width - 118) -le 4 -and (($ps.Height -ge $script:k99PaperHeight -and $ps.Height -le 245) -or ($ps.PaperName -imatch '30\s*[xX\*]\s*50|continuous|연속'))){
+    $script:k99PaperSize=$ps; break
+   }
   }
  }
  if(!$script:k99PaperSize){

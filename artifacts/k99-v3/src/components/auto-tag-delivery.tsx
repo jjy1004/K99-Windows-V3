@@ -11,33 +11,55 @@ export function AutoTagDelivery() {
   const { mutateAsync: claim } = useClaimAutoTag();
   const { mutateAsync: print } = usePrintSilentAutoTag();
   const running = useRef(false);
+  const queuedDuringRun = useRef(false);
   const retryAt = useRef(new Map<string, number>());
   useEffect(() => {
-    if (running.current || !pending.data?.length) return;
+    if (!pending.data?.length) return;
     const tags = pending.data.filter(tag => (retryAt.current.get(tag.id) ?? 0) <= Date.now());
     if (!tags.length) return;
+    if (running.current) {
+      queuedDuringRun.current = true;
+      return;
+    }
     running.current = true;
+    queuedDuringRun.current = false;
     void (async () => {
       for (const tag of tags) {
+        let claimed = false;
+        let shouldRelease = false;
         try {
           const result = await claim({ id: tag.id });
           if (result.claimed) {
+            claimed = true;
+            shouldRelease = true;
             if (!result.html || !result.filename) throw new Error("태그 문서 응답을 확인할 수 없습니다. 촬영창에서 문서를 다시 받아 주세요.");
             const pages = await silentTagPages(result.html);
             const printed = await print({ id: tag.id, data: { silent: true, pages } });
+            shouldRelease = printed.state === "failed" || printed.state === "not-installed";
             if (printed.state !== "submitted" && printed.state !== "already-submitted") throw new Error(printed.message);
+            retryAt.current.delete(tag.id);
             // 열린 촬영창에서만 확정을 판단한다. 상태 조회 실패로 라벨을 재전송하지 않는다.
             void qc.invalidateQueries({ queryKey: getGetCaptureCompletionQueryKey(tag.orderId) })
               .catch(error => console.warn("K99 라벨 발행 보존 · 촬영창 상태 조회 재시도 필요", errMsg(error)));
           }
         } catch (e) {
+          if (claimed && shouldRelease) {
+            const base = (import.meta.env.BASE_URL || "/").replace(/\/?$/, "/");
+            void fetch(`${base}api/auto-tags/${encodeURIComponent(tag.id)}/release`, { method: "POST" }).catch(() => undefined);
+          }
           retryAt.current.set(tag.id, Date.now() + 60000);
           console.warn("K99 촬영 태그 무인 출력 확인 필요", { tagId: tag.id, message: errMsg(e) });
         }
       }
     })().finally(() => {
       running.current = false;
-      void qc.invalidateQueries({ queryKey: getGetPendingAutoTagsQueryKey() });
+      const shouldRefetchNow = queuedDuringRun.current;
+      queuedDuringRun.current = false;
+      if (shouldRefetchNow) {
+        void pending.refetch();
+      } else {
+        void qc.invalidateQueries({ queryKey: getGetPendingAutoTagsQueryKey() });
+      }
     });
   }, [pending.data, pending.dataUpdatedAt, claim, print, qc]);
   return null;

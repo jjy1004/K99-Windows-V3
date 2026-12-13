@@ -31,7 +31,7 @@ import { exportContactVcf } from "../lib/k99-contact-vcf";
 import { startLocalUpdate, localUpdateProgress } from "../lib/k99-local-update";
 import { StartLocalUpdateResponse, GetLocalUpdateProgressResponse } from "@workspace/api-zod";
 import { captureStorageStatus } from "../lib/k99-capture-storage";
-import { pendingAutoTags, orderAutoTags, claimAutoTag, getAutoTagFile, prepareManualTags } from "../lib/k99-tags";
+import { pendingAutoTags, orderAutoTags, claimAutoTag, releaseAutoTag, getAutoTagFile, prepareManualTags } from "../lib/k99-tags";
 import { ensureIriun } from "../lib/k99-iriun";
 import { photoLibrary, annotatePhoto, quarantinePhoto } from "../lib/k99-photo-library";
 import { backupStatus, createBackup, verifyBackup } from "../lib/k99-backups";
@@ -186,6 +186,10 @@ router.get("/orders/:id/tags", (req, res) => {
 router.post("/auto-tags/:id/claim", (req, res) => {
   res.setHeader("Cache-Control", "no-store");
   res.json(ClaimAutoTagResponse.parse(claimAutoTag(idParam(req.params.id))));
+});
+router.post("/auto-tags/:id/release", (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  res.json(releaseAutoTag(idParam(req.params.id)));
 });
 router.get("/auto-tags/:id/document", (req, res) => {
   const file = getAutoTagFile(idParam(req.params.id));

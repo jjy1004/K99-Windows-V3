@@ -24,3 +24,11 @@ export function claimTagForDownload(state: PreviewState, id: string, read: (tag:
   tag.autoRequestedAt = new Date().toISOString();
   return { claimed: true, ...document, html: document.html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "") };
 }
+
+/** 출력 전 준비 실패 또는 명확한 출력 실패 시 선마킹을 해제해 재시도 큐에서 영구 제외되지 않게 한다. */
+export function releaseAutoTagClaim(state: PreviewState, id: string) {
+  const tag = state.autoTags?.find(t => t.id === id);
+  if (!tag || !tag.autoRequestedAt) return { released: false };
+  delete tag.autoRequestedAt;
+  return { released: true };
+}

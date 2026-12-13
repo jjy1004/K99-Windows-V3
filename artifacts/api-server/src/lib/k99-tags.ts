@@ -3,7 +3,7 @@ import path from "node:path";
 import { dataRoot, findOrder, readState, transaction } from "./k99-store";
 import { fail, type AutoTagRecord } from "./k99-types";
 import { safeSegment } from "./k99-paths";
-import { claimTagForDownload } from "./k99-tag-policy";
+import { claimTagForDownload, releaseAutoTagClaim } from "./k99-tag-policy";
 import { manualTagSheet, storedManualTagSheet } from "./k99-manual-tags";
 import { numberTagSheet, storedNumberTagSheet } from "./k99-number-tags";
 
@@ -52,4 +52,15 @@ export function claimAutoTag(id: string) {
     html: fs.readFileSync(autoTagFilePath(id), "utf8"), filename: filename(tag),
     }));
   });
+}
+/** 이미지 변환 실패나 명확한 출력 실패 시 선마킹을 해제한다. 이미 전달·불명확 상태인 마커는 해제하지 않는다. */
+export function releaseAutoTag(id: string) {
+  const marker = autoTagFilePath(id).replace(/\.html$/, ".silent-print.json");
+  if (fs.existsSync(marker)) {
+    try {
+      const saved = JSON.parse(fs.readFileSync(marker, "utf8")) as { state?: string };
+      if (saved.state !== "failed" && saved.state !== "not-installed") return { released: false };
+    } catch { return { released: false }; }
+  }
+  return transaction(state => releaseAutoTagClaim(state, id));
 }
