@@ -68,8 +68,9 @@ try {
     Move-Item -LiteralPath $oldFolder -Destination $newFolder
     & powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path $newFolder 'create-desktop-shortcut.ps1') -NonInteractive -DesktopDirectory $desktop
     Verify ($LASTEXITCODE -eq 0) '새 폴더의 도우미가 기존 검정판 링크를 갱신함'
-    $links = @(Get-ChildItem -LiteralPath $desktop -Filter '*.lnk')
+    $links = @(Get-ChildItem -LiteralPath $desktop -Filter 'K99 스마트 접수 V3*.lnk')
     Verify ($links.Count -eq 1) '이전 버전 링크가 중복 생성되지 않음'
+    Verify (Test-Path -LiteralPath (Join-Path $desktop '세탁박사 설치도우미.lnk')) '세탁박사 설치도우미 바로가기도 함께 생성됨'
     $helperSource = Get-Content -LiteralPath (Join-Path $newFolder 'create-desktop-shortcut.ps1') -Raw
     $nativeMatch = [regex]::Match($helperSource, "(?s)\`$nativeSource = @'\r?\n(.*?)\r?\n'@")
     Verify $nativeMatch.Success '실제 패키지의 Windows 기본 바로가기 API를 읽음'
