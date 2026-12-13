@@ -6,6 +6,7 @@ import { issueTagUnits } from "./k99-tag-issues";
 import { autoTagFilePath } from "./k99-tags";
 import { runDesktopScript } from "./k99-desktop";
 import { SILENT_TAG_SCRIPT } from "./k99-tag-silent-script";
+import { isXprinterPrinter, runXprinterSilentPrint } from "./k99-xprinter-worker";
 import { completeTagPng } from "./k99-tag-png";
 import { fail } from "./k99-types";
 import type { SilentTagInput, SilentTagResult } from "@workspace/api-zod";
@@ -87,11 +88,13 @@ export async function printAutoTagSilently(id: string, input: SilentTagInput,
       fs.writeFileSync(file, image, { flag: "wx", mode: 0o600 });
       return [file];
     });
+    const printerName = typeof state.settings.labelPrinter === "string" ? state.settings.labelPrinter.trim() : "";
+    const payload = { silent: true as const, printer: printerName, pages: files };
+    const useXprinterWorker = !options.run && isXprinterPrinter(printerName);
     const runPrinter = options.run ?? runDesktopScript;
-    const payload = { silent: true, printer: typeof state.settings.labelPrinter === "string" ? state.settings.labelPrinter.trim() : "", pages: files };
     const rawText = await enqueueSilentPrint(() => {
       invoked = true;
-      return runPrinter(SILENT_TAG_SCRIPT, payload);
+      return useXprinterWorker ? runXprinterSilentPrint(payload) : runPrinter(SILENT_TAG_SCRIPT, payload);
     });
     const raw = JSON.parse(rawText) as SilentTagResult;
     if (!["submitted", "failed", "uncertain", "not-installed"].includes(raw.state) || typeof raw.message !== "string") throw new Error();

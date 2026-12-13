@@ -71,7 +71,7 @@ export function SingleItemTagDialog({ initial, onUpdated, onComplete, onClose }:
           ...(touched.material ? { material } : {}), ...(touched.color ? { color } : {}) } : candidate),
       } }) : current;
       adopt(saved);
-      const pages = await silentTagPages(singleItemTagHtml(saved, selected, workspace.settings));
+      const pages = await silentTagPages(singleItemTagHtml(saved, selected, workspace.settings), { labelPrinter: workspace.settings.labelPrinter });
       if (pages.length !== 1) throw new Error("세로 태그 한 장을 준비하지 못했습니다. 출력하지 않았습니다.");
       const printed = await print.mutateAsync({ id: saved.id, itemId: selected, data: { silent: true, pages, itemStamp: tagItemStamp(saved.items.find(i => i.id === selected)!), unitIndex } });
       if (!["submitted", "already-submitted"].includes(printed.state)) throw new Error(printed.message);

@@ -7,6 +7,8 @@ import { captureStorageStatus } from "./k99-capture-storage";
 import { fail } from "./k99-types";
 import { stageFirstPhotoTag } from "./k99-tag-policy";
 import { autoTagFilePath } from "./k99-tags";
+import { tagIssueUnits } from "./k99-tag-issues";
+import { isXprinterPrinter } from "./k99-xprinter-worker";
 
 export function saveCapture(orderId: string, input: { itemId: string; dataUrl: string; material: string; color: string; kind?: "intake" | "comparison" }) {
   const settings = readState().settings;
@@ -45,7 +47,11 @@ export function saveCapture(orderId: string, input: { itemId: string; dataUrl: s
         createdAt: new Date().toISOString(),
         kind, material, color,
       };
-      if (kind !== "comparison") stageFirstPhotoTag(state, order, item, id, (tagId, html) => {
+      const xprinterUnits = isXprinterPrinter(state.settings.labelPrinter)
+        ? tagIssueUnits(dataRoot, state, order).filter(u => u.itemId === item.id)
+        : [];
+      const alreadyIssuedOnXprinter = xprinterUnits.length > 0 && xprinterUnits.every(u => u.state === "submitted");
+      if (kind !== "comparison" && !alreadyIssuedOnXprinter) stageFirstPhotoTag(state, order, item, id, (tagId, html) => {
         const file = autoTagFilePath(tagId);
         fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
         const fd = fs.openSync(file, "wx", 0o600);

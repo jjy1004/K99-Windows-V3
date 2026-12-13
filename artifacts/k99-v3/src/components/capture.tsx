@@ -17,6 +17,7 @@ import { openPreferredCamera, requestIriun } from "@/lib/iriun";
 import type { IriunLaunchStatus } from "@workspace/api-client-react";
 import { errMsg, fileToDataUrl, fmtDate } from "@/lib/k99";
 import { mobileCaptureUrl } from "@/lib/mobile-capture-url";
+import { AUTO_TAG_READY_EVENT, isXprinterLabelPrinter } from "@/lib/silent-tag-image";
 
 const MATERIALS = ["면", "울", "실크", "나일론", "가죽", "폴리에스테르"];
 const COLORS = [{ name: "흰색", hex: "#fff" }, { name: "유색", hex: "#31539a" }];
@@ -102,6 +103,7 @@ export function CaptureStudio({ order, initial, footKey, open, onClose, onComple
   const saveQueue = useRef<Promise<void>>(Promise.resolve());
   const queued = useRef(0);
   const finishing = useRef(false), readingFiles = useRef(0);
+  const capturedIntakeItemsRef = useRef(new Set<string>());
   const autoShot = useRef(false);
   const [frameReady, setFrameReady] = useState(false);
   const storage = useCaptureStorage(open);
@@ -219,15 +221,31 @@ export function CaptureStudio({ order, initial, footKey, open, onClose, onComple
         return;
       }
       if (queued.current >= 5) { notify({ title: "사진 저장을 처리 중입니다", description: "대기 사진 5장을 저장한 뒤 다시 촬영해 주세요." }); return; }
+      const isXprinter = isXprinterLabelPrinter(preferences?.labelPrinter);
+      const itemKey = `${order.id}:${capturedTarget.itemId}`;
       // 대기 저장 중 다른 품목으로 이동해도 촬영 순간의 대상은 바뀌지 않는다.
       const request = { id: order.id, data: { itemId: capturedTarget.itemId, dataUrl, material: capturedTarget.material, color: capturedTarget.color, kind: capturedTarget.kind ?? "intake" } };
       queued.current++;
       const task = saveQueue.current.then(async () => {
         try {
+            const hadIntakePhotoBefore = capturedTarget.kind !== "comparison"
+              && (capturedIntakeItemsRef.current.has(itemKey)
+                || orderRef.current.photos.some(p => p.itemId === capturedTarget.itemId && !p.comparisonDraft && p.kind !== "comparison"));
             const p = await save.mutateAsync(request);
             setSaved((s) => [...s, p]);
-            if (capturedTarget.kind !== "comparison") void tagQueries.invalidateQueries({ queryKey: getGetPendingAutoTagsQueryKey() })
-              .catch(error => console.warn("K99 촬영 태그 목록 갱신 실패", errMsg(error)));
+            if (capturedTarget.kind !== "comparison") {
+              capturedIntakeItemsRef.current.add(itemKey);
+              if (isXprinter) {
+                if (!hadIntakePhotoBefore) {
+                  void tagQueries.invalidateQueries({ queryKey: getGetPendingAutoTagsQueryKey() })
+                    .catch(error => console.warn("K99 촬영 태그 목록 갱신 실패", errMsg(error)));
+                  window.dispatchEvent(new CustomEvent(AUTO_TAG_READY_EVENT));
+                }
+              } else {
+                void tagQueries.invalidateQueries({ queryKey: getGetPendingAutoTagsQueryKey() })
+                  .catch(error => console.warn("K99 촬영 태그 목록 갱신 실패", errMsg(error)));
+              }
+            }
             await refresh();
         } catch (e) {
         notify({ variant: "destructive", itemId: capturedTarget.itemId, title: "사진 저장 실패", description: errMsg(e) });
@@ -239,7 +257,7 @@ export function CaptureStudio({ order, initial, footKey, open, onClose, onComple
       saveQueue.current = task;
       await task;
     },
-    [save, order.id, refresh, notify, storage.data, storage.isError, tagQueries],
+    [save, order.id, refresh, notify, storage.data, storage.isError, tagQueries, preferences?.labelPrinter],
   );
 
   const shoot = useCallback(() => {
