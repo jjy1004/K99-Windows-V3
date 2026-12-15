@@ -105,17 +105,8 @@ export function StepP3GeneralPricing({ onCompleted }: { onCompleted: () => void 
 
   return (
     <div className="space-y-4">
-      <div className="rounded-xl border-2 border-blue-200 bg-blue-50/70 p-4 text-[15px] leading-relaxed text-slate-800 space-y-2">
-        <p className="font-bold text-slate-900">우리 매장의 일반 · 프리미엄 세탁비를 확인하고 바꿀 품목만 수정하세요.</p>
-        <p className="text-[14px] text-slate-700">
-          수정하고 <strong>[이 품목 저장]</strong>을 누르면 즉시 K99 스마트 접수 V3 새 접수 요금표에 반영됩니다.
-          이미 접수된 과거 내역이나 건드리지 않은 품목은 절대 바뀌지 않습니다.
-        </p>
-        <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-[14px] text-amber-950 space-y-1">
-          <div className="font-extrabold">고령 점주님 추천 · 고객 가격 저항을 줄이는 단가 예시</div>
-          <p>• <strong>기본 · 프리미엄 차이:</strong> 기본 세탁비가 <strong>4,000원</strong>이라면 추가/프리미엄은 <strong>+2,000원 수준(합계 6,000원)</strong>처럼 부담 없는 차이로 잡으시면 선택률이 높습니다.</p>
-          <p>• <strong>3만 원 이상 끝자리 조정:</strong> 3만 원·4만 원을 넘을 때는 30,000원·40,000원 대신 <strong>29,000원 · 39,000원</strong>처럼 끝자리를 낮춰 적으시면 고객이 훨씬 합리적으로 느낍니다.</p>
-        </div>
+      <div className="rounded-xl border-2 border-blue-200 bg-blue-50/70 p-4 text-[15px] leading-relaxed text-slate-800">
+        <p className="font-bold text-slate-900">일반 · 프리미엄 세탁비를 확인하고 수정할 품목만 입력 후 저장하세요.</p>
       </div>
 
       {feedback && (
@@ -1077,13 +1068,13 @@ export function StepP7FinalCheck({
       <div className="rounded-xl border-2 border-emerald-300 bg-emerald-50 p-4 text-[15.5px] leading-relaxed text-emerald-950">
         <p className="flex items-center gap-2 font-extrabold">
           <ShieldCheck className="h-6 w-6 text-emerald-700" />
-          P1 ~ P6 설정 반영 요약과 기존 V3 핵심 기능 정상 여부를 최종 확인합니다.
+          설정 반영 요약과 기존 V3 핵심 기능 정상 여부를 최종 확인합니다.
         </p>
       </div>
 
-      {/* P1~P6 반영 요약 */}
+      {/* 단계별 반영 요약 */}
       <div className="rounded-xl border-2 border-slate-200 bg-white p-4">
-        <div className="mb-3 text-[15.5px] font-extrabold text-slate-900">1) P1 ~ P6 단계별 진행 요약</div>
+        <div className="mb-3 text-[15.5px] font-extrabold text-slate-900">1) 단계별 진행 요약</div>
         <div className="grid gap-2 sm:grid-cols-2">
           {activeSteps
             .filter((s) => s.priority !== "P7")
@@ -1151,23 +1142,6 @@ export function StepP7FinalCheck({
         ) : (
           <p className="py-4 text-center text-[14.5px] text-slate-600">기존 V3 상태를 점검하는 중입니다...</p>
         )}
-      </div>
-
-      <div className="flex flex-wrap gap-2.5">
-        <a
-          href="/api/k99/setup-wizard/guide/pdf"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex min-h-[48px] flex-1 items-center justify-center rounded-xl border-2 border-emerald-700 bg-emerald-50 px-4 text-[15px] font-extrabold text-emerald-950 hover:bg-emerald-100"
-        >
-          큰 글씨 매뉴얼 PDF 열기 · 인쇄
-        </a>
-        <a
-          href="/api/k99/setup-wizard/guide/images.zip"
-          className="inline-flex min-h-[48px] flex-1 items-center justify-center rounded-xl border-2 border-slate-400 bg-white px-4 text-[15px] font-extrabold text-slate-800 hover:bg-slate-50"
-        >
-          단계별 그림 ZIP 다운로드
-        </a>
       </div>
 
       <button

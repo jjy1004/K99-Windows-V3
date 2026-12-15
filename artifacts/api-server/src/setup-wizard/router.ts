@@ -40,6 +40,11 @@ import {
   isLoopbackAddress,
   previewCustomerContactsForVcf,
 } from "./windows-ops";
+import {
+  downloadOneWaitVideo,
+  openWaitVideoFolder,
+  prepareWaitVideoFolders,
+} from "./wait-videos";
 
 export interface SetupWizardRouterOptions {
   baseDataRoot?: string;
@@ -972,6 +977,47 @@ export function createSetupWizardRouter(options: SetupWizardRouterOptions = {}):
   // P7: 최종 점검용 기존 V3 무결성 비파괴 점검
   router.get("/actions/v3-health", (_req, res) => {
     res.json(checkV3HealthForWizard(options.baseDataRoot));
+  });
+
+  // 대기 영상 및 개별 안내 영상 5종 자동 배치 (1. 폴더 준비 -> 2. 5개 자동 배치 -> 3. 폴더 확인)
+  router.post("/actions/wait-videos/prepare", (req, res, next) => {
+    try {
+      const ctx = executionContextFromRequest(req, options.platform);
+      const configuredArchiveRoot =
+        typeof req.body?.archiveRoot === "string" ? req.body.archiveRoot : undefined;
+      res.json(prepareWaitVideoFolders({ ctx, configuredArchiveRoot }));
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.post("/actions/wait-videos/download-one", async (req, res, next) => {
+    try {
+      const ctx = executionContextFromRequest(req, options.platform);
+      const index = Number(req.body?.index);
+      if (!Number.isInteger(index) || index < 0 || index > 4) {
+        res.status(400).json({ error: "올바른 영상 번호(0~4)가 필요합니다." });
+        return;
+      }
+      const configuredArchiveRoot =
+        typeof req.body?.archiveRoot === "string" ? req.body.archiveRoot : undefined;
+      const result = await downloadOneWaitVideo({ index, ctx, configuredArchiveRoot });
+      res.json(result);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.post("/actions/wait-videos/open-folder", (req, res, next) => {
+    try {
+      const ctx = executionContextFromRequest(req, options.platform);
+      const folderKind = req.body?.folderKind === "individual" ? "individual" : "promo";
+      const configuredArchiveRoot =
+        typeof req.body?.archiveRoot === "string" ? req.body.archiveRoot : undefined;
+      res.json(openWaitVideoFolder({ folderKind, ctx, configuredArchiveRoot }));
+    } catch (error) {
+      next(error);
+    }
   });
 
   router.get("/usb/status", async (req, res, next) => {

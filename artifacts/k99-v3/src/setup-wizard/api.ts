@@ -226,6 +226,58 @@ export const setupWizardApi = {
       method: "POST",
     }),
 
+  prepareWaitVideos: (archiveRoot?: string) =>
+    requestJson<{
+      state: "ready" | "local_required" | "failed";
+      resolvedRoot: string;
+      promoFolderPath: string;
+      individualFolderPath: string;
+      allAlreadyExist: boolean;
+      existingCount: number;
+      totalCount: number;
+      files: {
+        index: number;
+        targetFileName: string;
+        folderKind: "promo" | "individual";
+        folderName: string;
+        fullPath: string;
+        existsWithData: boolean;
+        sizeBytes: number;
+      }[];
+      message: string;
+    }>("/actions/wait-videos/prepare", {
+      method: "POST",
+      body: JSON.stringify({ archiveRoot }),
+    }),
+
+  downloadOneWaitVideo: (index: number, archiveRoot?: string) =>
+    requestJson<{
+      ok: boolean;
+      index: number;
+      totalCount: number;
+      targetFileName: string;
+      fullPath: string;
+      skipped: boolean;
+      sizeBytes: number;
+      message: string;
+    }>("/actions/wait-videos/download-one", {
+      method: "POST",
+      body: JSON.stringify({ index, archiveRoot }),
+    }),
+
+  openWaitVideoFolder: (folderKind: "promo" | "individual", archiveRoot?: string) =>
+    requestJson<{
+      ok: boolean;
+      previewSimulation?: boolean;
+      folderKind: "promo" | "individual";
+      folderPath: string;
+      files?: { name: string; sizeBytes: number }[];
+      message: string;
+    }>("/actions/wait-videos/open-folder", {
+      method: "POST",
+      body: JSON.stringify({ folderKind, archiveRoot }),
+    }),
+
   runAutoRecovery: (stepId: string, errorCode?: string) =>
     requestJson<{
       stepId: string;
