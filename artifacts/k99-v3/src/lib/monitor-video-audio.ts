@@ -1,15 +1,20 @@
 import type { VideoKey } from "./customer-display";
 
-/** 음소거는 저장 주소가 아니라 슬롯의 역할로 결정한다. 원본 파일·주소는 변경하지 않는다. */
+/** 음소거는 저장 주소가 아니라 슬롯의 역할로 결정한다. 05 대기 영상만 무음(volume=0), 01~04는 유음(volume=1). */
 export function monitorVideoAudio(key: VideoKey) {
-  return { muted: key === "waiting", volume: 1 };
+  const isWaiting = key === "waiting";
+  return { muted: isWaiting, volume: isWaiting ? 0 : 1 };
 }
 
 export function applyMonitorVideoAudio(video: HTMLVideoElement, key: VideoKey) {
   const { muted } = monitorVideoAudio(key);
   if (video.muted !== muted) video.muted = muted;
   if (video.defaultMuted !== muted) video.defaultMuted = muted;
-  if (!muted && video.volume === 0) video.volume = 1;
+  if (muted) {
+    if (video.volume !== 0) video.volume = 0;
+  } else if (video.volume === 0) {
+    video.volume = 1;
+  }
 }
 
 /** 기존 주소의 mute/muted=1과 Vimeo 배경 재생 강제 무음을 슬롯 정책으로 보정한다. */

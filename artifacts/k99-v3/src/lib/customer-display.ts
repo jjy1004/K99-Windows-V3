@@ -1,4 +1,6 @@
-import { useGetMonitorVideoLibrary, type StoreSettings, type MonitorVideoLibrary } from "@workspace/api-client-react";
+import { useEffect } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { getGetMonitorVideoLibraryQueryKey, useGetMonitorVideoLibrary, type StoreSettings, type MonitorVideoLibrary } from "@workspace/api-client-react";
 import { safeHttps, uid } from "@/lib/k99";
 export { enlargeCustomerWindow, openCustomerDisplayWindow, primeCustomerScreen, CUSTOMER_WINDOW_NOTICE } from "./customer-window";
 import { openCustomerDisplayWindow } from "./customer-window";
@@ -210,8 +212,45 @@ export function adoptCustomerVideoWindow(channel: string): Window | null {
   return current.window;
 }
 
+const MONITOR_VIDEOS_SYNC_CHANNEL = "k99-monitor-videos-sync";
+const MONITOR_VIDEOS_SYNC_STORAGE_KEY = "k99:monitor-videos-refreshed-at";
+
+/** [영상 목록 새로고침] 시 접수 창·고객 화면 등 모든 열린 탭에 즉시 갱신 신호를 전파한다. */
+export function notifyMonitorVideosRefreshed(): void {
+  const stamp = String(Date.now());
+  try {
+    window.localStorage.setItem(MONITOR_VIDEOS_SYNC_STORAGE_KEY, stamp);
+  } catch { /* ignore */ }
+  try {
+    if (typeof BroadcastChannel !== "undefined") {
+      const ch = new BroadcastChannel(MONITOR_VIDEOS_SYNC_CHANNEL);
+      ch.postMessage({ type: "refreshed", at: stamp });
+      ch.close();
+    }
+  } catch { /* ignore */ }
+}
+
 /** 영상별 주소. 대기 홍보 영상만 미설정 시 기존 단일 영상 주소(videoUrl)를 명시적으로 대안 사용. */
 export function useMonitorVideos() {
+  const qc = useQueryClient();
+  useEffect(() => {
+    const refresh = () => { void qc.invalidateQueries({ queryKey: getGetMonitorVideoLibraryQueryKey() }); };
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === MONITOR_VIDEOS_SYNC_STORAGE_KEY) refresh();
+    };
+    window.addEventListener("storage", onStorage);
+    let ch: BroadcastChannel | null = null;
+    try {
+      if (typeof BroadcastChannel !== "undefined") {
+        ch = new BroadcastChannel(MONITOR_VIDEOS_SYNC_CHANNEL);
+        ch.onmessage = () => refresh();
+      }
+    } catch { /* ignore */ }
+    return () => {
+      window.removeEventListener("storage", onStorage);
+      try { ch?.close(); } catch { /* ignore */ }
+    };
+  }, [qc]);
   return useGetMonitorVideoLibrary({ query: { staleTime: 1000, refetchInterval: 3000, refetchOnWindowFocus: true, retry: 1 } });
 }
 export function monitorVideoTitle(key: VideoKey, library?: MonitorVideoLibrary) {

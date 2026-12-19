@@ -165,6 +165,7 @@ export default function CustomerDisplay() {
             {kind.kind === "file" && (
               <video key={`${video.key}-${kind.src}-${video.playId ?? "waiting"}`} ref={videoRef} src={kind.src} className="absolute inset-0 w-full h-full object-contain" autoPlay muted={audio?.muted} playsInline controls={!waiting} loop={waiting}
                 onEnded={ended}
+                onPlay={e => applyMonitorVideoAudio(e.currentTarget, video.key)}
                 onVolumeChange={e => applyMonitorVideoAudio(e.currentTarget, video.key)}
                 onLoadedMetadata={e => applyMonitorVideoAudio(e.currentTarget, video.key)}
                 onPlaying={() => report("playing")}

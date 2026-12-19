@@ -16,6 +16,8 @@ import type { StoreSettingsLaundryTagMode } from './storeSettingsLaundryTagMode'
 import type { StoreSettingsMessageTitles } from './storeSettingsMessageTitles';
 import type { StoreSettingsPhotoRetentionDays } from './storeSettingsPhotoRetentionDays';
 import type { StoreSettingsTagMode } from './storeSettingsTagMode';
+import type { StoreSettingsXprinter424bDpi } from './storeSettingsXprinter424bDpi';
+import type { StoreSettingsXprinter424bTransport } from './storeSettingsXprinter424bTransport';
 import type { VideoSettings } from './videoSettings';
 
 export interface StoreSettings {
@@ -64,6 +66,23 @@ export interface StoreSettings {
   kakaoExecutablePath?: string;
   videos?: VideoSettings;
   labelPrinter?: StoreSettingsLabelPrinter;
+  /** Xprinter XP-424B 전용 전송 방식(기본 windows-spooler, 수동 테스트 성공 후 저장 시에만 raw-tspl 고정) */
+  xprinter424bTransport?: StoreSettingsXprinter424bTransport;
+  /** Xprinter XP-424B 자동 전환 여부(기본 false=OFF) */
+  xprinter424bAutoFallback?: boolean;
+  /** Xprinter XP-424B 전용 DPI(434B 300 DPI와 분리) */
+  xprinter424bDpi?: StoreSettingsXprinter424bDpi;
+  /**
+     * Xprinter XP-424B 전용 배율 보정(%)
+     * @minimum 70
+     * @maximum 130
+     */
+  xprinter424bScalePercent?: number;
+  /**
+     * Xprinter XP-424B 전용 Windows 프린터 큐 이름(선택)
+     * @maxLength 120
+     */
+  xprinter424bQueueName?: string;
   tagMode?: StoreSettingsTagMode;
   captureZoomStep?: StoreSettingsCaptureZoomStep;
   captureZoomKey?: StoreSettingsCaptureZoomKey;

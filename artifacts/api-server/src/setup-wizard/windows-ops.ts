@@ -5,6 +5,7 @@ import { promisify } from "node:util";
 import { dataRoot, readState } from "../lib/k99-store";
 import { ensureIriun } from "../lib/k99-iriun";
 import { contactsVcf, exportContactVcf, readVcfContacts } from "../lib/k99-contact-vcf";
+import { inspectStoreFolderHealth, reconcileStoreFolders } from "./folder-reconcile";
 import {
   STANDARD_FOLDER_SPECS,
   type LocalExecutionContext,
@@ -199,6 +200,13 @@ export function ensureStandardFolders(options: {
   }
 
   const createInRoot = (root: string) => {
+    // 실제 디스크(기본 fs) 실행 시 중복/구버전 폴더가 감지된 꼬임 매장에 한해 안전 백업 후 표준 복구(정상 매장은 0건 무수정)
+    if (!options.fsApi && fs.existsSync(root)) {
+      const health = inspectStoreFolderHealth(root);
+      if (!health.isHealthy && (health.duplicateLegacyFolders.length > 0 || health.misplacedGuideVideosInPromo.length > 0)) {
+        reconcileStoreFolders(root, { dryRun: false });
+      }
+    }
     const list: StandardFolderItemResult[] = [];
     let failed = 0;
     for (const spec of STANDARD_FOLDER_SPECS) {

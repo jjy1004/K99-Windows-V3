@@ -9,8 +9,8 @@ import {
 } from "lucide-react";
 import { downloadZoneQrSheetHtml, downloadZoneQrSheetPng, printZoneQrSheet } from "@/lib/zone-qr-sheet";
 import {
-  getGetBackupStatusQueryKey, getGetWorkspaceQueryKey, useCreateBackup, useGetBackupStatus, useInspectDatabase, useSaveSettings, useVerifyBackup,
-  type CompatibilityReport, type MessageSettings, type StoreSettings, type Workspace,
+  getGetBackupStatusQueryKey, getGetMonitorVideoLibraryQueryKey, getGetWorkspaceQueryKey, useCreateBackup, useGetBackupStatus, useInspectDatabase, useSaveSettings, useTestXprinter424bRawPrint, useVerifyBackup,
+  type CompatibilityReport, type MessageSettings, type MonitorVideoLibrary, type StoreSettings, type Workspace, type Xprinter424bRawTestResult,
 } from "@workspace/api-client-react";
 import { DEFAULT_MESSAGES, DEFAULT_MESSAGE_TITLES, MESSAGE_VARIABLES, messageTitle, messageValues, renderMessage, messagePricingWarnings } from "@workspace/k99-core/policies";
 import { notifyMessageSettingsSaved, useMessageSettingsSync } from "@/hooks/use-message-templates";
@@ -42,7 +42,7 @@ type K = keyof StoreSettings;
 type TabId = "hw" | "printer" | "camera" | "shopPhone" | "photos" | "messages" | "store" | "price" | "backup";
 const TABS: { id: TabId; l: string; I: typeof Store; fields: K[] }[] = [
   { id: "hw", l: "풋 스위치", I: Keyboard, fields: ["footswitchKey", "captureZoomKey", "captureNextKey", "captureZoomStep"] },
-  { id: "printer", l: "라벨프린터", I: Printer, fields: ["labelPrinter", "tagMode", "tagEnabled", "laundryTagMode", "manualTagNextNumber", "numberTagNextNumber"] },
+  { id: "printer", l: "라벨프린터", I: Printer, fields: ["labelPrinter", "tagMode", "tagEnabled", "laundryTagMode", "manualTagNextNumber", "numberTagNextNumber", "xprinter424bTransport", "xprinter424bAutoFallback", "xprinter424bDpi", "xprinter424bScalePercent", "xprinter424bQueueName"] },
   { id: "camera", l: "촬영용 휴대폰", I: Smartphone, fields: [] },
   { id: "shopPhone", l: "매장 전용 휴대폰", I: PhoneCall, fields: [] },
   { id: "photos", l: "영상관리", I: Film, fields: ["intakePhotoPath", "comparisonPhotoPath", "archiveRoot", "photoRetentionDays"] },
@@ -124,6 +124,10 @@ function Settings({ ws }: { ws: Workspace }) {
   const validate = (id: TabId): string | null => {
     if (id === "printer" && f.laundryTagMode === "manual" && (!Number.isInteger(f.manualTagNextNumber) || (f.manualTagNextNumber ?? 0) < 1 || (f.manualTagNextNumber ?? 0) > 10000)) return "수기택 시작 번호는 1~10000의 정수로 입력하세요";
     if (id === "printer" && f.laundryTagMode === "number" && (!Number.isInteger(f.numberTagNextNumber) || (f.numberTagNextNumber ?? 0) < 1 || (f.numberTagNextNumber ?? 0) > 10000)) return "번호 택 시작 번호는 1~10000의 정수로 입력하세요";
+    if (id === "printer" && f.labelPrinter === "Xprinter XP-424B") {
+      const scale = f.xprinter424bScalePercent ?? 100;
+      if (!Number.isInteger(scale) || scale < 70 || scale > 130) return "424B 전용 배율은 70~130% 사이의 정수로 입력하세요";
+    }
     if (id === "store") {
       if (!f.storeName.trim()) return "매장명을 입력하세요";
       const bad = LINKS.find((l) => f[l.k] && !safeHttps(f[l.k]));
@@ -146,9 +150,22 @@ function Settings({ ws }: { ws: Workspace }) {
     const t = TABS.find((x) => x.id === id)!;
     const err = printer ? null : validate(id);
     if (err) { toast({ variant: "destructive", title: err }); return; }
+    if (id === "photos") {
+      const videoQueryState = qc.getQueryState<MonitorVideoLibrary>(getGetMonitorVideoLibraryQueryKey());
+      const scanFailed = videoQueryState?.status === "error";
+      const emptyLocalScan = Boolean(videoQueryState?.data?.local && videoQueryState.data.files.length === 0);
+      if ((scanFailed || emptyLocalScan) && !dirty("photos")) {
+        toast({
+          title: scanFailed ? "영상 목록 조회 오류로 기존 설정을 보호했습니다" : "인식된 영상 파일이 없어 기존 설정을 보호했습니다",
+          description: "기존에 저장된 영상·경로 설정을 덮어쓰지 않았습니다. 폴더에 영상을 넣은 뒤 [영상 목록 새로고침]을 눌러 주세요.",
+        });
+        return;
+      }
+    }
     const data: StoreSettings = printer
       ? { ...latest.current, labelPrinter: printer, tagMode: "print-dialog" }
       : { ...latest.current, ...pick(f, t.fields) };
+    if (id === "photos") data.videos = latest.current.videos;
     if (id === "messages") data.settingsRevision = messageBase.current.settingsRevision ?? 0;
     if (id === "printer" && !printer && (data.laundryTagMode !== "manual" || !manualStartEdited.current)) data.manualTagNextNumber = latest.current.manualTagNextNumber;
     if (id === "printer" && !printer && (data.laundryTagMode !== "number" || !numberStartEdited.current)) data.numberTagNextNumber = latest.current.numberTagNextNumber;
@@ -164,6 +181,39 @@ function Settings({ ws }: { ws: Workspace }) {
         toast({ title: `${t.l} 설정을 저장했습니다`, description: notified ? "다른 화면의 미저장 내용은 그대로 유지됩니다." : "저장됐지만 다른 창의 자동 갱신이 차단됐습니다. 해당 화면을 다시 열어 확인하세요." });
       },
       onError: (e) => { refresh(); toast({ variant: "destructive", title: "저장 실패 · 입력 내용은 그대로 남아 있습니다", description: errMsg(e) }); },
+    });
+  };
+  const save424bTransport = (transport: "raw-tspl" | "windows-spooler") => {
+    if (busy) return;
+    const scale = f.xprinter424bScalePercent ?? 100;
+    if (!Number.isInteger(scale) || scale < 70 || scale > 130) {
+      toast({ variant: "destructive", title: "424B 전용 배율은 70~130% 사이의 정수로 입력하세요" });
+      return;
+    }
+    const dpi: 203 | 300 = f.xprinter424bDpi === 300 ? 300 : 203;
+    const data: StoreSettings = {
+      ...latest.current,
+      labelPrinter: "Xprinter XP-424B",
+      xprinter424bTransport: transport,
+      xprinter424bAutoFallback: false,
+      xprinter424bDpi: dpi,
+      xprinter424bScalePercent: scale,
+      xprinter424bQueueName: (f.xprinter424bQueueName ?? "").trim(),
+    };
+    save.mutate({ data }, {
+      onSuccess: (s) => {
+        latest.current = s;
+        qc.setQueryData<Workspace>(getGetWorkspaceQueryKey(), old => old ? { ...old, settings: s } : old);
+        setF((cur) => ({ ...cur, ...pick(s, ["labelPrinter", "xprinter424bTransport", "xprinter424bAutoFallback", "xprinter424bDpi", "xprinter424bScalePercent", "xprinter424bQueueName"]) }));
+        refresh();
+        toast({
+          title: transport === "raw-tspl" ? "424B 직접 전송(RAW/TSPL) 방식으로 저장했습니다" : "424B 기본 Windows 인쇄 방식으로 되돌렸습니다",
+          description: transport === "raw-tspl"
+            ? `이 PC의 424B 출력은 ${dpi} DPI · ${scale}% 배율 직접 전송 모드로 유지됩니다. 자동 전환은 OFF 상태입니다.`
+            : "자동 전환 OFF 상태를 유지하며 기본 Windows 인쇄 경로를 사용합니다.",
+        });
+      },
+      onError: (e) => { refresh(); toast({ variant: "destructive", title: "424B 전송 방식 저장 실패", description: errMsg(e) }); },
     });
   };
   const revert = (id: TabId) => { const t = TABS.find((x) => x.id === id)!; if (id === "printer") { manualStartEdited.current = false; numberStartEdited.current = false; } setF((s) => ({ ...s, ...pick(ws.settings, t.fields) })); };
@@ -205,7 +255,7 @@ function Settings({ ws }: { ws: Workspace }) {
         </nav>
         <div className="min-w-0" key={tab}>
           {tab === "hw" && <Hardware f={f} set={set} busy={busy} />}
-          {tab === "printer" && <PrinterSec f={f} set={set} busy={busy} onPrinter={v => saveSection("printer", v)} exhausted={ws.settings.manualTagNumbersExhausted} />}
+          {tab === "printer" && <PrinterSec f={f} set={set} busy={busy} onPrinter={v => saveSection("printer", v)} onSave424bTransport={save424bTransport} savedTransport={ws.settings.xprinter424bTransport ?? "windows-spooler"} exhausted={ws.settings.manualTagNumbersExhausted} />}
           {tab === "camera" && <Block n={1} title="촬영용 휴대폰 · 1인용 웹캠 설치"><Hint>구형 스마트폰을 매장 촬영 카메라로 씁니다. 아래 버튼으로 설치 QR과 유선·무선 연결 방법을 확인하세요.</Hint><IriunPhoneGuide /></Block>}
           {tab === "shopPhone" && <Block n={2} title="매장 전용 휴대폰 · 휴대폰과 연결"><ContactVcfButton /><p className="text-base leading-relaxed">{VCF_GUIDE}</p><ShopPhoneGuide /></Block>}
           {tab === "photos" && <PhotosSec f={f} set={set} busy={busy} />}
@@ -244,13 +294,178 @@ function Hardware({ f, set, busy }: SecP) {
   );
 }
 
-function PrinterSec({ f, set, busy, onPrinter, exhausted }: SecP & { onPrinter: (printer: StoreSettings["labelPrinter"]) => void; exhausted?: boolean }) {
+function PrinterSec({
+  f, set, busy, onPrinter, onSave424bTransport, savedTransport, exhausted,
+}: SecP & {
+  onPrinter: (printer: StoreSettings["labelPrinter"]) => void;
+  onSave424bTransport: (transport: "raw-tspl" | "windows-spooler") => void;
+  savedTransport: "windows-spooler" | "raw-tspl";
+  exhausted?: boolean;
+}) {
   const mode = f.laundryTagMode ?? (f.tagEnabled ? "label" : "none");
+  const is424b = f.labelPrinter === "Xprinter XP-424B";
+  const dpi424b: 203 | 300 = f.xprinter424bDpi === 300 ? 300 : 203;
+  const scale424b = f.xprinter424bScalePercent ?? 100;
+  const queue424b = f.xprinter424bQueueName ?? "";
+  const test424b = useTestXprinter424bRawPrint();
+  const [testResult, setTestResult] = useState<Xprinter424bRawTestResult | null>(null);
+  const testSignature = `${dpi424b}|${scale424b}|${queue424b.trim()}`;
+  const [testedSignature, setTestedSignature] = useState<string>("");
+  const testSucceeded = testResult?.state === "submitted" && testedSignature === testSignature;
+  const dotW = Math.max(8, Math.floor((Math.round(30 * (dpi424b / 25.4) * (scale424b / 100))) / 8) * 8);
+  const dotH = Math.max(8, Math.round(45 * (dpi424b / 25.4) * (scale424b / 100)));
+
+  const run424bManualTest = () => {
+    if (busy || test424b.isPending) return;
+    test424b.mutate(
+      { data: { dpi: dpi424b, scalePercent: scale424b, queueName: queue424b.trim() || undefined, pages: 1 } },
+      {
+        onSuccess: (res) => {
+          setTestResult(res);
+          setTestedSignature(res.state === "submitted" ? testSignature : "");
+        },
+        onError: (err) => {
+          setTestResult({
+            state: "failed",
+            message: errMsg(err),
+            dpi: dpi424b,
+            scalePercent: scale424b,
+            pagesSent: 0,
+          });
+          setTestedSignature("");
+        },
+      },
+    );
+  };
+
   return (
     <Block n={1} title="라벨프린터 · 세탁물 태그">
       <label className="label">사용 프린터</label>
-      <Chips id="printer" disabled={busy} value={f.labelPrinter} onChange={v => { if (v === "TSC" || v === "Xprinter XP-TT374B") onPrinter(v); }} opts={[{ v: "TSC", l: "TSC" }, { v: "Xprinter XP-TT374B", l: "Xprinter XP-TT374B" }]} />
-      <Hint>프린터를 선택하면 브라우저 인쇄창 방식으로 바로 저장합니다. 다른 화면과 이 화면의 미저장 입력은 함께 저장하지 않습니다.</Hint>
+      <Chips
+        id="printer"
+        disabled={busy}
+        value={f.labelPrinter}
+        onChange={v => {
+          if (v === "TSC" || v === "Xprinter XP-TT374B" || v === "Xprinter XP-424B") {
+            setTestResult(null);
+            setTestedSignature("");
+            onPrinter(v);
+          }
+        }}
+        opts={[
+          { v: "TSC", l: "TSC" },
+          { v: "Xprinter XP-TT374B", l: "Xprinter XP-TT374B" },
+          { v: "Xprinter XP-424B", l: "Xprinter XP-424B" },
+        ]}
+      />
+      <Hint>프린터를 선택하면 기본 Windows 인쇄 경로로 저장합니다. 기존 434B·TSC·XP-TT374B 정상 매장의 인쇄 경로와 용지·DPI 설정은 자동 변경하지 않습니다.</Hint>
+      {is424b && (
+        <div className="space-y-3 rounded-lg border-2 border-primary/30 bg-primary/5 p-4" data-testid="panel-xprinter-424b">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="text-[14px] font-bold text-foreground">Xprinter XP-424B 전용 수동 직접 전송(RAW/TSPL) 설정</p>
+              <p className="text-[12px] text-muted-foreground">자동 전환(auto-fallback)은 기본 OFF입니다. 수동 테스트 성공 후 사용자가 저장을 눌렀을 때만 이 PC에 직접 전송 방식을 고정합니다.</p>
+            </div>
+            <span className="text-[12px] font-semibold px-2.5 py-1 rounded-md border bg-card" data-testid="badge-424b-transport">
+              {savedTransport === "raw-tspl" ? "저장된 방식: 직접 전송(RAW/TSPL) 고정" : "저장된 방식: 기본 Windows 인쇄 (자동 전환 OFF)"}
+            </span>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <label className="label block">424B 전용 해상도(DPI) · 434B(300 DPI)와 분리</label>
+              <Chips
+                id="424b-dpi"
+                disabled={busy || test424b.isPending}
+                value={dpi424b}
+                onChange={v => { if (v === 203 || v === 300) set("xprinter424bDpi", v); }}
+                opts={[{ v: 203, l: "203 DPI (424B 기본)" }, { v: 300, l: "300 DPI" }]}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <label className="label block" htmlFor="input-424b-scale">424B 전용 배율 보정 (70~130%)</label>
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  id="input-424b-scale"
+                  type="number"
+                  min={70}
+                  max={130}
+                  step={1}
+                  disabled={busy || test424b.isPending}
+                  className="field num w-24"
+                  value={scale424b}
+                  onChange={e => set("xprinter424bScalePercent", Number(e.target.value))}
+                  data-testid="input-424b-scale"
+                />
+                <Chips
+                  id="424b-scale-preset"
+                  disabled={busy || test424b.isPending}
+                  value={scale424b}
+                  onChange={v => set("xprinter424bScalePercent", Number(v))}
+                  opts={[{ v: 95, l: "95%" }, { v: 100, l: "100%" }, { v: 105, l: "105%" }]}
+                />
+              </div>
+              <Hint>30×45mm 기준 출력 도트: {dotW} × {dotH} dots ({dpi424b} DPI · {scale424b}%). 434B·TSC 용지 설정에는 영향을 주지 않습니다.</Hint>
+            </div>
+          </div>
+          <div className="space-y-1.5">
+            <label className="label block" htmlFor="input-424b-queue">424B Windows 프린터 큐 이름 (선택 · 비워 두면 424B 장치만 탐색)</label>
+            <input
+              id="input-424b-queue"
+              type="text"
+              maxLength={120}
+              disabled={busy || test424b.isPending}
+              placeholder="예: Xprinter XP-424B"
+              className="field max-w-md"
+              value={queue424b}
+              onChange={e => set("xprinter424bQueueName", e.target.value)}
+              data-testid="input-424b-queue"
+            />
+          </div>
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            <button
+              type="button"
+              className="h-10 px-4 rounded-md border-2 border-primary bg-card text-primary text-[13.5px] font-bold inline-flex items-center gap-1.5 hover:bg-primary/10 disabled:opacity-45"
+              disabled={busy || test424b.isPending}
+              onClick={run424bManualTest}
+              data-testid="button-424b-raw-test"
+            >
+              <Printer className="w-4 h-4" />
+              {test424b.isPending ? "424B 테스트 전송 중..." : "[424B 직접 전송(RAW/TSPL) 테스트(수동)]"}
+            </button>
+            <button
+              type="button"
+              className="h-10 px-4 rounded-md bg-primary text-primary-foreground text-[13.5px] font-bold inline-flex items-center gap-1.5 hover:opacity-90 disabled:opacity-40"
+              disabled={busy || !testSucceeded}
+              onClick={() => onSave424bTransport("raw-tspl")}
+              data-testid="button-424b-save-raw"
+            >
+              <Save className="w-4 h-4" />
+              [이 방식(직접 전송)으로 저장]
+            </button>
+            {savedTransport === "raw-tspl" && (
+              <button
+                type="button"
+                className="chip !h-10"
+                disabled={busy || test424b.isPending}
+                onClick={() => onSave424bTransport("windows-spooler")}
+                data-testid="button-424b-revert-spooler"
+              >
+                기본 Windows 인쇄로 되돌리기
+              </button>
+            )}
+          </div>
+          {testResult && (
+            <div
+              role="status"
+              data-testid="status-424b-test-result"
+              className={`rounded-md border px-3 py-2 text-[12.5px] ${testResult.state === "submitted" ? "border-emerald-600/40 bg-emerald-500/10 text-foreground" : "border-destructive/40 bg-destructive/10 text-destructive"}`}
+            >
+              <b>{testResult.state === "submitted" ? "수동 테스트 성공" : "수동 테스트 미완료"}</b>: {testResult.message}
+              {testResult.state === "submitted" && " — 라벨이 정상 출력되었으면 위의 [이 방식(직접 전송)으로 저장] 버튼을 눌러 이 PC에 고정하세요."}
+            </div>
+          )}
+        </div>
+      )}
       <label className="label block pt-2">세탁물 태그 방식</label>
       <Chips id="laundry-tag-mode" disabled={busy} value={mode} onChange={v => { set("laundryTagMode", v); set("tagEnabled", v === "label"); if (v === "label") set("tagMode", "print-dialog"); }} opts={[{ v: "label", l: "라벨 프린터" }, { v: "manual", l: "수기택" }, { v: "number", l: "번호 택", icon: <Hash className="w-4 h-4 shrink-0" /> }, { v: "none", l: "택 미사용" }]} />
       <Hint>{mode === "label" ? "세탁물별 첫 사진 저장 시 한 번만 라벨 인쇄창을 엽니다. 수기택·번호택 번호는 표시하지 않습니다. 같은 품목 반복 촬영에는 재발행하지 않습니다." : mode === "manual" ? "수기 접수번호-품목번호(예: 3-1, 3-2)를 사용하며 라벨 자동 인쇄는 하지 않습니다. 기존 접수번호도 함께 보존합니다." : mode === "number" ? "1~10,000 순수 숫자 순번(예: 4, 5, 6 ... 13 · 하이픈 없음)을 세탁물 벌수만큼 연속 부여하며 실물 태그 출력은 하지 않습니다." : "새 택 번호를 배정하지 않고 라벨도 자동 발행하지 않습니다. 과거 번호는 보존합니다."}</Hint>

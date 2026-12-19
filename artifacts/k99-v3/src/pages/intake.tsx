@@ -1076,7 +1076,7 @@ function Intake({ ws, unavailable = false }: { ws: Workspace; unavailable?: bool
             <button type="button" className="ki-add ki-add-wide" onClick={addFree} data-testid="button-add-free"><PenLine aria-hidden="true" className="w-4 h-4 shrink-0 text-violet-900" />자유 품목 추가</button>
           </div>
           <button type="button" className="ki-tool ki-tool-ok" disabled={busy} onClick={() => capture()} data-testid="button-capture"><Camera className="w-[18px] h-[18px]" />사진 촬영</button>
-          <div className="ki-panel" data-on={mode === "sneakers"} onClickCapture={showPriceGuide} onInputCapture={showPriceInput} onFocusCapture={() => setMode("sneakers")} data-testid="panel-sneakers">
+          <div className="ki-panel" data-on={mode === "sneakers"} onClickCapture={showPriceClick} onInputCapture={showPriceInput} onFocusCapture={() => { setMode("sneakers"); setDisplayProgram(null); setDisplayVideo(null); setDisplayPricing(true); }} data-testid="panel-sneakers">
             <div className="flex items-center gap-2">
               <Footprints className="w-5 h-5 text-[hsl(var(--sector-1))]" />
               <h3 className="text-[16px] font-semibold">운동화 세탁</h3>

@@ -3,11 +3,11 @@ import { CheckCircle2, Download, FolderCheck, FolderOpen } from "lucide-react";
 import { setupWizardApi } from "./api";
 
 const VIDEO_TARGETS = [
-  { index: 0, fileName: "05_대기 영상", folderLabel: "03_고객모니터영상" },
-  { index: 1, fileName: "01_가격 정책", folderLabel: "개별안내영상" },
-  { index: 2, fileName: "02_세탁 방법", folderLabel: "개별안내영상" },
-  { index: 3, fileName: "03_드라이세탁", folderLabel: "개별안내영상" },
-  { index: 4, fileName: "04_운동화세탁", folderLabel: "개별안내영상" },
+  { index: 0, fileName: "05_대기 영상", folderLabel: "02_모니터 영상" },
+  { index: 1, fileName: "01_가격 정책", folderLabel: "02_모니터 영상\\개별안내영상" },
+  { index: 2, fileName: "02_세탁 방법", folderLabel: "02_모니터 영상\\개별안내영상" },
+  { index: 3, fileName: "03_드라이세탁", folderLabel: "02_모니터 영상\\개별안내영상" },
+  { index: 4, fileName: "04_운동화세탁", folderLabel: "02_모니터 영상\\개별안내영상" },
 ] as const;
 
 interface WaitVideosStepProps {
@@ -254,7 +254,7 @@ export function WaitVideosStep({ onCompleted }: WaitVideosStepProps) {
             }`}
           >
             <FolderOpen className="w-6 h-6" aria-hidden />
-            {openingKind === "promo" ? "여는 중..." : "폴더 확인 (03_고객모니터영상)"}
+            {openingKind === "promo" ? "여는 중..." : "폴더 확인 (02_모니터 영상)"}
           </button>
           <button
             type="button"

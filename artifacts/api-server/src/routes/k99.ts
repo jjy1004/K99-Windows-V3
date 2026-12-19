@@ -16,8 +16,10 @@ import {
   QuarantinePhotoBody, QuarantinePhotoResponse, GetBackupStatusResponse, CreateBackupResponse, VerifyBackupResponse,
   PrepareLocalMessageBody, PrepareLocalMessageResponse, OpenLocalKakaoResponse, OpenOrderPhotoFolderResponse,
   PrintSilentAutoTagBody, PrintSilentAutoTagResponse, PrintSilentItemTagBody, PrintSilentItemTagResponse,
+  TestXprinter424bRawPrintBody, TestXprinter424bRawPrintResponse,
   GetCaptureCompletionResponse, CompleteCaptureIntakeBody, CompleteCaptureIntakeResponse,
   ExportLocalContactsVcfResponse,
+  OpenLocalContactsVcfFolderBody, OpenLocalContactsVcfFolderResponse,
   AssignStorageZonesBody, AssignStorageZonesResponse,
 } from "@workspace/api-zod";
 import { workspace, createCustomer, updateCustomer, createOrder, updateOrder, assignStorageZones, restoreDelivery, adjustVoucher, saveSettings, voucherCertificate } from "../lib/k99-store";
@@ -27,7 +29,7 @@ import { createMobileSession, authorizeMobileSession, mobilePage } from "../lib/
 import { mobileSessionAuthorization } from "../lib/access-local";
 import { fail } from "../lib/k99-types";
 import { readState, dataRoot } from "../lib/k99-store";
-import { exportContactVcf } from "../lib/k99-contact-vcf";
+import { exportContactVcf, openContactVcfFolder } from "../lib/k99-contact-vcf";
 import { startLocalUpdate, localUpdateProgress } from "../lib/k99-local-update";
 import { StartLocalUpdateResponse, GetLocalUpdateProgressResponse } from "@workspace/api-zod";
 import { captureStorageStatus } from "../lib/k99-capture-storage";
@@ -38,6 +40,7 @@ import { backupStatus, createBackup, verifyBackup } from "../lib/k99-backups";
 import { assertDesktopCaller, prepareMessage, openKakao, openPhotoFolder, discoverKakaoPath } from "../lib/k99-desktop";
 import { printAutoTagSilently } from "../lib/k99-tag-silent";
 import { printItemTagSilently } from "../lib/k99-item-tag-silent";
+import { test424bRawPrint } from "../lib/k99-xprinter-424b-raw";
 import { ensureWindowsKoreanIme } from "../lib/k99-ime";
 import { getCaptureCompletion, completeCaptureIntake } from "../lib/k99-capture-completion";
 
@@ -91,6 +94,11 @@ router.get("/local/update/progress", (_req, res): void => {
 router.post("/local/contacts/export-vcf", async (_req, res): Promise<void> => {
   res.json(ExportLocalContactsVcfResponse.parse(await exportContactVcf(path.join(dataRoot, "preview.sqlite"))));
 });
+router.post("/local/contacts/open-vcf-folder", async (req, res): Promise<void> => {
+  const body = OpenLocalContactsVcfFolderBody.safeParse(req.body ?? {});
+  if (!body.success) throw fail("연락처 파일 정보를 확인해 주세요.");
+  res.json(OpenLocalContactsVcfFolderResponse.parse(await openContactVcfFolder({ filename: body.data.filename })));
+});
 router.post("/local/auto-tags/:id/print", async (req, res): Promise<void> => {
   const body = PrintSilentAutoTagBody.safeParse(req.body);
   if (!body.success) throw fail("30mm 태그 이미지와 무인 출력 요청을 확인해 주세요.");
@@ -100,6 +108,11 @@ router.post("/local/orders/:id/items/:itemId/print-tag", async (req, res): Promi
   const body = PrintSilentItemTagBody.safeParse(req.body);
   if (!body.success) throw fail("선택 품목 1장의 태그 이미지와 무인 출력 요청을 확인해 주세요.");
   res.json(PrintSilentItemTagResponse.parse(await printItemTagSilently(idParam(req.params.id), idParam(req.params.itemId), body.data)));
+});
+router.post("/local/printers/424b/test-raw", async (req, res): Promise<void> => {
+  const body = TestXprinter424bRawPrintBody.safeParse(req.body ?? {});
+  if (!body.success) throw fail("424B 직접 전송 테스트 설정(DPI·배율·매수)을 확인해 주세요.");
+  res.json(TestXprinter424bRawPrintResponse.parse(await test424bRawPrint(body.data, readState().settings)));
 });
 router.post("/orders/:id/photo-folder", async (req, res): Promise<void> => {
   res.json(OpenOrderPhotoFolderResponse.parse(await openPhotoFolder(idParam(req.params.id))));

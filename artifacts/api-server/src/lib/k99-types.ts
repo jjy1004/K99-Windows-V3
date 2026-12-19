@@ -98,7 +98,12 @@ export interface StoreSettings {
   bandUrl?: string;
   kakaoExecutablePath?: string;
   videos?: { laundry?: string; dry?: string; pricing?: string; sneakers?: string; waiting?: string };
-  labelPrinter?: "TSC" | "Xprinter XP-TT374B";
+  labelPrinter?: "TSC" | "Xprinter XP-TT374B" | "Xprinter XP-424B";
+  xprinter424bTransport?: "windows-spooler" | "raw-tspl";
+  xprinter424bAutoFallback?: boolean;
+  xprinter424bDpi?: 203 | 300;
+  xprinter424bScalePercent?: number;
+  xprinter424bQueueName?: string;
   tagMode?: "document" | "print-dialog";
   laundryTagMode?: "label" | "manual" | "number" | "none";
   manualTagNextNumber?: number;

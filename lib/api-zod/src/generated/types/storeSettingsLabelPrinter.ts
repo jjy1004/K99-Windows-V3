@@ -12,4 +12,5 @@ export type StoreSettingsLabelPrinter = typeof StoreSettingsLabelPrinter[keyof t
 export const StoreSettingsLabelPrinter = {
   TSC: 'TSC',
   'Xprinter_XP-TT374B': 'Xprinter XP-TT374B',
+  'Xprinter_XP-424B': 'Xprinter XP-424B',
 } as const;

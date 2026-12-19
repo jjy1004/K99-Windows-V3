@@ -3,7 +3,7 @@ import { koreanSystemMessage } from "@/lib/korean-system-message";
 import { useQueryClient } from "@tanstack/react-query";
 import { Copy, FolderOpen, RotateCw } from "lucide-react";
 import { getGetMonitorVideoLibraryQueryKey, useOpenMonitorVideoFolder, useRefreshMonitorVideoLibrary, type StoreSettings } from "@workspace/api-client-react";
-import { useMonitorVideos, videoSource } from "@/lib/customer-display";
+import { notifyMonitorVideosRefreshed, useMonitorVideos, videoSource } from "@/lib/customer-display";
 import { errMsg } from "@/lib/k99";
 
 export function MonitorVideoSettings({ settings }: { settings: StoreSettings }) {
@@ -15,8 +15,10 @@ export function MonitorVideoSettings({ settings }: { settings: StoreSettings }) 
     try {
       const data = await refresh.mutateAsync();
       qc.setQueryData(getGetMonitorVideoLibraryQueryKey(), data);
-      setStatus(data.local ? "영상 목록을 새로고침했습니다. 이 화면의 제목은 즉시 갱신하고, 다른 열린 화면은 자동 조회 시 약 3초 이내 반영됩니다." : data.message);
-    } catch (e) { setStatus(`영상 목록 새로고침 실패: ${errMsg(e)}`); }
+      await qc.invalidateQueries({ queryKey: getGetMonitorVideoLibraryQueryKey() });
+      notifyMonitorVideosRefreshed();
+      setStatus(data.local ? "영상 목록을 새로고침했습니다. 접수 창과 고객 화면 제목에 실제 폴더 기준 목록을 즉시 반영했습니다." : data.message);
+    } catch (e) { setStatus(`영상 목록 새로고침 실패 (기존 저장 설정은 그대로 보존됩니다): ${errMsg(e)}`); }
   };
   const folder = async (kind: "individual" | "promo") => {
     setStatus("");

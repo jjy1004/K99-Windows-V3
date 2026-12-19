@@ -24,19 +24,64 @@
     }
     header nav[aria-label="주요 화면"] a:focus-visible { outline-color:hsl(40 90% 62%); }
 
-    /* 2줄: 실행 도구 — 밝은 크림 바탕, 외곽선 도구 */
+    /* 2줄: 실행 도구 — 밝은 크림 바탕, 기능별 시인성 컬러 포인트 */
     .ki-brandbar, .k99-toolrow { background:hsl(var(--dh-cream)) !important; color:hsl(var(--dh-ink)) !important; border-bottom:2px solid hsl(var(--dh-cream-line)) !important; }
     .ki-brandbar .ki-eco, .k99-toolrow .tool-btn {
       background:hsl(42 60% 99%) !important; color:hsl(var(--dh-ink)) !important;
       border:2px solid hsl(var(--dh-brown)) !important; border-radius:9px; font-weight:700;
     }
-    .k99-toolrow .tool-btn { padding:0 14px; }
-    .ki-brandbar .ki-eco:hover, .k99-toolrow .tool-btn:hover { background:hsl(40 70% 88%) !important; }
-    .ki-brandbar .ki-eco svg, .k99-toolrow .tool-btn svg { color:hsl(var(--dh-brown)) !important; }
-    :is(.ki-brandbar,.k99-toolrow) [data-testid^="button-eco-명품"] { background:hsl(var(--dh-navy)) !important; color:white !important; }
-    :is(.ki-brandbar,.k99-toolrow) [data-testid^="button-eco-명품"] svg { color:white !important; }
-    :is(.ki-brandbar,.k99-toolrow) [data-testid="button-eco-AI 세탁 처방"] { color:hsl(var(--dh-green)) !important; border-color:hsl(var(--dh-green)) !important; }
-    :is(.ki-brandbar,.k99-toolrow) [data-testid="button-eco-AI 세탁 처방"] svg { color:hsl(var(--dh-green)) !important; }
+    .k99-toolrow .tool-btn { padding:0 12px; }
+    .ki-brandbar .ki-eco:hover, .k99-toolrow .tool-btn:hover { filter:brightness(0.95); }
+    .ki-brandbar .ki-eco svg, .k99-toolrow .tool-btn svg { color:currentColor !important; }
+
+    /* 1) 휴대폰 연락처 받기: 차분한 블루/네이비 계열 포인트 */
+    .k99-shell [data-testid="button-header-contacts-vcf"] {
+      background:#e8f0fe !important; color:#173b7a !important;
+      border:2px solid #2b59a8 !important; border-radius:9px !important;
+    }
+    .k99-shell [data-testid="button-header-contacts-vcf"]:hover { background:#d2e3fc !important; }
+    .k99-shell [data-testid="button-header-contacts-vcf"] svg { color:#173b7a !important; }
+
+    /* 2) 초기 설정 도우미: 눈에 띄는 노란색 배경 + 진한 다크 텍스트·테두리 대비 */
+    .k99-shell [data-testid="button-header-setup-wizard"] {
+      background:#fde047 !important; color:#1c1917 !important;
+      border:2px solid #854d0e !important; border-radius:9px !important;
+    }
+    .k99-shell [data-testid="button-header-setup-wizard"]:hover { background:#facc15 !important; }
+    .k99-shell [data-testid="button-header-setup-wizard"] svg { color:#1c1917 !important; }
+
+    /* 3) 명품 세탁비 계산: 골드/앰버 계열 포인트 */
+    :is(.ki-brandbar,.k99-toolrow) [data-testid^="button-eco-명품"] {
+      background:#fef3c7 !important; color:#78350f !important;
+      border:2px solid #b45309 !important;
+    }
+    :is(.ki-brandbar,.k99-toolrow) [data-testid^="button-eco-명품"]:hover { background:#fde68a !important; }
+    :is(.ki-brandbar,.k99-toolrow) [data-testid^="button-eco-명품"] svg { color:#92400e !important; }
+
+    /* 4) AI 세탁 처방: 민트/에메랄드 계열 포인트 */
+    :is(.ki-brandbar,.k99-toolrow) [data-testid="button-eco-AI 세탁 처방"] {
+      background:#d1fae5 !important; color:#065f46 !important;
+      border:2px solid #059669 !important;
+    }
+    :is(.ki-brandbar,.k99-toolrow) [data-testid="button-eco-AI 세탁 처방"]:hover { background:#a7f3d0 !important; }
+    :is(.ki-brandbar,.k99-toolrow) [data-testid="button-eco-AI 세탁 처방"] svg { color:#047857 !important; }
+
+    /* 5) 나의 세탁 일기: 라벤더/바이올렛 계열 포인트 */
+    :is(.ki-brandbar,.k99-toolrow) [data-testid="button-eco-일기"] {
+      background:#ede9fe !important; color:#4c1d95 !important;
+      border:2px solid #6d28d9 !important;
+    }
+    :is(.ki-brandbar,.k99-toolrow) [data-testid="button-eco-일기"]:hover { background:#ddd6fe !important; }
+    :is(.ki-brandbar,.k99-toolrow) [data-testid="button-eco-일기"] svg { color:#5b21b6 !important; }
+
+    /* 6) 카톡 관련 버튼: 카카오 옐로우/브라운 계열 포인트 */
+    .k99-shell [data-testid="button-kakao-shortcut"] {
+      background:#fee500 !important; color:#3c1e1e !important;
+      border:2px solid #5c3a1e !important; border-radius:9px !important;
+    }
+    .k99-shell [data-testid="button-kakao-shortcut"]:hover { background:#f5dc00 !important; }
+    .k99-shell [data-testid="button-kakao-shortcut"] svg { color:#3c1e1e !important; }
+
     .k99-toolrow .k99-toolrow-note { color:hsl(var(--dh-ink)); }
 
     /* 접수 3구역: .ki-grid 자식(왼쪽 묶음/가운데 Sector 2/오른쪽 묶음) + Sector 선택자 */
@@ -93,24 +138,48 @@
       border-color:hsl(var(--dh-navy)) !important; color:hsl(var(--dh-ink));
     }
 
-    /* 접수 도구줄에만 적용한다. 연락처·카카오톡·일기 등의 동작과 다른 화면은 유지한다. */
-    .k99-shell .k99-intake-tools > :is(.ki-eco,[data-testid="button-header-contacts-vcf"]),
+    /* 접수 도구줄: 일반 화면에서 가로 스크롤 없이 한눈에 들어오도록 크기·비율 조정 */
+    .k99-shell .k99-intake-tools > :is(.ki-eco,[data-testid="button-header-contacts-vcf"],[data-testid="button-header-setup-wizard"]),
     .k99-shell .k99-intake-social > :is(a,button) {
       box-sizing:border-box;
-      height:80px !important; min-height:80px !important; max-height:80px !important;
-      padding-block:8px !important;
+      height:66px !important; min-height:66px !important; max-height:66px !important;
+      padding-block:6px !important;
     }
+    /* '휴대폰 연락처 받기'와 '초기 설정 도우미' 동일 크기(높이·너비·패딩·2줄 세로 배치) */
+    .k99-shell .k99-intake-tools > :is([data-testid="button-header-contacts-vcf"],[data-testid="button-header-setup-wizard"]) {
+      flex:0 0 116px !important; width:116px !important;
+      min-width:116px !important; max-width:116px !important;
+      padding-inline:6px !important; gap:4px !important;
+      font-weight:800 !important;
+    }
+    .k99-shell .k99-intake-tools > :is([data-testid="button-header-contacts-vcf"],[data-testid="button-header-setup-wizard"]) span {
+      font-size:13.5px !important; line-height:1.22 !important;
+    }
+    /* 하위 화면 상단 헤더에서도 '휴대폰 연락처 받기'와 '초기 설정 도우미' 동일 크기 유지 */
+    .k99-shell header :is([data-testid="button-header-contacts-vcf"],[data-testid="button-header-setup-wizard"]) {
+      width:116px !important; min-width:116px !important; max-width:116px !important;
+      padding-inline:6px !important; font-weight:800 !important;
+    }
+    /* '명품 세탁비 계산', 'AI 세탁 처방', '나의 세탁 일기' 기존 대비 약 90% 수준 축소 */
     .k99-shell .k99-intake-tools > .ki-eco {
-      flex:0 0 240px !important; width:240px !important;
-      min-width:240px !important; max-width:240px !important;
-      justify-content:center; gap:8px;
+      flex:0 1 auto !important; width:auto !important;
+      min-width:160px !important; max-width:205px !important;
+      padding-inline:10px !important;
+      justify-content:center; gap:6px !important;
     }
     .k99-shell .k99-intake-tools > .ki-eco > span,
     .k99-shell .k99-intake-tools > .ki-eco > span > span:first-child {
-      font-size:18px !important; line-height:1.3 !important;
+      font-size:15.5px !important; line-height:1.25 !important; white-space:nowrap !important;
+    }
+    .k99-shell .k99-intake-tools > .ki-eco > span > span:nth-child(2) {
+      font-size:11px !important; line-height:1.2 !important;
+    }
+    .k99-shell .k99-intake-social > :is(a,button) {
+      min-width:54px !important; padding-inline:8px !important;
+      font-size:15px !important; font-weight:800 !important; border-radius:9px !important;
     }
     .k99-shell .k99-intake-tools svg.lucide {
-      width:24px !important; height:24px !important; flex-shrink:0;
+      width:20px !important; height:20px !important; flex-shrink:0;
     }
     /* 완성·출고에만 최소 폭을 확보해 두 작업을 한 줄에 표시한다. */
     .k99-delivery-page .kg-grid { grid-template-columns:repeat(8,minmax(196px,1fr)) !important; min-width:1624px !important; }

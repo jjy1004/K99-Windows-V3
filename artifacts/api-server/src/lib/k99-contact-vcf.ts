@@ -4,10 +4,12 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import type { ContactVcfResult } from "@workspace/api-zod";
+import type { ContactVcfFolderOpenResult, ContactVcfResult } from "@workspace/api-zod";
 import { fail } from "./k99-types";
 
 type Contact = { name: unknown; phone: unknown };
+const SAFE_VCF_FILENAME_RE = /^K99_고객연락처_\d{8}\.vcf$/;
+
 /** 기존 연결/저장 함수를 호출하지 않는다. 이 연결에서는 SQLite 자체가 쓰기를 금지한다. */
 export function readVcfContacts(databaseFile: string): Contact[] {
   const db = new DatabaseSync(databaseFile, { readOnly: true });
@@ -56,21 +58,67 @@ export function contactsVcf(contacts: Contact[]) {
   return { count: seen.size, text: cards.length ? cards.join("\r\n") + "\r\n" : "" };
 }
 
+/**
+ * Windows explorer.exe로 파일을 정확히 하이라이트해 열기.
+ * - `/select,"파일경로"`를 단일 인자 + windowsVerbatimArguments: true로 전달해야
+ *   공백·한글 파일명(K99_고객연락처_YYYYMMDD.vcf)에서도 파일 선택이 풀리지 않는다.
+ */
+export function launchExplorerSelect(targetFile: string, spawnProcess: typeof spawn = spawn): Promise<boolean> {
+  const winFile = path.win32.normalize(targetFile).replace(/"/g, "");
+  return new Promise<boolean>((resolve) => {
+    try {
+      const child = spawnProcess("explorer.exe", [`/select,"${winFile}"`], {
+        detached: true,
+        stdio: "ignore",
+        windowsHide: false,
+        windowsVerbatimArguments: true,
+      });
+      child.once("error", () => resolve(false));
+      child.once("spawn", () => { child.unref(); resolve(true); });
+    } catch {
+      resolve(false);
+    }
+  });
+}
+
+function launchExplorerFolder(folderPath: string, spawnProcess: typeof spawn = spawn): Promise<boolean> {
+  const winFolder = path.win32.normalize(folderPath).replace(/"/g, "");
+  return new Promise<boolean>((resolve) => {
+    try {
+      const child = spawnProcess("explorer.exe", [winFolder], {
+        detached: true,
+        stdio: "ignore",
+        windowsHide: false,
+      });
+      child.once("error", () => resolve(false));
+      child.once("spawn", () => { child.unref(); resolve(true); });
+    } catch {
+      resolve(false);
+    }
+  });
+}
+
+function todayVcfFilename(now = new Date()): string {
+  const parts = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(now);
+  const day = ["year", "month", "day"].map(type => parts.find(part => part.type === type)!.value).join("");
+  return `K99_고객연락처_${day}.vcf`;
+}
+
 export async function exportContactVcf(databaseFile: string, options: {
   platform?: string; home?: string; now?: Date; spawnProcess?: typeof spawn;
 } = {}): Promise<ContactVcfResult> {
   if ((options.platform ?? process.platform) !== "win32") return {
     state: "local-required", count: 0, opened: false,
-    message: "Windows 매장 PC의 로컬 검정판에서 사용해 주세요. 웹 미리보기에서는 매장 PC의 다운로드 폴더를 열 수 없습니다.",
+    message: "Windows 매장 PC의 로컬 앱에서 사용해 주세요. 웹 미리보기에서는 매장 PC의 다운로드 폴더를 열 수 없습니다.",
   };
   let content: ReturnType<typeof contactsVcf>;
   try { content = contactsVcf(readVcfContacts(databaseFile)); }
   catch { throw fail("기존 고객 명부를 읽지 못했습니다. 데이터 파일의 위치와 읽기 권한을 확인해 주세요. 새 DB를 만들거나 기존 자료를 수정하지 않았습니다.", 500); }
   const { count, text } = content;
   if (!count) return { state: "empty", count: 0, opened: false, message: "파일로 받을 수 있는 고객 이름·휴대전화번호가 없습니다. 빈 번호와 임시 번호는 제외했습니다." };
-  const parts = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(options.now ?? new Date());
-  const day = ["year", "month", "day"].map(type => parts.find(part => part.type === type)!.value).join("");
-  const filename = `K99_고객연락처_${day}.vcf`, folder = path.join(options.home ?? os.homedir(), "Downloads"), file = path.join(folder, filename);
+  const filename = todayVcfFilename(options.now);
+  const folder = path.join(options.home ?? os.homedir(), "Downloads");
+  const file = path.join(folder, filename);
   const temporary = path.join(folder, `.K99_연락처_${randomUUID()}.tmp`);
   try {
     fs.mkdirSync(folder, { recursive: true });
@@ -80,16 +128,53 @@ export async function exportContactVcf(databaseFile: string, options: {
     try { fs.rmSync(temporary, { force: true }); } catch { /* 원래 저장 오류 안내를 유지한다. */ }
     throw fail("연락처 파일을 저장하지 못했습니다. Windows 사용자 다운로드 폴더의 쓰기 권한과 파일 사용 여부를 확인해 주세요.", 500);
   }
-  let opened = false;
-  try {
-    await new Promise<void>((resolve, reject) => {
-      const child = (options.spawnProcess ?? spawn)("explorer.exe", ["/select,", file], { detached: true, stdio: "ignore", windowsHide: false });
-      child.once("error", reject);
-      child.once("spawn", () => { child.unref(); resolve(); });
-    });
-    opened = true;
-  } catch { /* 파일은 보존한다. 탐색기 실패를 파일 생성 실패로 표시하지 않는다. */ }
-  return { state: "prepared", count, opened, filename, path: file,
-    message: `고객 연락처 ${count}건 파일(${filename})이 준비되었습니다. ${opened ? "열린 창의 파일" : "아래 경로의 파일"}을 PC '휴대폰과 연결' 창으로 보낸 뒤 휴대폰 알림을 열어 연락처 가져오기를 확인해 주세요.${opened ? "" : " 탐색기를 열지 못했으니 아래 파일 경로를 직접 확인해 주세요."}`,
+  const opened = await launchExplorerSelect(file, options.spawnProcess ?? spawn);
+  return {
+    state: "prepared",
+    count,
+    opened,
+    filename,
+    path: file,
+    message: opened
+      ? `다운로드 폴더에 ${filename} (${count}건) 파일이 저장되고 탐색기가 열렸습니다.`
+      : `다운로드 폴더에 ${filename} (${count}건) 파일이 저장되었습니다. 아래 [다운로드 폴더 다시 열기]를 눌러 확인해 주세요.`,
+  };
+}
+
+/**
+ * [다운로드 폴더 다시 열기] 버튼 전용 함수.
+ * - VCF 파일을 재생성하지 않고 기존 저장 파일을 탐색기에서 바로 하이라이트해 열어준다.
+ */
+export async function openContactVcfFolder(options: {
+  filename?: string; platform?: string; home?: string; now?: Date; spawnProcess?: typeof spawn;
+} = {}): Promise<ContactVcfFolderOpenResult> {
+  if ((options.platform ?? process.platform) !== "win32") {
+    return {
+      opened: false,
+      message: "다운로드 폴더 열기는 매장 Windows PC에서만 사용할 수 있습니다.",
+    };
+  }
+  const folder = path.join(options.home ?? os.homedir(), "Downloads");
+  fs.mkdirSync(folder, { recursive: true });
+  const requested = typeof options.filename === "string" ? path.basename(options.filename.trim()) : "";
+  const candidateName = SAFE_VCF_FILENAME_RE.test(requested) ? requested : todayVcfFilename(options.now);
+  const targetFile = path.join(folder, candidateName);
+  const spawnFn = options.spawnProcess ?? spawn;
+
+  if (fs.existsSync(targetFile)) {
+    const opened = await launchExplorerSelect(targetFile, spawnFn);
+    return {
+      opened,
+      message: opened
+        ? `다운로드 폴더를 다시 열고 ${candidateName} 파일을 선택했습니다.`
+        : "탐색기를 열지 못했습니다. Windows 탐색기에서 다운로드 폴더를 직접 열어 확인해 주세요.",
+    };
+  }
+  const opened = await launchExplorerFolder(folder, spawnFn);
+  return {
+    opened,
+    message: opened
+      ? "다운로드 폴더를 다시 열었습니다."
+      : "탐색기를 열지 못했습니다. Windows 탐색기에서 다운로드 폴더를 직접 열어 확인해 주세요.",
   };
 }

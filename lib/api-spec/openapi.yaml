@@ -561,6 +561,20 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/SilentTagResult" }
+  /local/printers/424b/test-raw:
+    post:
+      operationId: testXprinter424bRawPrint
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Xprinter424bRawTestInput" }
+      responses:
+        "200":
+          description: Xprinter XP-424B 전용 수동 RAW/TSPL 직접 전송 테스트 결과 (기존 매장 설정 자동 변경 없음)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Xprinter424bRawTestResult" }
   /auto-tags/pending:
     get:
       operationId: getPendingAutoTags
@@ -795,6 +809,20 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ContactVcfResult" }
+  /local/contacts/open-vcf-folder:
+    post:
+      operationId: openLocalContactsVcfFolder
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ContactVcfFolderOpenInput" }
+      responses:
+        "200":
+          description: 다운로드 폴더 다시 열기 및 연락처 파일 하이라이트 결과
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ContactVcfFolderOpenResult" }
   /orders/{id}/photo-folder:
     post:
       operationId: openOrderPhotoFolder
@@ -1417,6 +1445,16 @@ components:
         opened: { type: boolean }
         filename: { type: string }
         path: { type: string }
+    ContactVcfFolderOpenInput:
+      type: object
+      properties:
+        filename: { type: string, maxLength: 120 }
+    ContactVcfFolderOpenResult:
+      type: object
+      required: [opened, message]
+      properties:
+        opened: { type: boolean }
+        message: { type: string }
     PhotoAnnotation:
       type: object
       required: [kind, x, y, w, h, text, fontSize, color]
@@ -1893,6 +1931,23 @@ components:
       properties:
         state: { type: string, enum: [submitted, already-submitted, local-required, not-installed, failed, uncertain] }
         message: { type: string }
+    Xprinter424bRawTestInput:
+      type: object
+      properties:
+        dpi: { type: integer, enum: [203, 300] }
+        scalePercent: { type: integer, minimum: 70, maximum: 130 }
+        queueName: { type: string, maxLength: 120 }
+        pages: { type: integer, minimum: 1, maximum: 5 }
+    Xprinter424bRawTestResult:
+      type: object
+      required: [state, message, dpi, scalePercent, pagesSent]
+      properties:
+        state: { type: string, enum: [submitted, local-required, not-installed, failed, uncertain] }
+        message: { type: string }
+        dpi: { type: integer, enum: [203, 300] }
+        scalePercent: { type: integer, minimum: 70, maximum: 130 }
+        pagesSent: { type: integer, minimum: 0 }
+        queueName: { type: string }
     AutoTagClaim:
       type: object
       required: [claimed]
@@ -1937,7 +1992,12 @@ components:
         bandUrl: { type: string, maxLength: 1000 }
         kakaoExecutablePath: { type: string, maxLength: 1000, description: "자동 탐색 실패 시 사용할 매장 PC KakaoTalk.exe의 로컬 절대 경로" }
         videos: { $ref: "#/components/schemas/VideoSettings" }
-        labelPrinter: { type: string, enum: [TSC, Xprinter XP-TT374B] }
+        labelPrinter: { type: string, enum: [TSC, Xprinter XP-TT374B, Xprinter XP-424B] }
+        xprinter424bTransport: { type: string, enum: [windows-spooler, raw-tspl], description: "Xprinter XP-424B 전용 전송 방식(기본 windows-spooler, 수동 테스트 성공 후 저장 시에만 raw-tspl 고정)" }
+        xprinter424bAutoFallback: { type: boolean, description: "Xprinter XP-424B 자동 전환 여부(기본 false=OFF)" }
+        xprinter424bDpi: { type: integer, enum: [203, 300], description: "Xprinter XP-424B 전용 DPI(434B 300 DPI와 분리)" }
+        xprinter424bScalePercent: { type: integer, minimum: 70, maximum: 130, description: "Xprinter XP-424B 전용 배율 보정(%)" }
+        xprinter424bQueueName: { type: string, maxLength: 120, description: "Xprinter XP-424B 전용 Windows 프린터 큐 이름(선택)" }
         tagMode: { type: string, enum: [document, print-dialog] }
         captureZoomStep: { type: number, enum: [0.25, 0.5, 1] }
         captureZoomKey: { type: string, enum: [F6, F11] }

@@ -69,7 +69,7 @@ export function DeviceConnectionStep({ onCompleted, onSkipped }: DeviceConnectio
   const [phoneLinkMode, setPhoneLinkMode] = useState<"ask" | "manual">("ask");
   const [checkingPhoneLink, setCheckingPhoneLink] = useState(false);
   const [phoneLinkError, setPhoneLinkError] = useState<string | null>(null);
-  const [startIconClicked, setStartIconClicked] = useState(false);
+  const [phoneLinkSubStep, setPhoneLinkSubStep] = useState<1 | 2 | 3 | 4>(1);
 
   // (3) 이메일 개설 상태
   const [hasEmail, setHasEmail] = useState<"yes" | "no" | null>(null);
@@ -91,6 +91,7 @@ export function DeviceConnectionStep({ onCompleted, onSkipped }: DeviceConnectio
     }
   });
   const [msEmailError, setMsEmailError] = useState<string | null>(null);
+  const [msLoginOpened, setMsLoginOpened] = useState(false);
   const [msLoginChecked, setMsLoginChecked] = useState(false);
   const msEmailInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -109,7 +110,7 @@ export function DeviceConnectionStep({ onCompleted, onSkipped }: DeviceConnectio
     } catch {
       // 스토리지 접근 제한 환경 무시
     }
-    setFeedbackBanner(`저장됨 · ${trimmed} — 실제 PC에서 로그인한 뒤 '② PC Microsoft 계정 로그인 완료'를 눌러 주세요.`);
+    setFeedbackBanner(`저장됨 · ${trimmed} — 아래 ④ MS 로그인 창 열기를 눌러 로그인한 뒤 ⑤번을 눌러 주세요.`);
   };
 
   useEffect(() => {
@@ -286,25 +287,29 @@ export function DeviceConnectionStep({ onCompleted, onSkipped }: DeviceConnectio
 
   return (
     <div ref={sectionRef} className="space-y-5" data-testid="section-device-connection">
-      {/* 상단 버튼 2개만 유지 */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3" data-testid="device-top-actions">
+      {/* 상단 보조 내비게이션 — 현재 단계 필수 액션에 시선이 집중되도록 secondary/muted 톤으로 유지 */}
+      <div className="flex flex-wrap items-center justify-end gap-2" data-testid="device-top-actions">
         <button
           type="button"
           disabled={verifyingAlreadyDone}
           onClick={() => void handleAlreadyCompletedClick()}
           data-testid="button-device-already-done"
-          className="h-14 rounded-xl border-2 border-emerald-600 bg-emerald-50 text-emerald-950 text-[17px] font-extrabold flex items-center justify-center gap-2 hover:bg-emerald-100 disabled:opacity-60"
+          className={`h-10 rounded-lg border px-3.5 text-[13.5px] font-semibold flex items-center justify-center gap-1.5 transition-colors disabled:opacity-50 ${
+            completedStages[5]
+              ? "border-emerald-600 bg-emerald-50 text-emerald-950 font-bold"
+              : "border-border/70 bg-muted/40 text-muted-foreground hover:bg-muted hover:text-foreground"
+          }`}
         >
-          <ShieldCheck className="w-5 h-5" aria-hidden />
-          {verifyingAlreadyDone ? "연결 상태 확인 중..." : "이 단계는 이미 완료함"}
+          <ShieldCheck className="w-4 h-4" aria-hidden />
+          {verifyingAlreadyDone ? "연결 상태 확인 중..." : "완료 (이미 연결됨)"}
         </button>
         <button
           type="button"
           onClick={onSkipped}
           data-testid="button-device-skip"
-          className="h-14 rounded-xl border-2 border-border bg-card text-foreground text-[17px] font-extrabold flex items-center justify-center gap-2 hover:bg-muted"
+          className="h-10 rounded-lg border border-border/70 bg-muted/40 px-3.5 text-[13.5px] font-semibold text-muted-foreground flex items-center justify-center gap-1.5 hover:bg-muted hover:text-foreground transition-colors"
         >
-          <FastForward className="w-5 h-5" aria-hidden />
+          <FastForward className="w-4 h-4" aria-hidden />
           건너뛰고 다음으로
         </button>
       </div>
@@ -665,119 +670,107 @@ export function DeviceConnectionStep({ onCompleted, onSkipped }: DeviceConnectio
         </div>
       )}
 
-      {/* (4) 2단계: MS 연동 -> 준비된 이메일로 Microsoft 계정 연동 먼저 완료 */}
+      {/* (4) 2단계: MS 연동 -> 위에서 아래로 ①~⑥ 순차 진행 */}
       {stage === 4 && (
         <div
-          className="rounded-2xl border-2 border-primary/40 bg-background/70 p-5 sm:p-6 space-y-5"
+          className="rounded-2xl border-2 border-primary/40 bg-background/70 p-5 sm:p-6 space-y-4"
           data-testid="device-stage-4"
         >
           <h3 className="text-[24px] sm:text-[26px] font-extrabold text-foreground">
             MS 연동 (Microsoft 계정 로그인)
           </h3>
 
-          <div className="grid gap-3 sm:grid-cols-2 text-[17px] font-extrabold">
-            <button
-              type="button"
-              onClick={() => {
-                setMsEmailOpen(true);
-                requestAnimationFrame(() => msEmailInputRef.current?.focus());
-              }}
-              data-testid="button-ms-step-1"
-              className={`rounded-xl border-2 p-4 flex items-center justify-between gap-2.5 text-left transition-all ${
-                msEmailSaved
-                  ? "border-emerald-500 bg-emerald-50 text-emerald-950"
-                  : !msEmailOpen
-                    ? "border-primary bg-card text-foreground wizard-active-glow"
-                    : "border-primary bg-primary/10 text-foreground"
-              }`}
-            >
-              <span className="flex items-center gap-2.5">
-                <Mail className={`w-5 h-5 shrink-0 ${msEmailSaved ? "text-emerald-600" : "text-primary"} ${!msEmailSaved && !msEmailOpen ? "wizard-active-icon-glow" : ""}`} aria-hidden />
-                <span>① 준비된 이메일 주소 입력</span>
+          {/* ① 준비된 이메일 주소 입력 */}
+          <button
+            type="button"
+            onClick={() => {
+              setMsEmailOpen(true);
+              requestAnimationFrame(() => msEmailInputRef.current?.focus());
+            }}
+            data-testid="button-ms-step-1"
+            className={`w-full rounded-xl border-2 p-4 flex items-center justify-between gap-2.5 text-left text-[18px] font-extrabold transition-all ${
+              msEmailSaved
+                ? "border-emerald-500 bg-emerald-50 text-emerald-950"
+                : !msEmailOpen
+                  ? "border-primary bg-card text-foreground wizard-active-glow"
+                  : "border-primary bg-primary/10 text-foreground"
+            }`}
+          >
+            <span className="flex items-center gap-2.5">
+              <Mail
+                className={`w-5 h-5 shrink-0 ${msEmailSaved ? "text-emerald-600" : "text-primary"} ${!msEmailSaved && !msEmailOpen ? "wizard-active-icon-glow" : ""}`}
+                aria-hidden
+              />
+              <span>① 준비된 이메일 주소 입력</span>
+            </span>
+            {msEmailSaved && (
+              <span className="inline-flex items-center gap-1 text-[14px] font-extrabold text-emerald-700 shrink-0">
+                <CheckCircle2 className="w-5 h-5" aria-hidden />
+                저장됨
               </span>
-              {msEmailSaved && (
-                <span className="inline-flex items-center gap-1 text-[14px] font-extrabold text-emerald-700 shrink-0">
-                  <CheckCircle2 className="w-5 h-5" aria-hidden />
-                  저장됨
-                </span>
-              )}
-            </button>
+            )}
+          </button>
 
-            <button
-              type="button"
-              onClick={() => setMsLoginChecked((v) => !v)}
-              data-testid="button-ms-step-2"
-              className={`rounded-xl border-2 p-4 flex items-center justify-between gap-2.5 text-left transition-all ${
-                msLoginChecked
-                  ? "border-emerald-600 bg-emerald-50 text-emerald-950"
-                  : msEmailSaved
-                    ? "border-primary bg-card text-foreground wizard-active-glow"
-                    : "border-border bg-card text-foreground hover:border-primary"
-              }`}
-            >
-              <span className="flex items-center gap-2.5">
-                <CheckCircle2
-                  className={`w-5 h-5 shrink-0 ${msLoginChecked ? "text-emerald-600" : "text-primary"} ${msEmailSaved && !msLoginChecked ? "wizard-active-icon-glow" : ""}`}
-                  aria-hidden
-                />
-                <span>② PC Microsoft 계정 로그인 완료</span>
-              </span>
-              {msLoginChecked && (
-                <span className="text-[14px] font-extrabold text-emerald-700 shrink-0">확인됨</span>
-              )}
-            </button>
-          </div>
-
+          {/* ② 이메일 입력칸 · ③ 저장 · ④ MS 로그인 창 열기 + 1줄 힌트 */}
           {msEmailOpen && (
             <div
-              className="rounded-xl border-2 border-primary/40 bg-card p-4 sm:p-5 space-y-3"
+              className="rounded-xl border-2 border-primary/40 bg-card p-4 sm:p-5 space-y-3.5"
               data-testid="panel-ms-email-input"
             >
-              <label htmlFor="ms-account-email" className="block text-[17px] font-extrabold text-foreground">
+              <label htmlFor="ms-account-email" className="block text-[16px] font-extrabold text-foreground">
                 Microsoft 로그인에 사용할 이메일 주소
               </label>
-              <div className="flex flex-col sm:flex-row gap-2.5">
-                <input
-                  id="ms-account-email"
-                  ref={msEmailInputRef}
-                  type="email"
-                  value={msEmail}
-                  onChange={(e) => {
-                    setMsEmail(e.target.value);
-                    setMsEmailError(null);
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") {
-                      e.preventDefault();
-                      handleSaveMsEmail();
-                    }
-                  }}
-                  placeholder="예: store@naver.com"
-                  data-testid="input-ms-email"
-                  className="h-14 flex-1 rounded-xl border-2 border-primary/50 bg-background px-4 text-[18px] font-bold text-foreground focus:border-primary focus:outline-none"
-                />
+
+              {/* ② 이메일 입력칸 + ③ 저장 */}
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+                <div className="flex flex-1 items-center gap-2">
+                  <span
+                    className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[18px] font-extrabold ${
+                      msEmailSaved
+                        ? "bg-emerald-600 text-white"
+                        : "bg-primary text-primary-foreground"
+                    }`}
+                    aria-hidden
+                  >
+                    ②
+                  </span>
+                  <input
+                    id="ms-account-email"
+                    ref={msEmailInputRef}
+                    type="email"
+                    value={msEmail}
+                    onChange={(e) => {
+                      setMsEmail(e.target.value);
+                      setMsEmailError(null);
+                      if (msEmailSaved) setMsEmailSaved(false);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        handleSaveMsEmail();
+                      }
+                    }}
+                    placeholder="예: store@naver.com"
+                    data-testid="input-ms-email"
+                    className={`h-14 flex-1 rounded-xl border-2 bg-background px-4 text-[18px] font-bold text-foreground focus:border-primary focus:outline-none ${
+                      !msEmailSaved ? "border-primary" : "border-emerald-500"
+                    }`}
+                  />
+                </div>
                 <button
                   type="button"
                   onClick={handleSaveMsEmail}
                   data-testid="button-ms-email-save"
-                  className={`h-14 shrink-0 rounded-xl px-5 text-[17px] font-extrabold ${
+                  className={`h-14 shrink-0 rounded-xl px-6 text-[18px] font-extrabold transition-all ${
                     msEmailSaved
                       ? "border-2 border-emerald-500 bg-emerald-50 text-emerald-950"
                       : "bg-primary text-primary-foreground wizard-active-glow"
                   }`}
                 >
-                  {msEmailSaved ? "저장됨" : "이메일 저장 · 확인"}
+                  {msEmailSaved ? "③ 저장됨" : "③ 저장"}
                 </button>
-                <a
-                  href="https://account.microsoft.com"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex h-14 shrink-0 items-center justify-center gap-2 rounded-xl border-2 border-primary bg-background px-4 text-[16px] font-extrabold text-primary hover:bg-primary/5"
-                >
-                  MS 로그인 창 열기
-                  <ExternalLink className="w-4 h-4" aria-hidden />
-                </a>
               </div>
+
               {msEmailError && (
                 <p
                   data-testid="error-ms-email"
@@ -786,15 +779,62 @@ export function DeviceConnectionStep({ onCompleted, onSkipped }: DeviceConnectio
                   {msEmailError}
                 </p>
               )}
-              <p
-                className="rounded-lg border border-sky-300 bg-sky-50 px-3.5 py-2.5 text-[15.5px] font-bold text-sky-950 leading-relaxed"
-                data-testid="notice-ms-web-preview"
-              >
-                실제 PC의 [설정 &gt; 계정] 또는 MS 로그인 창에서 해당 이메일로 로그인한 뒤 &lsquo;② PC Microsoft 계정 로그인 완료&rsquo; 및 &lsquo;MS 연동 완료&rsquo;를 눌러 주세요.
-              </p>
+
+              {/* ④ MS 로그인 창 열기 + 1줄 힌트 */}
+              <div className="space-y-2 pt-1">
+                <a
+                  href="https://account.microsoft.com"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => setMsLoginOpened(true)}
+                  data-testid="button-ms-open-login"
+                  className={`inline-flex h-14 w-full items-center justify-center gap-2 rounded-xl border-2 px-5 text-[18px] font-extrabold transition-all ${
+                    msLoginOpened
+                      ? "border-emerald-500 bg-emerald-50 text-emerald-950"
+                      : msEmailSaved
+                        ? "border-primary bg-primary text-primary-foreground wizard-active-glow"
+                        : "border-border bg-background text-foreground hover:border-primary"
+                  }`}
+                >
+                  <span>④ MS 로그인 창 열기</span>
+                  <ExternalLink className="w-5 h-5" aria-hidden />
+                </a>
+                <p
+                  className="rounded-lg border border-sky-300 bg-sky-50 px-3.5 py-2.5 text-[15px] font-bold text-sky-950 leading-relaxed"
+                  data-testid="notice-ms-web-preview"
+                >
+                  열린 Microsoft 창 왼쪽 위/계정 영역에 본인 네이버 이메일 주소가 보이면 로그인 완료입니다. 창을 닫고 아래 ⑤번을 눌러 주세요.
+                </p>
+              </div>
             </div>
           )}
 
+          {/* ⑤ PC Microsoft 계정 로그인 완료 */}
+          <button
+            type="button"
+            onClick={() => setMsLoginChecked((v) => !v)}
+            data-testid="button-ms-step-2"
+            className={`w-full rounded-xl border-2 p-4 flex items-center justify-between gap-2.5 text-left text-[18px] font-extrabold transition-all ${
+              msLoginChecked
+                ? "border-emerald-600 bg-emerald-50 text-emerald-950"
+                : msEmailSaved && msLoginOpened
+                  ? "border-primary bg-card text-foreground wizard-active-glow"
+                  : "border-border bg-card text-foreground hover:border-primary"
+            }`}
+          >
+            <span className="flex items-center gap-2.5">
+              <CheckCircle2
+                className={`w-5 h-5 shrink-0 ${msLoginChecked ? "text-emerald-600" : "text-primary"} ${msEmailSaved && msLoginOpened && !msLoginChecked ? "wizard-active-icon-glow" : ""}`}
+                aria-hidden
+              />
+              <span>⑤ PC Microsoft 계정 로그인 완료</span>
+            </span>
+            {msLoginChecked && (
+              <span className="text-[14px] font-extrabold text-emerald-700 shrink-0">확인됨</span>
+            )}
+          </button>
+
+          {/* ⑥ MS 연동 완료 */}
           <button
             type="button"
             onClick={() => {
@@ -812,7 +852,7 @@ export function DeviceConnectionStep({ onCompleted, onSkipped }: DeviceConnectio
               msLoginChecked ? "wizard-active-glow" : ""
             }`}
           >
-            MS 연동 완료
+            ⑥ MS 연동 완료
           </button>
         </div>
       )}
@@ -828,29 +868,36 @@ export function DeviceConnectionStep({ onCompleted, onSkipped }: DeviceConnectio
           </h3>
 
           {phoneLinkMode === "ask" ? (
-            <div className="space-y-4">
-              <div className="grid gap-3.5 sm:grid-cols-2">
+            <div className="space-y-3.5">
+              {/* Primary CTA: ① 아니요, 지금 휴대폰과 연결합니다 */}
+              <button
+                type="button"
+                onClick={() => {
+                  setPhoneLinkMode("manual");
+                  setPhoneLinkSubStep(1);
+                }}
+                data-testid="button-phonelink-first"
+                className="w-full min-h-[72px] rounded-xl border-[3px] border-primary bg-primary px-6 py-4 text-[20px] font-extrabold text-primary-foreground shadow-md hover:opacity-95 wizard-active-glow flex items-center justify-center gap-2.5"
+              >
+                <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-white text-primary text-[18px] font-black">
+                  ①
+                </span>
+                <span>아니요, 지금 휴대폰과 연결합니다</span>
+              </button>
+
+              {/* 보조/종료 버튼으로 축소 */}
+              <div className="flex justify-end">
                 <button
                   type="button"
                   disabled={checkingPhoneLink}
                   onClick={() => void handleVerifyAlreadyLinked()}
                   data-testid="button-phonelink-already"
-                  className="min-h-[68px] rounded-xl border-2 border-emerald-600 bg-emerald-50 px-5 py-4 text-[19px] font-extrabold text-emerald-950 hover:bg-emerald-100 disabled:opacity-60"
+                  className="h-10 rounded-lg border border-border/80 bg-muted/40 px-4 text-[14px] font-semibold text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50"
                 >
                   {checkingPhoneLink ? "실제 연결 확인 중..." : "예, 이미 휴대폰이 연결되어 있습니다"}
                 </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setPhoneLinkMode("manual");
-                    setStartIconClicked(false);
-                  }}
-                  data-testid="button-phonelink-first"
-                  className="min-h-[68px] rounded-xl border-2 border-primary bg-primary px-5 py-4 text-[19px] font-extrabold text-primary-foreground shadow-sm hover:opacity-95 wizard-active-glow"
-                >
-                  아니오, 지금 휴대폰과 연결합니다
-                </button>
               </div>
+
               {phoneLinkError && (
                 <p className="rounded-xl border-2 border-amber-400 bg-amber-50 px-4 py-3 text-[16px] font-bold text-amber-950">
                   {phoneLinkError}
@@ -858,74 +905,188 @@ export function DeviceConnectionStep({ onCompleted, onSkipped }: DeviceConnectio
               )}
             </div>
           ) : (
-            <div className="space-y-5">
-              {!startIconClicked ? (
-                <div className="space-y-4">
-                  <p className="text-[19px] font-extrabold">
-                    화면 왼쪽 아래 &lsquo;시작&rsquo; 옆 정사각형 4개 시작 아이콘을 눌러주세요.
-                  </p>
-                  <div className="grid gap-4 sm:grid-cols-[1.3fr_1fr] items-center">
-                    <div className="overflow-hidden rounded-2xl border-2 border-border bg-slate-100">
+            <div className="space-y-3.5" data-testid="panel-phonelink-steps">
+              {/* [① 시작 열기] */}
+              <div
+                data-testid="card-phonelink-step-1"
+                className={`rounded-2xl border-2 p-4 sm:p-5 transition-all ${
+                  phoneLinkSubStep === 1
+                    ? "border-primary bg-card shadow-md ring-2 ring-primary/25"
+                    : phoneLinkSubStep > 1
+                      ? "border-emerald-400 bg-emerald-50/70 opacity-75"
+                      : "border-border/60 bg-muted/30 opacity-45"
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2 mb-3">
+                  <span className="inline-flex items-center gap-2 text-[19px] font-extrabold text-foreground">
+                    <span className={`inline-flex h-8 w-8 items-center justify-center rounded-full text-[16px] font-black ${phoneLinkSubStep > 1 ? "bg-emerald-600 text-white" : "bg-primary text-primary-foreground"}`}>
+                      ①
+                    </span>
+                    시작 열기
+                  </span>
+                  {phoneLinkSubStep > 1 && (
+                    <span className="inline-flex items-center gap-1 text-[14px] font-extrabold text-emerald-700">
+                      <CheckCircle2 className="w-4 h-4" aria-hidden /> 완료됨
+                    </span>
+                  )}
+                </div>
+                <p className="text-[20px] font-extrabold text-foreground mb-3">
+                  시작 아이콘을 눌러 주세요
+                </p>
+                {phoneLinkSubStep === 1 && (
+                  <div className="grid gap-4 sm:grid-cols-[1.25fr_1fr] items-center">
+                    <div className="overflow-hidden rounded-xl border-2 border-border bg-slate-100">
                       <img src="/setup-wizard/win-start-icon.png" alt="윈도우 시작 아이콘" className="w-full aspect-[16/10] object-cover" />
                     </div>
                     <button
                       type="button"
                       onClick={() => {
-                        setStartIconClicked(true);
-                        setFeedbackBanner("잘했습니다. 이제 '휴대폰과 연결'을 열어 QR코드를 스캔하고 허용해주세요.");
+                        setPhoneLinkSubStep(2);
+                        setFeedbackBanner("① 시작 열기 완료 · 이제 ② 검색창에 '휴대폰과 연결'을 입력하고 Enter를 누르세요.");
                       }}
                       data-testid="button-win-start-icon"
-                      className="rounded-2xl border-2 border-primary bg-card p-6 flex flex-col items-center justify-center gap-3 shadow-md hover:bg-primary/5 wizard-active-glow"
+                      className="rounded-xl border-2 border-primary bg-primary/5 p-5 flex flex-col items-center justify-center gap-3 shadow-sm hover:bg-primary/10 wizard-active-glow"
                     >
-                      <div className="grid grid-cols-2 gap-1.5 w-16 h-16 p-2 rounded-xl bg-sky-50 border border-sky-200 wizard-active-icon-glow" aria-hidden>
+                      <div className="grid grid-cols-2 gap-1.5 w-16 h-16 p-2 rounded-xl bg-sky-50 border-2 border-sky-400 wizard-active-icon-glow" aria-hidden>
                         <span className="rounded-[2px] bg-sky-500" />
                         <span className="rounded-[2px] bg-sky-500" />
                         <span className="rounded-[2px] bg-sky-500" />
                         <span className="rounded-[2px] bg-sky-500" />
                       </div>
-                      <span className="text-[18px] font-extrabold">시작 아이콘 눌렀습니다</span>
+                      <span className="text-[17px] font-extrabold text-foreground">① 시작 아이콘 눌렀습니다</span>
                     </button>
                   </div>
+                )}
+              </div>
+
+              {/* [② 검색 후 Enter] */}
+              <div
+                data-testid="card-phonelink-step-2"
+                className={`rounded-2xl border-2 p-4 sm:p-5 transition-all ${
+                  phoneLinkSubStep === 2
+                    ? "border-primary bg-card shadow-md ring-2 ring-primary/25"
+                    : phoneLinkSubStep > 2
+                      ? "border-emerald-400 bg-emerald-50/70 opacity-75"
+                      : "border-border/60 bg-muted/30 opacity-45"
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2 mb-2">
+                  <span className="inline-flex items-center gap-2 text-[19px] font-extrabold text-foreground">
+                    <span className={`inline-flex h-8 w-8 items-center justify-center rounded-full text-[16px] font-black ${phoneLinkSubStep > 2 ? "bg-emerald-600 text-white" : phoneLinkSubStep === 2 ? "bg-primary text-primary-foreground" : "bg-muted-foreground/30 text-foreground"}`}>
+                      ②
+                    </span>
+                    검색 후 Enter
+                  </span>
+                  {phoneLinkSubStep > 2 && (
+                    <span className="inline-flex items-center gap-1 text-[14px] font-extrabold text-emerald-700">
+                      <CheckCircle2 className="w-4 h-4" aria-hidden /> 완료됨
+                    </span>
+                  )}
                 </div>
-              ) : (
-                <div className="space-y-4">
-                  <p className="text-[19px] font-extrabold">
-                    &lsquo;휴대폰과 연결&rsquo;을 열어 휴대폰으로 QR코드를 스캔하고 허용을 눌러주세요.
-                  </p>
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    <div className="overflow-hidden rounded-2xl border-2 border-border bg-slate-100">
+                <p className="text-[18px] font-extrabold text-foreground flex items-center gap-2">
+                  <Search className="w-5 h-5 text-primary shrink-0" aria-hidden />
+                  검색창에 &lsquo;휴대폰과 연결&rsquo;을 누르고 Enter를 누르세요
+                </p>
+                {phoneLinkSubStep === 2 && (
+                  <div className="mt-3 space-y-3">
+                    <div className="overflow-hidden rounded-xl border-2 border-border bg-slate-100 max-w-lg">
                       <img src="/setup-wizard/win-phone-link-search.png" alt="휴대폰과 연결 검색" className="w-full aspect-[16/10] object-cover" />
                     </div>
-                    <div className="overflow-hidden rounded-2xl border-2 border-border bg-slate-100">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPhoneLinkSubStep(3);
+                        setFeedbackBanner("② 검색 후 Enter 완료 · 이제 ③ QR 코드가 뜨면 휴대폰으로 스캔하세요.");
+                      }}
+                      data-testid="button-phonelink-step-2-done"
+                      className="h-14 w-full rounded-xl bg-primary text-primary-foreground text-[18px] font-extrabold shadow-sm wizard-active-glow"
+                    >
+                      ② 검색 후 Enter 눌렀습니다
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {/* [③ QR 코드 스캔] */}
+              <div
+                data-testid="card-phonelink-step-3"
+                className={`rounded-2xl border-2 p-4 sm:p-5 transition-all ${
+                  phoneLinkSubStep === 3
+                    ? "border-primary bg-card shadow-md ring-2 ring-primary/25"
+                    : phoneLinkSubStep > 3
+                      ? "border-emerald-400 bg-emerald-50/70 opacity-75"
+                      : "border-border/60 bg-muted/30 opacity-45"
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2 mb-2">
+                  <span className="inline-flex items-center gap-2 text-[19px] font-extrabold text-foreground">
+                    <span className={`inline-flex h-8 w-8 items-center justify-center rounded-full text-[16px] font-black ${phoneLinkSubStep > 3 ? "bg-emerald-600 text-white" : phoneLinkSubStep === 3 ? "bg-primary text-primary-foreground" : "bg-muted-foreground/30 text-foreground"}`}>
+                      ③
+                    </span>
+                    QR 코드 스캔
+                  </span>
+                  {phoneLinkSubStep > 3 && (
+                    <span className="inline-flex items-center gap-1 text-[14px] font-extrabold text-emerald-700">
+                      <CheckCircle2 className="w-4 h-4" aria-hidden /> 완료됨
+                    </span>
+                  )}
+                </div>
+                <p className="text-[18px] font-extrabold text-foreground flex items-center gap-2">
+                  <QrCode className="w-5 h-5 text-primary shrink-0" aria-hidden />
+                  QR 코드가 뜨면 휴대폰으로 스캔하세요
+                </p>
+                {phoneLinkSubStep === 3 && (
+                  <div className="mt-3 space-y-3">
+                    <div className="overflow-hidden rounded-xl border-2 border-border bg-slate-100 max-w-lg">
                       <img src="/setup-wizard/win-phone-link-qr.png" alt="휴대폰 QR코드 스캔 및 허용" className="w-full aspect-[16/10] object-cover" />
                     </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPhoneLinkSubStep(4);
+                        setFeedbackBanner("③ QR 코드 스캔 완료 · 마지막으로 ④ 6자리 숫자·권한 허용을 눌러 주세요.");
+                      }}
+                      data-testid="button-phonelink-step-3-done"
+                      className="h-14 w-full rounded-xl bg-primary text-primary-foreground text-[18px] font-extrabold shadow-sm wizard-active-glow"
+                    >
+                      ③ QR 코드 스캔했습니다
+                    </button>
                   </div>
-                  <div className="grid gap-2.5 sm:grid-cols-3 text-[16px] font-extrabold">
-                    <div className="rounded-xl border-2 bg-card p-3.5 flex items-center gap-2">
-                      <Search className="w-5 h-5 text-primary shrink-0" aria-hidden />
-                      ① &lsquo;휴대폰과 연결&rsquo; 검색·실행
-                    </div>
-                    <div className="rounded-xl border-2 bg-card p-3.5 flex items-center gap-2">
-                      <QrCode className="w-5 h-5 text-primary shrink-0" aria-hidden />
-                      ② 휴대폰 QR코드 스캔
-                    </div>
-                    <div className="rounded-xl border-2 bg-card p-3.5 flex items-center gap-2">
-                      <CheckCircle2 className="w-5 h-5 text-primary shrink-0" aria-hidden />
-                      ③ 6자리 숫자 · 권한 허용
-                    </div>
-                  </div>
+                )}
+              </div>
+
+              {/* [④ 6자리 숫자·권한 허용] */}
+              <div
+                data-testid="card-phonelink-step-4"
+                className={`rounded-2xl border-2 p-4 sm:p-5 transition-all ${
+                  phoneLinkSubStep === 4
+                    ? "border-primary bg-card shadow-md ring-2 ring-primary/25"
+                    : "border-border/60 bg-muted/30 opacity-45"
+                }`}
+              >
+                <div className="flex items-center gap-2 mb-2 text-[19px] font-extrabold text-foreground">
+                  <span className={`inline-flex h-8 w-8 items-center justify-center rounded-full text-[16px] font-black ${phoneLinkSubStep === 4 ? "bg-primary text-primary-foreground" : "bg-muted-foreground/30 text-foreground"}`}>
+                    ④
+                  </span>
+                  6자리 숫자·권한 허용
+                </div>
+                <p className="text-[18px] font-extrabold text-foreground flex items-center gap-2">
+                  <CheckCircle2 className="w-5 h-5 text-primary shrink-0" aria-hidden />
+                  6자리 숫자나 권한 요청 창이 뜨면 &lsquo;허용&rsquo;을 누르세요
+                </p>
+                {phoneLinkSubStep === 4 && (
                   <button
                     type="button"
                     onClick={() =>
                       completeAndAdvance(5, "finish", "완료됨 · 휴대폰과 연결(QR 스캔 및 허용) 완료")
                     }
                     data-testid="button-phonelink-search-done"
-                    className="h-16 w-full rounded-xl bg-primary text-primary-foreground text-[20px] font-extrabold shadow-md wizard-active-glow"
+                    className="mt-4 h-16 w-full rounded-xl bg-primary text-primary-foreground text-[20px] font-extrabold shadow-md wizard-active-glow"
                   >
-                    휴대폰과 연결 완료
+                    ④ 허용 완료 · 휴대폰과 연결 완료
                   </button>
-                </div>
-              )}
+                )}
+              </div>
             </div>
           )}
         </div>

@@ -5,14 +5,42 @@ import path from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { readState } from "../lib/k99-store";
+import { inspectStoreFolderHealth, reconcileStoreFolders } from "./folder-reconcile";
 import type { LocalExecutionContext } from "./types";
 import { isLocalWindowsContext } from "./windows-ops";
 
 export const WAIT_VIDEOS_RELEASE_BASE =
   "https://github.com/jjy1004/K99-wait-videos/releases/download/v1.0";
 
-export const WAIT_VIDEO_PROMO_FOLDER = "03_고객모니터영상";
-export const WAIT_VIDEO_INDIVIDUAL_FOLDER = "개별안내영상";
+export const WAIT_VIDEO_PROMO_FOLDER = "02_모니터 영상";
+export const WAIT_VIDEO_LEGACY_ALIAS_FOLDERS = ["03_고객모니터영상", "03_모니터영상"] as const;
+export const WAIT_VIDEO_INDIVIDUAL_SUBFOLDER = "개별안내영상";
+export const WAIT_VIDEO_INDIVIDUAL_FOLDER = `${WAIT_VIDEO_PROMO_FOLDER}/${WAIT_VIDEO_INDIVIDUAL_SUBFOLDER}`;
+
+/** 기존 정상 매장(03_고객모니터영상 등)은 별칭으로 그대로 보존하고, 신규/복구 매장은 '02_모니터 영상'을 사용한다. */
+function resolveActivePromoFolderName(
+  root: string,
+  pathModule: typeof path.win32 | typeof path.posix,
+): string {
+  const stdDir = pathModule.join(root, WAIT_VIDEO_PROMO_FOLDER);
+  if (fs.existsSync(stdDir)) return WAIT_VIDEO_PROMO_FOLDER;
+  for (const alias of WAIT_VIDEO_LEGACY_ALIAS_FOLDERS) {
+    const aliasDir = pathModule.join(root, alias);
+    if (fs.existsSync(aliasDir)) return alias;
+  }
+  return WAIT_VIDEO_PROMO_FOLDER;
+}
+
+function resolveSpecFolderPath(
+  root: string,
+  spec: Pick<WaitVideoSpec, "folderKind">,
+  pathModule: typeof path.win32 | typeof path.posix,
+): string {
+  const promoDir = pathModule.join(root, resolveActivePromoFolderName(root, pathModule));
+  return spec.folderKind === "promo"
+    ? promoDir
+    : pathModule.join(promoDir, WAIT_VIDEO_INDIVIDUAL_SUBFOLDER);
+}
 
 export interface WaitVideoSpec {
   index: number;
@@ -193,7 +221,7 @@ function inspectFileStatuses(
   pathModule: typeof path.win32 | typeof path.posix,
 ): WaitVideoFileStatus[] {
   return WAIT_VIDEO_SPECS.map((spec) => {
-    const folderPath = pathModule.join(root, spec.folderName);
+    const folderPath = resolveSpecFolderPath(root, spec, pathModule);
     const fullPath = pathModule.join(folderPath, spec.targetFileName);
     let sizeBytes = 0;
     let existsWithData = false;
@@ -221,14 +249,21 @@ function inspectFileStatuses(
   });
 }
 
-/** 1단계: 영상 폴더 준비 ([기준 경로]\03_고객모니터영상 및 [기준 경로]\개별안내영상 자동 생성) */
+/** 1단계: 영상 폴더 준비 ([기준 경로]\02_모니터 영상 및 [기준 경로]\02_모니터 영상\개별안내영상 자동 생성, 꼬임 매장만 안전 복구) */
 export function prepareWaitVideoFolders(options: {
   ctx?: LocalExecutionContext;
   configuredArchiveRoot?: string;
 } = {}): WaitVideoPrepareResult {
   const { isLocalWindows, root, pathModule } = resolveVideoWorkspaceRoot(options);
-  const promoFolderPath = pathModule.join(root, WAIT_VIDEO_PROMO_FOLDER);
-  const individualFolderPath = pathModule.join(root, WAIT_VIDEO_INDIVIDUAL_FOLDER);
+  if (isLocalWindows && fs.existsSync(root)) {
+    const health = inspectStoreFolderHealth(root);
+    if (!health.isHealthy && (health.duplicateLegacyFolders.length > 0 || health.misplacedGuideVideosInPromo.length > 0)) {
+      reconcileStoreFolders(root, { dryRun: false });
+    }
+  }
+  const activePromoName = resolveActivePromoFolderName(root, pathModule);
+  const promoFolderPath = pathModule.join(root, activePromoName);
+  const individualFolderPath = pathModule.join(promoFolderPath, WAIT_VIDEO_INDIVIDUAL_SUBFOLDER);
 
   try {
     if (!fs.existsSync(promoFolderPath)) {
@@ -284,7 +319,7 @@ export async function downloadOneWaitVideo(options: {
   }
 
   const { isLocalWindows, root, pathModule } = resolveVideoWorkspaceRoot(options);
-  const folderPath = pathModule.join(root, spec.folderName);
+  const folderPath = resolveSpecFolderPath(root, spec, pathModule);
   const fullPath = pathModule.join(folderPath, spec.targetFileName);
 
   if (!fs.existsSync(folderPath)) {
@@ -370,9 +405,7 @@ export function openWaitVideoFolder(options: {
   configuredArchiveRoot?: string;
 }): WaitVideoOpenFolderResult {
   const { isLocalWindows, root, pathModule } = resolveVideoWorkspaceRoot(options);
-  const folderName =
-    options.folderKind === "promo" ? WAIT_VIDEO_PROMO_FOLDER : WAIT_VIDEO_INDIVIDUAL_FOLDER;
-  const folderPath = pathModule.join(root, folderName);
+  const folderPath = resolveSpecFolderPath(root, { folderKind: options.folderKind }, pathModule);
 
   if (!fs.existsSync(folderPath)) {
     fs.mkdirSync(folderPath, { recursive: true });

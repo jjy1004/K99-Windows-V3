@@ -50,6 +50,8 @@ import type {
   CatalogRemovalResult,
   ComparisonInput,
   CompatibilityReport,
+  ContactVcfFolderOpenInput,
+  ContactVcfFolderOpenResult,
   ContactVcfResult,
   Customer,
   CustomerImportInput,
@@ -100,7 +102,9 @@ import type {
   StoreSettings,
   VoucherCertificate,
   VoucherInput,
-  Workspace
+  Workspace,
+  Xprinter424bRawTestInput,
+  Xprinter424bRawTestResult
 } from './api.schemas';
 
 import { customFetch } from '../custom-fetch';
@@ -3780,6 +3784,88 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       return useMutation(getPrintSilentItemTagMutationOptions(options), queryClient);
     }
 
+export const getTestXprinter424bRawPrintUrl = () => {
+
+
+
+
+  return `/api/local/printers/424b/test-raw`
+}
+
+export const testXprinter424bRawPrint = async (xprinter424bRawTestInput?: Xprinter424bRawTestInput, options?: Parameters<typeof customFetch>[1]): Promise<Xprinter424bRawTestResult> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<Xprinter424bRawTestResult>(getTestXprinter424bRawPrintUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(xprinter424bRawTestInput)
+  }
+);}
+
+
+
+
+
+export const getTestXprinter424bRawPrintMutationKey = () => ['testXprinter424bRawPrint'] as const;
+
+export const getTestXprinter424bRawPrintMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof testXprinter424bRawPrint>>, TError,TestXprinter424bRawPrintMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof testXprinter424bRawPrint>>, TError,TestXprinter424bRawPrintMutationVariables, TContext> => {
+
+const mutationKey = getTestXprinter424bRawPrintMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof testXprinter424bRawPrint>>, TestXprinter424bRawPrintMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  testXprinter424bRawPrint(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type TestXprinter424bRawPrintMutationResult = NonNullable<Awaited<ReturnType<typeof testXprinter424bRawPrint>>>
+    export type TestXprinter424bRawPrintMutationBody = BodyType<Xprinter424bRawTestInput> | undefined
+    export type TestXprinter424bRawPrintMutationError = ErrorType<unknown>
+    export type TestXprinter424bRawPrintMutationVariables = {data?: BodyType<Xprinter424bRawTestInput>}
+
+    export const useTestXprinter424bRawPrint = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof testXprinter424bRawPrint>>, TError,TestXprinter424bRawPrintMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof testXprinter424bRawPrint>>,
+        TError,
+        TestXprinter424bRawPrintMutationVariables,
+        TContext
+      > => {
+      return useMutation(getTestXprinter424bRawPrintMutationOptions(options), queryClient);
+    }
+
 export const getGetPendingAutoTagsUrl = () => {
 
 
@@ -5402,6 +5488,88 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getExportLocalContactsVcfMutationOptions(options), queryClient);
+    }
+
+export const getOpenLocalContactsVcfFolderUrl = () => {
+
+
+
+
+  return `/api/local/contacts/open-vcf-folder`
+}
+
+export const openLocalContactsVcfFolder = async (contactVcfFolderOpenInput?: ContactVcfFolderOpenInput, options?: Parameters<typeof customFetch>[1]): Promise<ContactVcfFolderOpenResult> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<ContactVcfFolderOpenResult>(getOpenLocalContactsVcfFolderUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(contactVcfFolderOpenInput)
+  }
+);}
+
+
+
+
+
+export const getOpenLocalContactsVcfFolderMutationKey = () => ['openLocalContactsVcfFolder'] as const;
+
+export const getOpenLocalContactsVcfFolderMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof openLocalContactsVcfFolder>>, TError,OpenLocalContactsVcfFolderMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof openLocalContactsVcfFolder>>, TError,OpenLocalContactsVcfFolderMutationVariables, TContext> => {
+
+const mutationKey = getOpenLocalContactsVcfFolderMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof openLocalContactsVcfFolder>>, OpenLocalContactsVcfFolderMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  openLocalContactsVcfFolder(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type OpenLocalContactsVcfFolderMutationResult = NonNullable<Awaited<ReturnType<typeof openLocalContactsVcfFolder>>>
+    export type OpenLocalContactsVcfFolderMutationBody = BodyType<ContactVcfFolderOpenInput> | undefined
+    export type OpenLocalContactsVcfFolderMutationError = ErrorType<unknown>
+    export type OpenLocalContactsVcfFolderMutationVariables = {data?: BodyType<ContactVcfFolderOpenInput>}
+
+    export const useOpenLocalContactsVcfFolder = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof openLocalContactsVcfFolder>>, TError,OpenLocalContactsVcfFolderMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof openLocalContactsVcfFolder>>,
+        TError,
+        OpenLocalContactsVcfFolderMutationVariables,
+        TContext
+      > => {
+      return useMutation(getOpenLocalContactsVcfFolderMutationOptions(options), queryClient);
     }
 
 export const getOpenOrderPhotoFolderUrl = (id: string,) => {

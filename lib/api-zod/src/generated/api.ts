@@ -1590,6 +1590,11 @@ export const getWorkspaceResponseSettingsVideosSneakersMax = 1000;
 
 export const getWorkspaceResponseSettingsVideosWaitingMax = 1000;
 
+export const getWorkspaceResponseSettingsXprinter424bScalePercentMin = 70;
+export const getWorkspaceResponseSettingsXprinter424bScalePercentMax = 130;
+
+export const getWorkspaceResponseSettingsXprinter424bQueueNameMax = 120;
+
 export const getWorkspaceResponseSettingsIntakePhotoPathMax = 250;
 
 export const getWorkspaceResponseSettingsComparisonPhotoPathMax = 250;
@@ -1821,7 +1826,12 @@ export const GetWorkspaceResponse = zod.object({
   "sneakers": zod.string().max(getWorkspaceResponseSettingsVideosSneakersMax).optional(),
   "waiting": zod.string().max(getWorkspaceResponseSettingsVideosWaitingMax).optional()
 }).optional(),
-  "labelPrinter": zod.enum(['TSC', 'Xprinter XP-TT374B']).optional(),
+  "labelPrinter": zod.enum(['TSC', 'Xprinter XP-TT374B', 'Xprinter XP-424B']).optional(),
+  "xprinter424bTransport": zod.enum(['windows-spooler', 'raw-tspl']).optional().describe('Xprinter XP-424B 전용 전송 방식(기본 windows-spooler, 수동 테스트 성공 후 저장 시에만 raw-tspl 고정)'),
+  "xprinter424bAutoFallback": zod.boolean().optional().describe('Xprinter XP-424B 자동 전환 여부(기본 false=OFF)'),
+  "xprinter424bDpi": zod.union([zod.literal(203),zod.literal(300)]).optional().describe('Xprinter XP-424B 전용 DPI(434B 300 DPI와 분리)'),
+  "xprinter424bScalePercent": zod.int().min(getWorkspaceResponseSettingsXprinter424bScalePercentMin).max(getWorkspaceResponseSettingsXprinter424bScalePercentMax).optional().describe('Xprinter XP-424B 전용 배율 보정(%)'),
+  "xprinter424bQueueName": zod.string().max(getWorkspaceResponseSettingsXprinter424bQueueNameMax).optional().describe('Xprinter XP-424B 전용 Windows 프린터 큐 이름(선택)'),
   "tagMode": zod.enum(['document', 'print-dialog']).optional(),
   "captureZoomStep": zod.union([zod.literal(0.25),zod.literal(0.5),zod.literal(1)]).optional(),
   "captureZoomKey": zod.enum(['F6', 'F11']).optional(),
@@ -3285,6 +3295,39 @@ export const PrintSilentItemTagResponse = zod.object({
 })
 
 
+export const testXprinter424bRawPrintBodyScalePercentMin = 70;
+export const testXprinter424bRawPrintBodyScalePercentMax = 130;
+
+export const testXprinter424bRawPrintBodyQueueNameMax = 120;
+
+export const testXprinter424bRawPrintBodyPagesMax = 5;
+
+
+
+export const TestXprinter424bRawPrintBody = zod.object({
+  "dpi": zod.union([zod.literal(203),zod.literal(300)]).optional(),
+  "scalePercent": zod.int().min(testXprinter424bRawPrintBodyScalePercentMin).max(testXprinter424bRawPrintBodyScalePercentMax).optional(),
+  "queueName": zod.string().max(testXprinter424bRawPrintBodyQueueNameMax).optional(),
+  "pages": zod.int().min(1).max(testXprinter424bRawPrintBodyPagesMax).optional()
+})
+
+export const testXprinter424bRawPrintResponseScalePercentMin = 70;
+export const testXprinter424bRawPrintResponseScalePercentMax = 130;
+
+export const testXprinter424bRawPrintResponsePagesSentMin = 0;
+
+
+
+export const TestXprinter424bRawPrintResponse = zod.object({
+  "state": zod.enum(['submitted', 'local-required', 'not-installed', 'failed', 'uncertain']),
+  "message": zod.string(),
+  "dpi": zod.union([zod.literal(203),zod.literal(300)]),
+  "scalePercent": zod.int().min(testXprinter424bRawPrintResponseScalePercentMin).max(testXprinter424bRawPrintResponseScalePercentMax),
+  "pagesSent": zod.int().min(testXprinter424bRawPrintResponsePagesSentMin),
+  "queueName": zod.string().optional()
+})
+
+
 export const GetPendingAutoTagsResponseItem = zod.object({
   "id": zod.string(),
   "orderId": zod.string(),
@@ -3373,6 +3416,11 @@ export const saveSettingsBodyVideosPricingMax = 1000;
 export const saveSettingsBodyVideosSneakersMax = 1000;
 
 export const saveSettingsBodyVideosWaitingMax = 1000;
+
+export const saveSettingsBodyXprinter424bScalePercentMin = 70;
+export const saveSettingsBodyXprinter424bScalePercentMax = 130;
+
+export const saveSettingsBodyXprinter424bQueueNameMax = 120;
 
 export const saveSettingsBodyIntakePhotoPathMax = 250;
 
@@ -3469,7 +3517,12 @@ export const SaveSettingsBody = zod.object({
   "sneakers": zod.string().max(saveSettingsBodyVideosSneakersMax).optional(),
   "waiting": zod.string().max(saveSettingsBodyVideosWaitingMax).optional()
 }).optional(),
-  "labelPrinter": zod.enum(['TSC', 'Xprinter XP-TT374B']).optional(),
+  "labelPrinter": zod.enum(['TSC', 'Xprinter XP-TT374B', 'Xprinter XP-424B']).optional(),
+  "xprinter424bTransport": zod.enum(['windows-spooler', 'raw-tspl']).optional().describe('Xprinter XP-424B 전용 전송 방식(기본 windows-spooler, 수동 테스트 성공 후 저장 시에만 raw-tspl 고정)'),
+  "xprinter424bAutoFallback": zod.boolean().optional().describe('Xprinter XP-424B 자동 전환 여부(기본 false=OFF)'),
+  "xprinter424bDpi": zod.union([zod.literal(203),zod.literal(300)]).optional().describe('Xprinter XP-424B 전용 DPI(434B 300 DPI와 분리)'),
+  "xprinter424bScalePercent": zod.int().min(saveSettingsBodyXprinter424bScalePercentMin).max(saveSettingsBodyXprinter424bScalePercentMax).optional().describe('Xprinter XP-424B 전용 배율 보정(%)'),
+  "xprinter424bQueueName": zod.string().max(saveSettingsBodyXprinter424bQueueNameMax).optional().describe('Xprinter XP-424B 전용 Windows 프린터 큐 이름(선택)'),
   "tagMode": zod.enum(['document', 'print-dialog']).optional(),
   "captureZoomStep": zod.union([zod.literal(0.25),zod.literal(0.5),zod.literal(1)]).optional(),
   "captureZoomKey": zod.enum(['F6', 'F11']).optional(),
@@ -3550,6 +3603,11 @@ export const saveSettingsResponseVideosPricingMax = 1000;
 export const saveSettingsResponseVideosSneakersMax = 1000;
 
 export const saveSettingsResponseVideosWaitingMax = 1000;
+
+export const saveSettingsResponseXprinter424bScalePercentMin = 70;
+export const saveSettingsResponseXprinter424bScalePercentMax = 130;
+
+export const saveSettingsResponseXprinter424bQueueNameMax = 120;
 
 export const saveSettingsResponseIntakePhotoPathMax = 250;
 
@@ -3647,7 +3705,12 @@ export const SaveSettingsResponse = zod.object({
   "sneakers": zod.string().max(saveSettingsResponseVideosSneakersMax).optional(),
   "waiting": zod.string().max(saveSettingsResponseVideosWaitingMax).optional()
 }).optional(),
-  "labelPrinter": zod.enum(['TSC', 'Xprinter XP-TT374B']).optional(),
+  "labelPrinter": zod.enum(['TSC', 'Xprinter XP-TT374B', 'Xprinter XP-424B']).optional(),
+  "xprinter424bTransport": zod.enum(['windows-spooler', 'raw-tspl']).optional().describe('Xprinter XP-424B 전용 전송 방식(기본 windows-spooler, 수동 테스트 성공 후 저장 시에만 raw-tspl 고정)'),
+  "xprinter424bAutoFallback": zod.boolean().optional().describe('Xprinter XP-424B 자동 전환 여부(기본 false=OFF)'),
+  "xprinter424bDpi": zod.union([zod.literal(203),zod.literal(300)]).optional().describe('Xprinter XP-424B 전용 DPI(434B 300 DPI와 분리)'),
+  "xprinter424bScalePercent": zod.int().min(saveSettingsResponseXprinter424bScalePercentMin).max(saveSettingsResponseXprinter424bScalePercentMax).optional().describe('Xprinter XP-424B 전용 배율 보정(%)'),
+  "xprinter424bQueueName": zod.string().max(saveSettingsResponseXprinter424bQueueNameMax).optional().describe('Xprinter XP-424B 전용 Windows 프린터 큐 이름(선택)'),
   "tagMode": zod.enum(['document', 'print-dialog']).optional(),
   "captureZoomStep": zod.union([zod.literal(0.25),zod.literal(0.5),zod.literal(1)]).optional(),
   "captureZoomKey": zod.enum(['F6', 'F11']).optional(),
@@ -4329,6 +4392,20 @@ export const ExportLocalContactsVcfResponse = zod.object({
   "opened": zod.boolean(),
   "filename": zod.string().optional(),
   "path": zod.string().optional()
+})
+
+
+export const openLocalContactsVcfFolderBodyFilenameMax = 120;
+
+
+
+export const OpenLocalContactsVcfFolderBody = zod.object({
+  "filename": zod.string().max(openLocalContactsVcfFolderBodyFilenameMax).optional()
+})
+
+export const OpenLocalContactsVcfFolderResponse = zod.object({
+  "opened": zod.boolean(),
+  "message": zod.string()
 })
 
 

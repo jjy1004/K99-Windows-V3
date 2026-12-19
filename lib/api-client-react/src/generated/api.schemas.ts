@@ -1166,6 +1166,16 @@ export interface ContactVcfResult {
   path?: string;
 }
 
+export interface ContactVcfFolderOpenInput {
+  /** @maxLength 120 */
+  filename?: string;
+}
+
+export interface ContactVcfFolderOpenResult {
+  opened: boolean;
+  message: string;
+}
+
 export interface AnnotationInput {
   /** @maxItems 100 */
   annotations: PhotoAnnotation[];
@@ -1830,6 +1840,63 @@ export interface SilentTagResult {
   message: string;
 }
 
+export type Xprinter424bRawTestInputDpi = typeof Xprinter424bRawTestInputDpi[keyof typeof Xprinter424bRawTestInputDpi];
+
+
+export const Xprinter424bRawTestInputDpi = {
+  NUMBER_203: 203,
+  NUMBER_300: 300,
+} as const;
+
+export interface Xprinter424bRawTestInput {
+  dpi?: Xprinter424bRawTestInputDpi;
+  /**
+     * @minimum 70
+     * @maximum 130
+     */
+  scalePercent?: number;
+  /** @maxLength 120 */
+  queueName?: string;
+  /**
+     * @minimum 1
+     * @maximum 5
+     */
+  pages?: number;
+}
+
+export type Xprinter424bRawTestResultState = typeof Xprinter424bRawTestResultState[keyof typeof Xprinter424bRawTestResultState];
+
+
+export const Xprinter424bRawTestResultState = {
+  submitted: 'submitted',
+  'local-required': 'local-required',
+  'not-installed': 'not-installed',
+  failed: 'failed',
+  uncertain: 'uncertain',
+} as const;
+
+export type Xprinter424bRawTestResultDpi = typeof Xprinter424bRawTestResultDpi[keyof typeof Xprinter424bRawTestResultDpi];
+
+
+export const Xprinter424bRawTestResultDpi = {
+  NUMBER_203: 203,
+  NUMBER_300: 300,
+} as const;
+
+export interface Xprinter424bRawTestResult {
+  state: Xprinter424bRawTestResultState;
+  message: string;
+  dpi: Xprinter424bRawTestResultDpi;
+  /**
+     * @minimum 70
+     * @maximum 130
+     */
+  scalePercent: number;
+  /** @minimum 0 */
+  pagesSent: number;
+  queueName?: string;
+}
+
 export interface AutoTagClaim {
   claimed: boolean;
   html?: string;
@@ -1861,6 +1928,29 @@ export type StoreSettingsLabelPrinter = typeof StoreSettingsLabelPrinter[keyof t
 export const StoreSettingsLabelPrinter = {
   TSC: 'TSC',
   'Xprinter_XP-TT374B': 'Xprinter XP-TT374B',
+  'Xprinter_XP-424B': 'Xprinter XP-424B',
+} as const;
+
+/**
+ * Xprinter XP-424B 전용 전송 방식(기본 windows-spooler, 수동 테스트 성공 후 저장 시에만 raw-tspl 고정)
+ */
+export type StoreSettingsXprinter424bTransport = typeof StoreSettingsXprinter424bTransport[keyof typeof StoreSettingsXprinter424bTransport];
+
+
+export const StoreSettingsXprinter424bTransport = {
+  'windows-spooler': 'windows-spooler',
+  'raw-tspl': 'raw-tspl',
+} as const;
+
+/**
+ * Xprinter XP-424B 전용 DPI(434B 300 DPI와 분리)
+ */
+export type StoreSettingsXprinter424bDpi = typeof StoreSettingsXprinter424bDpi[keyof typeof StoreSettingsXprinter424bDpi];
+
+
+export const StoreSettingsXprinter424bDpi = {
+  NUMBER_203: 203,
+  NUMBER_300: 300,
 } as const;
 
 export type StoreSettingsTagMode = typeof StoreSettingsTagMode[keyof typeof StoreSettingsTagMode];
@@ -2003,6 +2093,23 @@ export interface StoreSettings {
   kakaoExecutablePath?: string;
   videos?: VideoSettings;
   labelPrinter?: StoreSettingsLabelPrinter;
+  /** Xprinter XP-424B 전용 전송 방식(기본 windows-spooler, 수동 테스트 성공 후 저장 시에만 raw-tspl 고정) */
+  xprinter424bTransport?: StoreSettingsXprinter424bTransport;
+  /** Xprinter XP-424B 자동 전환 여부(기본 false=OFF) */
+  xprinter424bAutoFallback?: boolean;
+  /** Xprinter XP-424B 전용 DPI(434B 300 DPI와 분리) */
+  xprinter424bDpi?: StoreSettingsXprinter424bDpi;
+  /**
+     * Xprinter XP-424B 전용 배율 보정(%)
+     * @minimum 70
+     * @maximum 130
+     */
+  xprinter424bScalePercent?: number;
+  /**
+     * Xprinter XP-424B 전용 Windows 프린터 큐 이름(선택)
+     * @maxLength 120
+     */
+  xprinter424bQueueName?: string;
   tagMode?: StoreSettingsTagMode;
   captureZoomStep?: StoreSettingsCaptureZoomStep;
   captureZoomKey?: StoreSettingsCaptureZoomKey;

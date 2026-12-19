@@ -20,13 +20,13 @@ export const REMOTE_SUPPORT_CONTACT = {
   guide: "아래 [진단 요약 복사]를 누른 뒤 카카오톡 또는 전화로 멈춘 단계 코드를 알려 주시면 바로 도와드립니다.",
 } as const;
 
-/** 5대 표준 폴더 명세 (P1 매장 기본 폴더) */
+/** 5대 표준 폴더 명세 (P1 매장 기본 폴더 — 기존 02_세탁전후사진은 보존, 영상 표준은 02_모니터 영상) */
 export const STANDARD_FOLDER_SPECS = [
-  { key: "intakePhotos", folderName: "1. 세탁 접수 사진", label: "1. 세탁 접수 사진" },
-  { key: "comparisonPhotos", folderName: "2. 세탁 전후 사진", label: "2. 세탁 전후 사진" },
-  { key: "storeVideos", folderName: "3. 영상 정보", label: "3. 영상 정보" },
-  { key: "dataBackups", folderName: "4. 백업 정보", label: "4. 백업 정보" },
-  { key: "etc", folderName: "5. 기타", label: "5. 기타" },
+  { key: "intakePhotos", folderName: "01_접수사진", label: "01_접수사진" },
+  { key: "comparisonPhotos", folderName: "02_세탁전후사진", label: "02_세탁전후사진" },
+  { key: "storeVideos", folderName: "02_모니터 영상", label: "02_모니터 영상" },
+  { key: "dataBackups", folderName: "04_백업", label: "04_백업" },
+  { key: "etc", folderName: "05_기타", label: "05_기타" },
 ] as const;
 
 /** 기초 진단 8문 8답 응답 값 */

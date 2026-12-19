@@ -119,18 +119,18 @@ export function Shell({ children }: { children: ReactNode }) {
             <span className="text-[15px] font-semibold break-words [overflow-wrap:anywhere]">{s?.storeName ?? "과천 명품 세탁"}</span>
             <span className="num text-[11px] text-muted-foreground">스마트 접수 {data?.version ?? "3.1.0"}</span>
           </Link>
-          <div className="ml-auto min-w-0 flex flex-wrap items-center gap-3">
+          <div className="ml-auto min-w-0 flex flex-wrap items-center gap-2">
             <ContactVcfButton compact />
             <button
               type="button"
-              className="chip !h-11 !px-3 !text-sm font-bold shrink-0 inline-flex items-center justify-center gap-1.5"
+              className="chip !h-11 !px-2.5 !text-sm font-bold shrink-0 inline-flex items-center justify-center gap-1"
               title="초기 설정 시작 배너를 아래에 다시 표시합니다 (기존 매장·고객 데이터 유지)"
               aria-label="초기 설정 도우미"
               onClick={openSetupWizardBanner}
               data-testid="button-header-setup-wizard"
             >
-              <Sparkles className="size-4 shrink-0" aria-hidden />
-              <span>초기 설정 도우미</span>
+              <Sparkles className="size-5 shrink-0" aria-hidden />
+              <span className="text-sm leading-[17px] text-center">초기 설정<br />도우미</span>
             </button>
             {data && (
               <div className="hidden md:flex items-center gap-3 text-[11px] text-muted-foreground num">
@@ -171,24 +171,24 @@ export function Shell({ children }: { children: ReactNode }) {
       </header>
       {loc === "/" ? (
         <div className="ki-brandbar border-b" data-testid="bar-intake-brand">
-          <div className="k99-intake-tools-row max-w-[1600px] mx-auto px-4 py-3 flex flex-nowrap items-center gap-2 overflow-x-auto">
-            <div className="k99-intake-brand-title flex shrink-0 items-baseline gap-2 mr-auto min-w-0">
-              <span className="num font-semibold text-[20px] tracking-tight text-primary">K99</span>
-              <span className="text-[18px] font-semibold tracking-tight truncate">스마트 접수 시스템</span>
-              <span className="hidden xl:inline text-[11px] text-muted-foreground whitespace-nowrap">{data?.version ?? "3.1.0"} · {preview ? "시험 데이터 · 매장 DB 미연결" : s?.storeName}</span>
+          <div className="k99-intake-tools-row max-w-[1600px] mx-auto px-3 py-2 flex flex-nowrap items-center gap-1.5 overflow-x-auto">
+            <div className="k99-intake-brand-title flex shrink-0 items-baseline gap-1.5 mr-auto min-w-0">
+              <span className="num font-semibold text-[19px] tracking-tight text-primary">K99</span>
+              <span className="text-[17px] font-semibold tracking-tight truncate">스마트 접수 시스템</span>
+              <span className="hidden 2xl:inline text-[11px] text-muted-foreground whitespace-nowrap">{data?.version ?? "3.1.0"} · {preview ? "시험 데이터 · 매장 DB 미연결" : s?.storeName}</span>
             </div>
-            <div className="k99-intake-tools flex shrink-0 items-center gap-2">
+            <div className="k99-intake-tools flex shrink-0 items-center gap-1.5">
               <ContactVcfButton compact />
               <button
                 type="button"
-                className="chip !h-11 !px-3 !text-sm font-bold shrink-0 inline-flex items-center justify-center gap-1.5"
+                className="chip !h-11 !px-2.5 !text-sm font-bold shrink-0 inline-flex items-center justify-center gap-1"
                 title="초기 설정 시작 배너를 아래에 다시 표시합니다 (기존 매장·고객 데이터 유지)"
                 aria-label="초기 설정 도우미"
                 onClick={openSetupWizardBanner}
                 data-testid="button-header-setup-wizard"
               >
-                <Sparkles className="size-4 shrink-0" aria-hidden />
-                <span>초기 설정 도우미</span>
+                <Sparkles className="size-5 shrink-0" aria-hidden />
+                <span className="text-sm leading-[17px] text-center">초기 설정<br />도우미</span>
               </button>
               {intakeTools.map((e) => (
                 e.label === "나의 세탁 일기" ? <LaundryDiaryButton key={e.label} className="ki-eco" prescriptionUrl={prescriptionLink(s?.prescriptionUrl)} externalUrl={s?.diaryUrl} /> :
