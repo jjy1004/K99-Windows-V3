@@ -260,12 +260,21 @@ export function createOrder(input: { customerId: string; items: LaundryItem[]; s
     return order;
   });
 }
-export function updateOrder(id: string, update: Partial<Pick<Order, "items" | "status" | "paymentMethod" | "note" | "delivery">> & { customerNote?: string; archived?: boolean; inspectionError?: boolean; settleVoucher?: boolean },
+export function updateOrder(id: string, update: Partial<Pick<Order, "customerId" | "items" | "status" | "paymentMethod" | "note" | "delivery">> & { customerNote?: string; archived?: boolean; inspectionError?: boolean; settleVoucher?: boolean },
   beforeConfirmation?: (state: PreviewState, order: Order) => void | false) {
   return transaction(state => {
     const order = findOrder(state, id);
     if (beforeConfirmation?.(state, order) === false) return order;
     const previousStatus = order.status;
+    if (update.customerId && update.customerId !== order.customerId) {
+      if (previousStatus !== "draft") throw fail("확정된 접수의 고객은 변경할 수 없습니다.", 409);
+      if (order.voucherDraftPaid) throw fail("정액권이 이미 차감된 가접수는 고객을 변경할 수 없습니다.", 409);
+      if (order.photos.length > 0) throw fail("사진이 저장된 가접수는 기존 사진 폴더 보존을 위해 고객을 변경할 수 없습니다.", 409);
+      const nextCustomer = findCustomer(state, update.customerId);
+      order.customerId = nextCustomer.id;
+      order.customerName = nextCustomer.name;
+      order.customerPhone = nextCustomer.phone;
+    }
     const nextPayment = update.paymentMethod ?? order.paymentMethod;
     if (update.settleVoucher && ((update.status ?? order.status) !== "draft" || nextPayment !== "voucher"))
       throw fail("가접수의 정액권 사용만 별도로 확인할 수 있습니다.", 409);

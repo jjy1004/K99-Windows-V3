@@ -10,6 +10,11 @@ import type { OrderUpdatePaymentMethod } from './orderUpdatePaymentMethod';
 import type { OrderUpdateStatus } from './orderUpdateStatus';
 
 export interface OrderUpdate {
+  /**
+     * 가접수(draft) 전용 고객 변경(정액권 차감·사진 연결 전 상태만 허용)
+     * @minLength 1
+     */
+  customerId?: string;
   status?: OrderUpdateStatus;
   paymentMethod?: OrderUpdatePaymentMethod;
   /** @minItems 1 */

@@ -130,6 +130,45 @@
     .k99-intake [data-testid="button-capture"] {
       background:hsl(var(--dh-green)) !important; color:hsl(44 60% 97%) !important; border:3px solid hsl(var(--dh-ink)) !important;
     }
+    /* 선불(초록) · 후불/미수(스카이 블루) 대형 세그먼트: 아래 3열 도구 버튼보다 높은 위계 */
+    .k99-intake .ki-seg-prepaid-green {
+      min-height:60px !important; font-size:18px !important; font-weight:800 !important;
+      background:#DCFCE7 !important; color:#14532D !important; border:2px solid #15803D !important;
+    }
+    .k99-intake .ki-seg-prepaid-green[data-on="true"] {
+      background:#15803D !important; color:#FFFFFF !important; border-color:#14532D !important;
+      box-shadow:0 3px 0 #14532D, inset 0 0 0 2px #BBF7D0 !important;
+    }
+    .k99-intake .ki-seg-prepaid-green:focus-visible { outline:3px solid #15803D !important; outline-offset:2px; }
+    .k99-intake .ki-seg-postpaid-blue {
+      min-height:60px !important; font-size:18px !important; font-weight:800 !important;
+      background:#E0F2FE !important; color:#0C4A6E !important; border:2px solid #0284C7 !important;
+    }
+    .k99-intake .ki-seg-postpaid-blue[data-on="true"] {
+      background:#0284C7 !important; color:#FFFFFF !important; border-color:#075985 !important;
+      box-shadow:0 3px 0 #075985, inset 0 0 0 2px #BAE6FD !important;
+    }
+    .k99-intake .ki-seg-postpaid-blue:focus-visible { outline:3px solid #0284C7 !important; outline-offset:2px; }
+    /* 접수 완료 구역 3단 시인성 버튼: 가접수(노랑) · 접수완료(진한 로열 블루) · 최하단 대형 태그발행(빨강) */
+    .k99-intake .ki-btn-draft-yellow {
+      background:#FACC15 !important; color:#1C1917 !important; border:2px solid #854D0E !important;
+      font-weight:800 !important; box-shadow:0 2px 0 #854D0E;
+    }
+    .k99-intake .ki-btn-draft-yellow:hover:not(:disabled) { background:#EAB308 !important; }
+    .k99-intake .ki-btn-draft-yellow:focus-visible { outline:3px solid #854D0E !important; outline-offset:2px; }
+    .k99-intake .ki-btn-received-blue {
+      background:#1D4ED8 !important; color:#FFFFFF !important; border:2px solid #1E3A8A !important;
+      font-weight:800 !important; box-shadow:0 3px 0 #1E3A8A;
+    }
+    .k99-intake .ki-btn-received-blue:hover:not(:disabled) { background:#1E40AF !important; }
+    .k99-intake .ki-btn-received-blue:focus-visible { outline:3px solid #1E3A8A !important; outline-offset:2px; }
+    .k99-intake .ki-btn-tag-red {
+      background:#DC2626 !important; color:#FFFFFF !important; border:3px solid #7F1D1D !important;
+      min-height:66px !important; font-size:21px !important; font-weight:900 !important;
+      box-shadow:0 4px 0 #7F1D1D;
+    }
+    .k99-intake .ki-btn-tag-red:hover:not(:disabled) { background:#B91C1C !important; }
+    .k99-intake .ki-btn-tag-red:focus-visible { outline:3px solid #7F1D1D !important; outline-offset:2px; }
 
     /* 공통 화면(접수 외) 버튼 위계 — 메인 영역·일반 모달만, 보호 창 제외 */
     main :is(.chip[data-on="true"], .kg-act-primary, .kg-act-blue) { border-color:hsl(var(--dh-ink)) !important; }

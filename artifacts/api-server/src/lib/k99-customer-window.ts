@@ -1,6 +1,8 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 
+export type CustomerMonitorMode = "auto" | "monitor-1" | "monitor-2";
+
 export type WindowsMonitorBounds = {
   deviceName: string;
   isPrimary: boolean;
@@ -18,6 +20,9 @@ export type WindowsScreensResult = {
   local: boolean;
   screens: WindowsMonitorBounds[];
   secondary: WindowsMonitorBounds | null;
+  selected: WindowsMonitorBounds | null;
+  mode: CustomerMonitorMode;
+  fallbackToPrimary?: boolean;
   reason?: string;
 };
 
@@ -26,8 +31,31 @@ export type WindowsPlaceResult = {
   placed: boolean;
   monitor: WindowsMonitorBounds | null;
   rect?: { left: number; top: number; width: number; height: number };
+  mode?: CustomerMonitorMode;
+  fallbackToPrimary?: boolean;
   reason?: string;
 };
+
+export function normalizeCustomerMonitorMode(raw: unknown): CustomerMonitorMode {
+  if (raw === "monitor-1" || raw === "monitor-2" || raw === "auto") return raw;
+  return "auto";
+}
+
+function displayOrdinal(deviceName: string): number {
+  const m = /(\d+)$/.exec(deviceName || "");
+  return m ? Number(m[1]) : Number.MAX_SAFE_INTEGER;
+}
+
+/** Windows 디스플레이 목록을 DISPLAY1 → DISPLAY2 순번 기준으로 일관 정렬한다. */
+export function sortWindowsMonitors(screens: WindowsMonitorBounds[]): WindowsMonitorBounds[] {
+  return [...screens].sort((a, b) => {
+    const oa = displayOrdinal(a.deviceName);
+    const ob = displayOrdinal(b.deviceName);
+    if (oa !== ob) return oa - ob;
+    if (a.isPrimary !== b.isPrimary) return a.isPrimary ? -1 : 1;
+    return (a.deviceName || "").localeCompare(b.deviceName || "");
+  });
+}
 
 // 요청에서 실행 경로나 명령을 받지 않는다. Windows 디스플레이 정보 조회와 고객화면 브라우저 창 위치 이동만 수행한다.
 export const LIST_WINDOWS_SCREENS_SCRIPT = String.raw`
@@ -74,7 +102,8 @@ foreach ($s in [System.Windows.Forms.Screen]::AllScreens) {
 export const PLACE_CUSTOMER_WINDOW_SCRIPT = String.raw`
 param(
   [string]$TitleMarker = '고객화면',
-  [int]$Maximize = 0
+  [int]$Maximize = 1,
+  [string]$Mode = 'auto'
 )
 $ErrorActionPreference = 'Stop'
 $sessionId = [System.Diagnostics.Process]::GetCurrentProcess().SessionId
@@ -136,17 +165,34 @@ try {
   try { [void][K99.CustomerWin.Native]::SetProcessDPIAware() } catch {}
 }
 
-$all = [System.Windows.Forms.Screen]::AllScreens
-$secondary = $all | Where-Object { -not $_.Primary } | Select-Object -First 1
-if (-not $secondary) {
-  [pscustomobject]@{ placed=$false; reason='no-secondary-monitor'; monitor=$null } | ConvertTo-Json -Compress -Depth 4
+$all = @([System.Windows.Forms.Screen]::AllScreens | Sort-Object {
+  if ($_.DeviceName -match '(\d+)$') { [int]$Matches[1] } else { 999 }
+}, { -not $_.Primary })
+
+$target = $null
+$fallbackToPrimary = $false
+if ($Mode -eq 'monitor-1' -and $all.Count -ge 1) {
+  $target = $all[0]
+} elseif ($Mode -eq 'monitor-2') {
+  if ($all.Count -ge 2) {
+    $target = $all[1]
+  } elseif ($all.Count -ge 1) {
+    $target = $all[0]
+    $fallbackToPrimary = $true
+  }
+} else {
+  $target = $all | Where-Object { -not $_.Primary } | Select-Object -First 1
+}
+
+if (-not $target) {
+  [pscustomobject]@{ placed=$false; reason='no-secondary-monitor'; monitor=$null; fallbackToPrimary=$true } | ConvertTo-Json -Compress -Depth 4
   exit
 }
-$b = $secondary.Bounds
-$w = $secondary.WorkingArea
+$b = $target.Bounds
+$w = $target.WorkingArea
 $monObj = [pscustomobject]@{
-  deviceName = [string]$secondary.DeviceName
-  isPrimary = [bool]$secondary.Primary
+  deviceName = [string]$target.DeviceName
+  isPrimary = [bool]$target.Primary
   left = [int]$b.Left
   top = [int]$b.Top
   width = [int]$b.Width
@@ -164,7 +210,7 @@ for ($i = 0; $i -lt 12; $i++) {
   Start-Sleep -Milliseconds 180
 }
 if ($hwnd -eq [IntPtr]::Zero) {
-  [pscustomobject]@{ placed=$false; reason='window-not-found'; monitor=$monObj } | ConvertTo-Json -Compress -Depth 4
+  [pscustomobject]@{ placed=$false; reason='window-not-found'; monitor=$monObj; fallbackToPrimary=$fallbackToPrimary } | ConvertTo-Json -Compress -Depth 4
   exit
 }
 
@@ -172,7 +218,7 @@ if ($hwnd -eq [IntPtr]::Zero) {
 [void][K99.CustomerWin.Native]::ShowWindow($hwnd, 9)
 Start-Sleep -Milliseconds 60
 
-# 2단계: 먼저 보조 모니터의 좌상단(음수 X 포함)으로 이동(크기 변경 없이 이동 우선)
+# 2단계: 먼저 목표 모니터의 좌상단(음수 X/Y 포함)으로 이동(크기 변경 없이 이동 우선)
 $SWP_NOSIZE = 0x0001
 $SWP_NOZORDER = 0x0004
 $SWP_NOACTIVATE = 0x0010
@@ -180,8 +226,10 @@ $SWP_SHOWWINDOW = 0x0040
 [void][K99.CustomerWin.Native]::SetWindowPos($hwnd, [IntPtr]::Zero, [int]$w.Left, [int]$w.Top, 0, 0, ($SWP_NOSIZE -bor $SWP_NOZORDER -bor $SWP_NOACTIVATE -bor $SWP_SHOWWINDOW))
 Start-Sleep -Milliseconds 60
 
-# 3단계: 보조 모니터 작업 영역 크기로 정확히 배치 (음수 좌표 유지)
+# 3단계: 목표 모니터 작업 영역 크기로 정확히 크기 조절 (음수 좌표 유지)
 $moved = [K99.CustomerWin.Native]::SetWindowPos($hwnd, [IntPtr]::Zero, [int]$w.Left, [int]$w.Top, [int]$w.Width, [int]$w.Height, ($SWP_NOZORDER -bor $SWP_NOACTIVATE -bor $SWP_SHOWWINDOW))
+
+# 4단계: 전체화면 상당 최대화 (SW_MAXIMIZE = 3)
 if ($Maximize -eq 1) {
   Start-Sleep -Milliseconds 60
   [void][K99.CustomerWin.Native]::ShowWindow($hwnd, 3)
@@ -192,6 +240,7 @@ $rect = New-Object K99.CustomerWin.Native+RECT
 [pscustomobject]@{
   placed = [bool]$moved
   monitor = $monObj
+  fallbackToPrimary = [bool]$fallbackToPrimary
   rect = [pscustomobject]@{
     left = [int]$rect.Left
     top = [int]$rect.Top
@@ -205,7 +254,29 @@ const execute = promisify(execFile);
 
 export function pickSecondaryWindowsMonitor(screens: WindowsMonitorBounds[]): WindowsMonitorBounds | null {
   if (!Array.isArray(screens) || screens.length === 0) return null;
-  return screens.find((s) => s.isPrimary === false) ?? null;
+  const sorted = sortWindowsMonitors(screens);
+  return sorted.find((s) => s.isPrimary === false) ?? null;
+}
+
+/**
+ * 매장 설정(auto / monitor-1 / monitor-2)에 따라 목표 모니터를 선택한다.
+ * - auto: 주 모니터(Primary)가 아닌 보조 모니터를 최우선 선택. 없으면 null(단일 모니터).
+ * - monitor-1: 정렬된 1번 모니터 선택.
+ * - monitor-2: 정렬된 2번 모니터 선택. 단일 모니터 PC에서는 예외 없이 1번(주 모니터)으로 안전 폴백.
+ */
+export function selectWindowsMonitor(
+  screens: WindowsMonitorBounds[],
+  mode: CustomerMonitorMode = "auto",
+): { monitor: WindowsMonitorBounds | null; fallbackToPrimary: boolean } {
+  const sorted = sortWindowsMonitors(Array.isArray(screens) ? screens : []);
+  if (sorted.length === 0) return { monitor: null, fallbackToPrimary: false };
+  if (mode === "monitor-1") return { monitor: sorted[0]!, fallbackToPrimary: false };
+  if (mode === "monitor-2") {
+    if (sorted.length >= 2) return { monitor: sorted[1]!, fallbackToPrimary: false };
+    return { monitor: sorted[0]!, fallbackToPrimary: true };
+  }
+  const secondary = sorted.find((s) => s.isPrimary === false) ?? null;
+  return { monitor: secondary, fallbackToPrimary: secondary === null };
 }
 
 async function runPowerShell(script: string, args: string[] = []): Promise<string> {
@@ -234,50 +305,71 @@ function parseJsonLine<T>(raw: string): T {
 export async function listWindowsScreens(
   platform = process.platform as string,
   run: () => Promise<string> = () => runPowerShell(LIST_WINDOWS_SCREENS_SCRIPT),
+  mode: CustomerMonitorMode = "auto",
 ): Promise<WindowsScreensResult> {
+  const safeMode = normalizeCustomerMonitorMode(mode);
   if (platform !== "win32") {
-    return { local: false, screens: [], secondary: null, reason: "non-windows" };
+    return { local: false, screens: [], secondary: null, selected: null, mode: safeMode, reason: "non-windows" };
   }
   try {
     const data = parseJsonLine<{ ok?: boolean; reason?: string; screens?: WindowsMonitorBounds | WindowsMonitorBounds[] }>(await run());
     const rawList = Array.isArray(data.screens) ? data.screens : data.screens ? [data.screens] : [];
-    const screens = rawList.filter((s) => Number.isFinite(s.availLeft) && Number.isFinite(s.availTop));
+    const screens = sortWindowsMonitors(rawList.filter((s) => Number.isFinite(s.availLeft) && Number.isFinite(s.availTop)));
+    const secondary = pickSecondaryWindowsMonitor(screens);
+    const picked = selectWindowsMonitor(screens, safeMode);
     return {
       local: true,
       screens,
-      secondary: pickSecondaryWindowsMonitor(screens),
+      secondary,
+      selected: picked.monitor,
+      mode: safeMode,
+      fallbackToPrimary: picked.fallbackToPrimary,
       reason: data.ok === false ? data.reason : undefined,
     };
   } catch {
-    return { local: true, screens: [], secondary: null, reason: "query-failed" };
+    return { local: true, screens: [], secondary: null, selected: null, mode: safeMode, reason: "query-failed" };
   }
 }
 
 export async function placeCustomerWindowOnSecondaryMonitor(
-  options: { titleMarker?: string; maximize?: boolean } = {},
+  options: { titleMarker?: string; maximize?: boolean; mode?: CustomerMonitorMode } = {},
   platform = process.platform as string,
-  run?: (titleMarker: string, maximize: boolean) => Promise<string>,
+  run?: (titleMarker: string, maximize: boolean, mode: CustomerMonitorMode) => Promise<string>,
 ): Promise<WindowsPlaceResult> {
+  const safeMode = normalizeCustomerMonitorMode(options.mode);
   if (platform !== "win32") {
-    return { local: false, placed: false, monitor: null, reason: "non-windows" };
+    return { local: false, placed: false, monitor: null, mode: safeMode, reason: "non-windows" };
   }
   const rawMarker = (options.titleMarker ?? "고객화면").trim();
   // PowerShell 인자 안전화: 허용된 문자(한글·영문·숫자·공백·하이픈·밑줄)만 통과
   const safeMarker = rawMarker.replace(/[^가-힣a-zA-Z0-9 _-]/g, "").slice(0, 64) || "고객화면";
-  const maximize = options.maximize === true;
-  const invoke = run ?? ((marker, max) => runPowerShell(PLACE_CUSTOMER_WINDOW_SCRIPT, [`-TitleMarker '${marker.replace(/'/g, "''")}'`, `-Maximize ${max ? 1 : 0}`]));
+  const maximize = options.maximize !== false;
+  const invoke =
+    run ??
+    ((marker, max, targetMode) =>
+      runPowerShell(PLACE_CUSTOMER_WINDOW_SCRIPT, [
+        `-TitleMarker '${marker.replace(/'/g, "''")}'`,
+        `-Maximize ${max ? 1 : 0}`,
+        `-Mode '${targetMode}'`,
+      ]));
   try {
-    const data = parseJsonLine<{ placed?: boolean; reason?: string; monitor?: WindowsMonitorBounds | null; rect?: WindowsPlaceResult["rect"] }>(
-      await invoke(safeMarker, maximize),
-    );
+    const data = parseJsonLine<{
+      placed?: boolean;
+      reason?: string;
+      monitor?: WindowsMonitorBounds | null;
+      rect?: WindowsPlaceResult["rect"];
+      fallbackToPrimary?: boolean;
+    }>(await invoke(safeMarker, maximize, safeMode));
     return {
       local: true,
       placed: data.placed === true,
       monitor: data.monitor ?? null,
       rect: data.rect,
+      mode: safeMode,
+      fallbackToPrimary: data.fallbackToPrimary === true,
       reason: data.reason,
     };
   } catch {
-    return { local: true, placed: false, monitor: null, reason: "place-failed" };
+    return { local: true, placed: false, monitor: null, mode: safeMode, reason: "place-failed" };
   }
 }

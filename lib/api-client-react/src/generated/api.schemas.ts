@@ -1684,6 +1684,11 @@ export const OrderUpdatePaymentMethod = {
 } as const;
 
 export interface OrderUpdate {
+  /**
+     * 가접수(draft) 전용 고객 변경(정액권 차감·사진 연결 전 상태만 허용)
+     * @minLength 1
+     */
+  customerId?: string;
   status?: OrderUpdateStatus;
   paymentMethod?: OrderUpdatePaymentMethod;
   /** @minItems 1 */
@@ -1953,6 +1958,18 @@ export const StoreSettingsXprinter424bDpi = {
   NUMBER_300: 300,
 } as const;
 
+/**
+ * 고객 화면 출력 모니터 선택(auto: 보조 모니터 자동 선택, monitor-1: 1번 모니터 고정, monitor-2: 2번 모니터 고정)
+ */
+export type StoreSettingsCustomerMonitorMode = typeof StoreSettingsCustomerMonitorMode[keyof typeof StoreSettingsCustomerMonitorMode];
+
+
+export const StoreSettingsCustomerMonitorMode = {
+  auto: 'auto',
+  'monitor-1': 'monitor-1',
+  'monitor-2': 'monitor-2',
+} as const;
+
 export type StoreSettingsTagMode = typeof StoreSettingsTagMode[keyof typeof StoreSettingsTagMode];
 
 
@@ -2110,6 +2127,8 @@ export interface StoreSettings {
      * @maxLength 120
      */
   xprinter424bQueueName?: string;
+  /** 고객 화면 출력 모니터 선택(auto: 보조 모니터 자동 선택, monitor-1: 1번 모니터 고정, monitor-2: 2번 모니터 고정) */
+  customerMonitorMode?: StoreSettingsCustomerMonitorMode;
   tagMode?: StoreSettingsTagMode;
   captureZoomStep?: StoreSettingsCaptureZoomStep;
   captureZoomKey?: StoreSettingsCaptureZoomKey;

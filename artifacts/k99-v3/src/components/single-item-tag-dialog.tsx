@@ -49,10 +49,10 @@ export function SingleItemTagDialog({ initial, onUpdated, onComplete, onClose }:
       throw new Error("현재 발행·검수 처리할 수 없는 접수입니다. 접수 상태를 다시 확인해 주세요.");
     return { workspace, current };
   };
-  const transfer = async () => {
+  const transfer = async (prefetchedStatus?: Awaited<ReturnType<typeof getCaptureCompletion>>) => {
     const { current } = await currentOrder();
     adopt(current);
-    const status = await getCaptureCompletion(initial.id);
+    const status = prefetchedStatus ?? await getCaptureCompletion(initial.id);
     if (!status.allIssued) throw new Error("전체 품목·수량의 태그 발행을 먼저 확인해 주세요. 접수는 그대로 유지했습니다.");
     const saved = await completeCaptureIntake(initial.id, { source: "tag-button", expectedOrderStamp: status.orderStamp });
     const latest = await getWorkspace(); client.setQueryData(getGetWorkspaceQueryKey(), latest);
@@ -76,7 +76,34 @@ export function SingleItemTagDialog({ initial, onUpdated, onComplete, onClose }:
       const printed = await print.mutateAsync({ id: saved.id, itemId: selected, data: { silent: true, pages, itemStamp: tagItemStamp(saved.items.find(i => i.id === selected)!), unitIndex } });
       if (!["submitted", "already-submitted"].includes(printed.state)) throw new Error(printed.message);
       setTouched({ material: false, color: false });
-      setNotice(`${unitIndex}번 태그를 확인했습니다. 전체 발행 뒤 아래 「접수 완료」를 눌러 주세요.`);
+      // 인쇄 성공 확인 후 서버의 전체 발행 상태를 검증하고, 전량 발행이 끝났으면 기존 보안 가드(completeCaptureIntake)를 거쳐 자동 접수 완료·세탁 검수 이관
+      const status = await getCaptureCompletion(saved.id);
+      if (status.allIssued) {
+        try {
+          await transfer(status);
+          return;
+        } catch (transferError) {
+          setError(`${errMsg(transferError)} · 태그 출력 기록은 유지되었으며 아래 「접수 완료」 버튼으로 다시 시도할 수 있습니다.`);
+          return;
+        }
+      }
+      const nextUnits = status.tagUnits ?? [];
+      const nextSameItem = nextUnits.find(u => u.itemId === selected && u.state === "available");
+      if (nextSameItem) {
+        setUnitIndex(nextSameItem.unitIndex);
+      } else {
+        const nextOther = nextUnits.find(u => u.state === "available");
+        if (nextOther) {
+          const nextItem = saved.items.find(i => i.id === nextOther.itemId);
+          setSelected(nextOther.itemId);
+          setUnitIndex(nextOther.unitIndex);
+          if (nextItem) {
+            const opts = tagItemOptions(nextItem);
+            setMaterial(opts.material); setColor(opts.color);
+          }
+        }
+      }
+      setNotice(`${unitIndex}번 태그를 발행했습니다. 남은 수량 발행을 마치면 자동으로 접수 완료·세탁 검수로 이관됩니다.`);
     } catch (e) { setError(errMsg(e)); }
     finally { void completion.refetch(); lock.current = false; setBusy(false); }
   };

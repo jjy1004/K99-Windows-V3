@@ -2,7 +2,15 @@ import { useEffect } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { getGetMonitorVideoLibraryQueryKey, useGetMonitorVideoLibrary, type StoreSettings, type MonitorVideoLibrary } from "@workspace/api-client-react";
 import { safeHttps, uid } from "@/lib/k99";
-export { enlargeCustomerWindow, openCustomerDisplayWindow, primeCustomerScreen, CUSTOMER_WINDOW_NOTICE } from "./customer-window";
+export {
+  enlargeCustomerWindow,
+  openCustomerDisplayWindow,
+  primeCustomerScreen,
+  setCustomerMonitorMode,
+  getCustomerMonitorMode,
+  CUSTOMER_WINDOW_NOTICE,
+  type CustomerMonitorMode,
+} from "./customer-window";
 import { openCustomerDisplayWindow } from "./customer-window";
 import { monitorVideoAudio } from "./monitor-video-audio";
 

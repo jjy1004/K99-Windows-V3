@@ -10,6 +10,7 @@ import type { MessageSettings } from './messageSettings';
 import type { StoreSettingsCaptureNextKey } from './storeSettingsCaptureNextKey';
 import type { StoreSettingsCaptureZoomKey } from './storeSettingsCaptureZoomKey';
 import type { StoreSettingsCaptureZoomStep } from './storeSettingsCaptureZoomStep';
+import type { StoreSettingsCustomerMonitorMode } from './storeSettingsCustomerMonitorMode';
 import type { StoreSettingsFootswitchKey } from './storeSettingsFootswitchKey';
 import type { StoreSettingsLabelPrinter } from './storeSettingsLabelPrinter';
 import type { StoreSettingsLaundryTagMode } from './storeSettingsLaundryTagMode';
@@ -83,6 +84,8 @@ export interface StoreSettings {
      * @maxLength 120
      */
   xprinter424bQueueName?: string;
+  /** 고객 화면 출력 모니터 선택(auto: 보조 모니터 자동 선택, monitor-1: 1번 모니터 고정, monitor-2: 2번 모니터 고정) */
+  customerMonitorMode?: StoreSettingsCustomerMonitorMode;
   tagMode?: StoreSettingsTagMode;
   captureZoomStep?: StoreSettingsCaptureZoomStep;
   captureZoomKey?: StoreSettingsCaptureZoomKey;

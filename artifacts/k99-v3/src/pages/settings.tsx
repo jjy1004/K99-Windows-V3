@@ -18,7 +18,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useRefresh, useWorkspace } from "@/hooks/use-k99";
 import { LoadState, PageTitle } from "@/components/shell";
 import { errMsg, fmtDate, safeHttps } from "@/lib/k99";
-import { VIDEO_LIST, type VideoKey } from "@/lib/customer-display";
+import { VIDEO_LIST, setCustomerMonitorMode, primeCustomerScreen, type VideoKey, type CustomerMonitorMode } from "@/lib/customer-display";
 import { IriunPhoneGuide } from "@/components/iriun-phone-guide";
 import { ShopPhoneGuide } from "@/components/shop-phone-guide";
 import { ContactVcfButton, VCF_GUIDE } from "@/components/contact-vcf-button";
@@ -629,6 +629,30 @@ function StoreSec({ f, set, setF, busy }: SecP & { setF: React.Dispatch<React.Se
         </div>
       </Block>
       <Block n={3} title="고객화면 영상 연결">
+        <div className="rounded-md border bg-muted/20 p-3 mb-3 space-y-2" data-testid="panel-customer-monitor-mode">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <label className="label">고객 화면 출력 모니터</label>
+              <p className="text-[11px] text-muted-foreground mt-0.5">기본값은 확장 모드에서 주 모니터가 아닌 보조 모니터를 자동 선택합니다. 주/보조 모니터가 반대로 잡힌 PC에서만 1번 또는 2번을 고정 선택하세요. 단일 모니터 PC에서는 주 모니터로 안전 폴백됩니다.</p>
+            </div>
+          </div>
+          <Chips
+            id="customer-monitor-mode"
+            disabled={busy}
+            value={(f.customerMonitorMode ?? "auto") as CustomerMonitorMode}
+            onChange={(v) => {
+              const mode = v as CustomerMonitorMode;
+              set("customerMonitorMode", mode);
+              setCustomerMonitorMode(mode);
+              void primeCustomerScreen();
+            }}
+            opts={[
+              { v: "auto", l: "자동 (보조 모니터 권장)" },
+              { v: "monitor-1", l: "1번 모니터 고정" },
+              { v: "monitor-2", l: "2번 모니터 고정" },
+            ]}
+          />
+        </div>
         <Hint>접수 화면의 영상 버튼이 고객 전용 창에 띄우는 주소입니다. 영상 파일(mp4·webm)은 창 안에서 재생하고, YouTube·Vimeo는 외부 플레이어로 표시하며, 그 밖의 주소는 원문 링크만 안내합니다.</Hint>
         <div className="grid gap-3 sm:grid-cols-2">
           {VIDEO_LIST.map((v) => { const val = f.videos?.[v.key] ?? ""; const ok = !val.trim() || !!safeHttps(val); const fb = v.key === "waiting" && !val.trim() && !!f.videoUrl?.trim(); return (

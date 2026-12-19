@@ -1763,6 +1763,7 @@ components:
     OrderUpdate:
       type: object
       properties:
+        customerId: { type: string, minLength: 1, description: "가접수(draft) 전용 고객 변경(정액권 차감·사진 연결 전 상태만 허용)" }
         status: { type: string, enum: [draft, received, washing, ready, delivered] }
         paymentMethod: { type: string, enum: [card, cash, transfer, voucher, unpaid] }
         items:
@@ -1998,6 +1999,7 @@ components:
         xprinter424bDpi: { type: integer, enum: [203, 300], description: "Xprinter XP-424B 전용 DPI(434B 300 DPI와 분리)" }
         xprinter424bScalePercent: { type: integer, minimum: 70, maximum: 130, description: "Xprinter XP-424B 전용 배율 보정(%)" }
         xprinter424bQueueName: { type: string, maxLength: 120, description: "Xprinter XP-424B 전용 Windows 프린터 큐 이름(선택)" }
+        customerMonitorMode: { type: string, enum: [auto, monitor-1, monitor-2], description: "고객 화면 출력 모니터 선택(auto: 보조 모니터 자동 선택, monitor-1: 1번 모니터 고정, monitor-2: 2번 모니터 고정)" }
         tagMode: { type: string, enum: [document, print-dialog] }
         captureZoomStep: { type: number, enum: [0.25, 0.5, 1] }
         captureZoomKey: { type: string, enum: [F6, F11] }

@@ -178,6 +178,7 @@ export * from './storeSettings';
 export * from './storeSettingsCaptureNextKey';
 export * from './storeSettingsCaptureZoomKey';
 export * from './storeSettingsCaptureZoomStep';
+export * from './storeSettingsCustomerMonitorMode';
 export * from './storeSettingsFootswitchKey';
 export * from './storeSettingsLabelPrinter';
 export * from './storeSettingsLaundryTagMode';

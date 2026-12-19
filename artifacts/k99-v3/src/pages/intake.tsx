@@ -32,7 +32,7 @@ import { VoucherCertificateDialog } from "@/components/voucher-certificate-dialo
 import { catalogGroups } from "@/lib/catalog-groups";
 import { CaptureSetupDialog, CaptureStudio, type CaptureTarget } from "@/components/capture";
 import { PAY_LABEL, STATUS_LABEL, STATUS_TONE, errMsg, fmtDate, fmtPhone, last4, receiptHtml, uid, won, download } from "@/lib/k99";
-import { DISPLAY_CHANNEL, VIDEO_LIST, CUSTOMER_VIDEO_REQUEST, CUSTOMER_PROGRAM_REQUEST, CUSTOMER_PROGRAM_CLOSE_REQUEST, CUSTOMER_WINDOW_NOTICE, adoptCustomerVideoWindow, enlargeCustomerWindow, openCustomerDisplayWindow, primeCustomerScreen, displayUrl, videoSource, useMonitorVideos, monitorVideoTitle, type CustomerProgramRequest, type CustomerVideoRequest, type DisplayMsg, type DisplayPayload, type VideoKey } from "@/lib/customer-display";
+import { DISPLAY_CHANNEL, VIDEO_LIST, CUSTOMER_VIDEO_REQUEST, CUSTOMER_PROGRAM_REQUEST, CUSTOMER_PROGRAM_CLOSE_REQUEST, CUSTOMER_WINDOW_NOTICE, adoptCustomerVideoWindow, enlargeCustomerWindow, openCustomerDisplayWindow, primeCustomerScreen, setCustomerMonitorMode, displayUrl, videoSource, useMonitorVideos, monitorVideoTitle, type CustomerProgramRequest, type CustomerVideoRequest, type DisplayMsg, type DisplayPayload, type VideoKey } from "@/lib/customer-display";
 import { CustomerCommonNote, type CommonNoteState } from "@/components/customer-common-note";
 import { CustomerIntakeLookupDialog } from "@/components/customer-intake-lookup-dialog";
 import { CustomerPendingDetails } from "@/components/customer-pending-details";
@@ -156,6 +156,7 @@ function Intake({ ws, unavailable = false }: { ws: Workspace; unavailable?: bool
   const recoveringRef = useRef(false);
   const requestIdRef = useRef<string | null>(null);
   const autoDraftRequest = useRef<{ name: string; phone: string; itemId: string } | null>(null);
+  const lastAutoDraftKeyRef = useRef<string>("");
   const [locked, setLocked] = useState(false);
   const baseline = useRef("");
   const [resetVersion, setResetVersion] = useState(0);
@@ -380,6 +381,11 @@ function Intake({ ws, unavailable = false }: { ws: Workspace; unavailable?: bool
     };
   }, []);
 
+  useEffect(() => {
+    setCustomerMonitorMode(ws.settings.customerMonitorMode ?? "auto");
+    void primeCustomerScreen();
+  }, [ws.settings.customerMonitorMode]);
+
   // ---------- 상태 전환 ----------
   const blockBusy = () => { if (busy) { toast({ title: "저장 중입니다", description: "저장이 끝난 뒤 다시 시도하세요." }); return true; } return false; };
   const confirmDiscard = (what: string) => !dirty || window.confirm(`저장하지 않은 변경이 있습니다. ${what} 변경 내용을 버릴까요?\n(저장된 가접수는 삭제되지 않습니다)`);
@@ -400,11 +406,24 @@ function Intake({ ws, unavailable = false }: { ws: Workspace; unavailable?: bool
     composing.current = false;
     requestIdRef.current = null;
     autoDraftRequest.current = null;
+    lastAutoDraftKeyRef.current = "";
     baseline.current = snapshot(null, [], "card", "", false);
     publish({ mode: "order", items: [], general: 0, premium: 0, total: 0 });
   };
   const newIntake = () => {
-    if (blockBusy()) return;
+    if (blockBusy() || lockRef.current) return;
+    if (composing.current) { toast({ title: "한글 입력을 확정한 뒤 새 접수를 시작해 주세요" }); return; }
+    // 고객과 품목이 입력된 상태에서 미저장 변경이 있으면 유실 없이 자동 가접수 저장 후 새 접수 시작
+    const hasIdentifiableCustomer = !!(customer && !hasPendingCustomerLookup(customer, lookupDrafts)) || !!newCustomerInput;
+    const canAutoSaveBeforeNew = dirty && items.length > 0 && hasIdentifiableCustomer
+      && !free.name.trim() && !free.price.trim() && !commonNoteState.dirty;
+    if (canAutoSaveBeforeNew) {
+      submit("draft", () => {
+        clearAll();
+        toast({ title: "기존 입력을 가접수로 저장하고 새 접수를 시작합니다" });
+      }, undefined, undefined, true);
+      return;
+    }
     if (!confirmDiscard("새 접수를 시작하고")) return;
     clearAll();
     toast({ title: "새 접수를 시작합니다" });
@@ -420,6 +439,14 @@ function Intake({ ws, unavailable = false }: { ws: Workspace; unavailable?: bool
   const choose = (c: Customer) => {
     if (busy) { blockBusy(); return; }
     if (c.id === customerId) { setQuery(""); setTerm(""); setFocus(false); setLookupDrafts({ name: null, phone: null }); return; }
+    // 가접수 편집 중(정액권 차감·사진 연결 전)에는 품목·결제 내역을 유지한 채 고객만 변경할 수 있다.
+    if (editing && editing.status === "draft" && !editing.voucherDraftPaid && editing.photos.length === 0) {
+      setCustomerId(c.id);
+      setAddress(c.address ?? "");
+      setQuery(""); setTerm(""); setFocus(false); setLookupDrafts({ name: null, phone: null });
+      toast({ title: `가접수 고객을 ${c.name}님으로 변경했습니다`, description: "자동으로 가접수에 반영됩니다." });
+      return;
+    }
     if ((dirty || editing || items.length) && !window.confirm(`${c.name} 고객으로 변경하며 현재 입력을 비울까요?\n(저장된 가접수는 삭제되지 않습니다)`)) return;
     clearAll();
     setCustomerId(c.id);
@@ -518,12 +545,14 @@ function Intake({ ws, unavailable = false }: { ws: Workspace; unavailable?: bool
     return true;
   };
 
-  const submitForCustomer = (status: "draft" | "received", customer: Customer, prepared = preparedItems(), afterSave?: (order: Order) => void, paymentOverride?: OrderInputPaymentMethod, settleVoucher?: boolean) => {
+  const submitForCustomer = (status: "draft" | "received", customer: Customer, prepared = preparedItems(), afterSave?: (order: Order) => void, paymentOverride?: OrderInputPaymentMethod, settleVoucher?: boolean, silentDraft = false) => {
     if (lockRef.current) return;
     const sentItems = prepared;
     if (!sentItems || !guard(sentItems, true)) return;
     if (editingId && !editing) { toast({ variant: "destructive", title: "이미 확정되었거나 편집할 수 없는 접수입니다", description: "주문 찾기에서 상태를 확인하고 새 접수를 시작하세요." }); return; }
-    if (editing && editing.customerId !== customer.id) { toast({ variant: "destructive", title: "편집 대상과 고객이 다릅니다", description: "새 접수를 시작한 뒤 다시 저장하세요." }); return; }
+    if (editing && editing.customerId !== customer.id && (editing.status !== "draft" || editing.voucherDraftPaid || editing.photos.length > 0)) {
+      toast({ variant: "destructive", title: "편집 대상과 고객이 다릅니다", description: "정액권 차감·사진이 연결된 가접수는 새 접수를 시작한 뒤 저장하세요." }); return;
+    }
     lockRef.current = true; setLocked(true);
     const label = status === "draft" ? (editing ? "가접수 수정" : "가접수 저장") : "접수 완료";
     setItems(sentItems); setShoe({ id: "", qty: "1" });
@@ -531,7 +560,9 @@ function Intake({ ws, unavailable = false }: { ws: Workspace; unavailable?: bool
     const done = (o: Order) => {
       requestIdRef.current = null;
       refresh();
-      toast({ title: `${label} · ${o.number}`, description: status === "received" ? "장부에 기록되었습니다. 태그 출력·외부 발송은 연결되지 않았습니다." : `${o.customerName} · ${won(o.total)}` });
+      if (!silentDraft || status === "received") {
+        toast({ title: `${label} · ${o.number}`, description: status === "received" ? "접수를 확정하고 세탁·검수 화면으로 이동했습니다." : `${o.customerName} · ${won(o.total)}` });
+      }
       if (status === "received") {
         if (sentPay === "voucher") toast({ title: "정액권 자동 차감", description: `서버가 ${won(o.total)}을 정액권에서 차감했습니다.` });
         clearAll();
@@ -544,10 +575,11 @@ function Intake({ ws, unavailable = false }: { ws: Workspace; unavailable?: bool
           voucher: { member: true, balance: o.voucherBalanceAfter ?? customer.balance,
             before: o.voucherBalanceBefore, used: o.voucherTransactionAmount ?? o.voucherCharged, after: o.voucherBalanceAfter },
         });
+        setLoc("/inspection");
       } else {
         rememberAutoDraft(o);
         setEditingId(o.id);
-        baseline.current = snapshot(customer.id, sentItems, sentPay, note);
+        baseline.current = snapshot(customer.id, sentItems, sentPay, note, delivery);
         if (settleVoucher) {
           void queryClient.invalidateQueries({ queryKey: getGetVoucherCertificateQueryKey(customer.id) });
           toast({ title: "정액권 사용 완료 · 가접수 유지", description: "이미 사용한 금액은 다시 차감하지 않습니다. 사진 촬영과 추가 접수를 계속하세요." });
@@ -582,7 +614,7 @@ function Intake({ ws, unavailable = false }: { ws: Workspace; unavailable?: bool
     };
     const settled = () => { if (!recoveringRef.current) { lockRef.current = false; setLocked(false); } };
     if (editing) {
-      updateOrder.mutate({ id: editing.id, data: { items: sentItems, paymentMethod: sentPay, delivery, note, status, settleVoucher } }, { onSuccess: done, onError: fail, onSettled: settled });
+      updateOrder.mutate({ id: editing.id, data: { ...(editing.customerId !== customer.id ? { customerId: customer.id } : {}), items: sentItems, paymentMethod: sentPay, delivery, note, status, settleVoucher } }, { onSuccess: done, onError: fail, onSettled: settled });
     } else {
       // 결과가 불확실한 동안에는 내용이 바뀌어도 생성 식별자를 교체하지 않는다.
       if (!requestIdRef.current) requestIdRef.current = `req-${uid()}`;
@@ -590,14 +622,14 @@ function Intake({ ws, unavailable = false }: { ws: Workspace; unavailable?: bool
     }
   };
 
-  const submit = (status: "draft" | "received", afterSave?: (order: Order) => void, paymentOverride?: OrderInputPaymentMethod, settleVoucher?: boolean) => {
+  const submit = (status: "draft" | "received", afterSave?: (order: Order) => void, paymentOverride?: OrderInputPaymentMethod, settleVoucher?: boolean, silentDraft = false) => {
     if (lockRef.current || busy) return;
     if (composing.current) { setCustomerInputError("한글 입력을 확정한 뒤 저장해 주세요. 입력 내용은 유지됩니다."); return; }
     if (customer && hasPendingCustomerLookup(customer, lookupDrafts)) {
       setCustomerInputError(phoneInputError(lookupDrafts.phone ?? "") || "조회 중인 입력과 선택된 고객이 다릅니다. 입력은 유지했습니다. 검색 결과에서 접수할 고객을 선택해 주세요. 이 입력란은 기존 고객 이름·번호를 변경하지 않습니다.");
       return;
     }
-    if (customer) { submitForCustomer(status, customer, undefined, afterSave, paymentOverride, settleVoucher); return; }
+    if (customer) { submitForCustomer(status, customer, undefined, afterSave, paymentOverride, settleVoucher, silentDraft); return; }
     const sentItems = preparedItems();
     if (!sentItems || !guard(sentItems, true)) return;
     const name = lookupDrafts.name ?? "", phone = lookupDrafts.phone ?? "";
@@ -612,9 +644,10 @@ function Intake({ ws, unavailable = false }: { ws: Workspace; unavailable?: bool
       setCustomerId(c.id); setLookupDrafts({ name: null, phone: null });
       setQuery(""); setTerm(""); setFocus(false); setActiveCustomer(null);
       lockRef.current = false; setLocked(false);
-      submitForCustomer(status, c, sentItems, afterSave, paymentOverride, settleVoucher);
+      submitForCustomer(status, c, sentItems, afterSave, paymentOverride, settleVoucher, silentDraft);
     }, error => {
       lockRef.current = false; setLocked(false);
+      lastAutoDraftKeyRef.current = "";
       setCustomerInputError(errMsg(error));
     });
   };
@@ -640,14 +673,41 @@ function Intake({ ws, unavailable = false }: { ws: Workspace; unavailable?: bool
         : [...old.orders, order],
     } : old);
   };
+  // 고객(기존 선택 또는 신규 입력) + 품목 1개 이상 갖춰지면 디바운스·IME·경합 가드 후 자동 가접수 저장·갱신
   useEffect(() => {
-    const requested = autoDraftRequest.current;
-    if (!requested || busy || lockRef.current || composing.current) return;
-    autoDraftRequest.current = null;
-    if (editingId || !newCustomerInput || requested.name !== newCustomerInput.name ||
-        requested.phone !== newCustomerInput.phone || !items.some(item => item.id === requested.itemId)) return;
-    submit("draft", rememberAutoDraft);
-  }, [items, editingId, busy, newCustomerInput?.name, newCustomerInput?.phone]);
+    if (items.length === 0 || busy || lockRef.current || composing.current) return;
+    if (free.name.trim() || free.price.trim() || commonNoteState.dirty) return;
+    if (editingId && !editing) return;
+    // 1) 신규 고객 이름·전화번호 + 품목 입력 시 1회 자동 가접수 생성
+    if (!editingId && !customer && newCustomerInput) {
+      const key = `${newCustomerInput.name}|${newCustomerInput.phone}`;
+      const requested = autoDraftRequest.current;
+      if (requested && requested.name === newCustomerInput.name && requested.phone === newCustomerInput.phone && items.some(item => item.id === requested.itemId)) {
+        autoDraftRequest.current = null;
+        lastAutoDraftKeyRef.current = key;
+        submit("draft", rememberAutoDraft, undefined, undefined, true);
+        return;
+      }
+      if (!requested && lastAutoDraftKeyRef.current !== key) {
+        const timer = window.setTimeout(() => {
+          if (lockRef.current || composing.current) return;
+          lastAutoDraftKeyRef.current = key;
+          submit("draft", rememberAutoDraft, undefined, undefined, true);
+        }, 450);
+        return () => window.clearTimeout(timer);
+      }
+      return;
+    }
+    // 2) 기존 고객 선택 + 품목 추가 또는 가접수 편집 변경 시 중복 병합(같은 editingId 갱신) 자동 저장
+    if (!customer || hasPendingCustomerLookup(customer, lookupDrafts)) return;
+    const currentSig = snapshot(customer.id, items, pay, note, delivery);
+    if (currentSig === baseline.current) return;
+    const timer = window.setTimeout(() => {
+      if (lockRef.current || composing.current) return;
+      submit("draft", rememberAutoDraft, undefined, undefined, true);
+    }, 450);
+    return () => window.clearTimeout(timer);
+  }, [items, customer?.id, editingId, editing?.id, pay, note, delivery, busy, newCustomerInput?.name, newCustomerInput?.phone, free.name, free.price, commonNoteState.dirty, lookupDrafts.name, lookupDrafts.phone]);
 
   const saveCustomer = (data: { address?: string; note?: string }, ok: string, after?: () => void) => {
     if (!customer) return;
@@ -785,7 +845,7 @@ function Intake({ ws, unavailable = false }: { ws: Workspace; unavailable?: bool
     updateOrder.mutate({ id: editing.id, data: { items: normItems(nextItems) } }, {
       onSuccess: () => {
         refresh();
-        setItems((s) => { const n = s.map((i) => (i.id === t.itemId ? { ...i, material: t.material, color: t.color } : i)); baseline.current = snapshot(customerId, n, pay, note); return n; });
+        setItems((s) => { const n = s.map((i) => (i.id === t.itemId ? { ...i, material: t.material, color: t.color } : i)); baseline.current = snapshot(customerId, n, pay, note, delivery); return n; });
         setSetupOpen(false); setStudio(t);
       },
       onError: (e) => toast({ variant: "destructive", title: "소재·색상 저장 실패", description: errMsg(e) }),
@@ -1137,18 +1197,14 @@ function Intake({ ws, unavailable = false }: { ws: Workspace; unavailable?: bool
             <div>
               <div className="label mb-1.5">결제 구분</div>
               <div className="grid grid-cols-2 gap-1.5" role="radiogroup" aria-label="결제 구분">
-                <button type="button" role="radio" aria-checked={prepaid} className="ki-seg" data-on={prepaid} onClick={() => { if (!prepaid) setPay("card"); }} data-testid="button-pay-prepaid">선불</button>
-                <button type="button" role="radio" aria-checked={!prepaid} className="ki-seg" data-on={!prepaid} onClick={() => setPay("unpaid")} data-testid="button-pay-postpaid">후불 · {payLabel("unpaid")}</button>
+                <button type="button" role="radio" aria-checked={prepaid} className="ki-seg ki-seg-prepaid-green" data-on={prepaid} onClick={() => { if (!prepaid) setPay("card"); }} data-testid="button-pay-prepaid">선불</button>
+                <button type="button" role="radio" aria-checked={!prepaid} className="ki-seg ki-seg-postpaid-blue" data-on={!prepaid} onClick={() => setPay("unpaid")} data-testid="button-pay-postpaid">후불 · {payLabel("unpaid")}</button>
               </div>
-              <div className="grid grid-cols-2 gap-1.5 mt-1.5 [&>button]:!h-auto [&>button]:!min-h-14 [&>button]:!whitespace-normal [&>button]:!px-2 [&>button]:!py-2 [&>button>svg]:shrink-0" data-testid="intake-priority-actions">
-                <button type="button" className="ki-tool ki-tool-brass" onClick={() => { if (guard()) setSendOpen(true); }} data-testid="button-send-receipt"><Send aria-hidden="true" className="w-[18px] h-[18px]" />접수증 보내기</button>
-                {ws.settings.laundryTagMode === "number" ? (
-                  <button type="button" className="ki-tool ki-tool-ok" onClick={tagDoc} title="번호 택 순번(1~10,000 · 하이픈 없음 · 미출력) 확인" data-testid="button-number-tag"><Hash className="w-[18px] h-[18px]" />번호 택</button>
-                ) : (
-                  <button type="button" className="ki-tool ki-tool-ok" onClick={tagDoc} title="품목 선택 후 30mm 세로 태그 1장 발행" data-testid="button-tag-preview"><Tag className="w-[18px] h-[18px]" />태그 발행</button>
-                )}
-                <button type="button" className="ki-tool" disabled={!customer} onClick={() => { pickupDrafts.set("pickupEstimate", pickupTemplate.text, pickupTemplate.text); setPickupText(pickupTemplate.text); }} data-testid="button-send-pickup"><MessageSquareText className="w-[18px] h-[18px]" />수거 세탁비 견적 안내</button>
+              {/* 하단 보조 3열(1줄): 세로 높이를 줄여 위 [선불]/[후불·미수]와 위계 역전 */}
+              <div className="grid grid-cols-3 gap-1.5 mt-1.5 [&>button]:!h-10 [&>button]:!min-h-10 [&>button]:!whitespace-normal [&>button]:!px-1.5 [&>button]:!py-1 [&>button]:!text-[12px] [&>button]:!leading-tight [&>button>svg]:shrink-0" data-testid="intake-priority-actions">
+                <button type="button" className="ki-tool ki-tool-brass" onClick={() => { if (guard()) setSendOpen(true); }} data-testid="button-send-receipt"><Send aria-hidden="true" className="w-3.5 h-3.5" />접수증 보내기</button>
                 <Act icon={Ticket} label="정액권" on={pay === "voucher"} onClick={() => setPay("voucher")} testid="button-pay-voucher" />
+                <button type="button" className="ki-tool" disabled={!customer} onClick={() => { pickupDrafts.set("pickupEstimate", pickupTemplate.text, pickupTemplate.text); setPickupText(pickupTemplate.text); }} data-testid="button-send-pickup"><MessageSquareText className="w-3.5 h-3.5" />수거 세탁비 견적 안내</button>
               </div>
               {pay === "voucher" && customer && quoteComplete && (
                 <p className={`text-[12px] mt-1.5 ${voucherAvailable < total ? "text-destructive" : "text-muted-foreground"}`} data-testid="text-voucher-draft-payment">
@@ -1159,10 +1215,19 @@ function Intake({ ws, unavailable = false }: { ws: Workspace; unavailable?: bool
               )}
             </div>
 
+            {/* 중단 가로 2열: 왼쪽 [가접수 저장](노랑) / 오른쪽 [접수 완료](파랑) */}
+            <div className="grid grid-cols-2 gap-1.5" data-testid="intake-mid-actions">
+              <button type="button" className="ki-big ki-btn-draft-yellow" disabled={busy} onClick={() => submit("draft")} data-testid="button-save-draft"><Save className="w-5 h-5" />{editing ? "가접수 수정" : "가접수 저장"}</button>
+              <button type="button" className="ki-big ki-big-primary ki-btn-received-blue" disabled={busy} onClick={() => submit("received")} title="사진 촬영·태그 발행 없이 바로 세탁 검수 고객 카드를 생성합니다." data-testid="button-submit-received"><CheckCircle2 className="w-5 h-5" />{busy ? "저장 중" : "접수 완료"}</button>
+            </div>
 
-            <div className="grid grid-cols-2 gap-1.5">
-              <button type="button" className="ki-big ki-big-primary" disabled={busy} onClick={() => submit("received")} title="사진 촬영·태그 발행 없이 바로 세탁 검수 고객 카드를 생성합니다." data-testid="button-submit-received"><CheckCircle2 className="w-5 h-5" />{busy ? "저장 중" : "접수 완료"}</button>
-              <button type="button" className="ki-big" disabled={busy} onClick={() => submit("draft")} data-testid="button-save-draft"><Save className="w-5 h-5" />{editing ? "가접수 수정" : "가접수 저장"}</button>
+            {/* 최하단 가로 전폭 대형: [태그 발행](빨강, 최우선 시인성) */}
+            <div data-testid="intake-tag-primary-action">
+              {ws.settings.laundryTagMode === "number" ? (
+                <button type="button" className="ki-big ki-btn-tag-red w-full" disabled={busy} onClick={tagDoc} title="번호 택 순번(1~10,000 · 하이픈 없음 · 미출력) 확인" data-testid="button-number-tag"><Hash className="w-6 h-6" />번호 택</button>
+              ) : (
+                <button type="button" className="ki-big ki-btn-tag-red w-full" disabled={busy} onClick={tagDoc} title="품목 선택 후 30mm 세로 태그 발행 · 전체 발행 완료 시 자동 접수 완료 및 세탁 검수 이관" data-testid="button-tag-preview"><Tag className="w-6 h-6" />태그 발행</button>
+              )}
             </div>
 
             <div className="ki-well space-y-1.5">
@@ -1232,7 +1297,7 @@ function Intake({ ws, unavailable = false }: { ws: Workspace; unavailable?: bool
       {tagOrder && <SingleItemTagDialog key={tagOrder.id} initial={tagOrder} onClose={() => setTagOrder(null)}
         onUpdated={order => {
           setTagOrder(order); setItems(normItems(order.items));
-          baseline.current = snapshot(customerId, normItems(order.items), pay, note);
+          baseline.current = snapshot(customerId, normItems(order.items), pay, note, delivery);
         }}
         onComplete={order => {
           if (order.status !== "draft") {

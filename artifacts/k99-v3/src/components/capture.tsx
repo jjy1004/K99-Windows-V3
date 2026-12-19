@@ -13,6 +13,7 @@ import { CaptureInputSignal } from "./capture-input-signal";
 import { CaptureTroubleshooting } from "@/components/capture-troubleshooting";
 import { AutoTagHistory } from "@/components/auto-tag-delivery";
 import { CaptureCompletionControl } from "@/components/capture-completion-control";
+import { finishCaptureIntake } from "@/lib/capture-completion";
 import { openPreferredCamera, requestIriun } from "@/lib/iriun";
 import type { IriunLaunchStatus } from "@workspace/api-client-react";
 import { errMsg, fileToDataUrl, fmtDate } from "@/lib/k99";
@@ -103,6 +104,7 @@ export function CaptureStudio({ order, initial, footKey, open, onClose, onComple
   const saveQueue = useRef<Promise<void>>(Promise.resolve());
   const queued = useRef(0);
   const finishing = useRef(false), readingFiles = useRef(0);
+  const autoCompletedRef = useRef(false);
   const capturedIntakeItemsRef = useRef(new Set<string>());
   const autoShot = useRef(false);
   const [frameReady, setFrameReady] = useState(false);
@@ -247,6 +249,43 @@ export function CaptureStudio({ order, initial, footKey, open, onClose, onComple
               }
             }
             await refresh();
+            // 모든 품목의 접수 사진 촬영이 100% 완료된 경우에만 멱등·스탬프 가드를 거쳐 [세탁·검수]로 자동 전환
+            // (일부만 촬영된 상태, 이미 이관된 건, 비교 사진, 단순 이탈 시에는 자동 전환 금지)
+            if (
+              capturedTarget.kind !== "comparison"
+              && onComplete
+              && !autoCompletedRef.current
+              && !finishing.current
+              && queued.current === 1
+              && readingFiles.current === 0
+              && !updateMetadata.isPending
+              && orderRef.current.status === "draft"
+              && orderRef.current.items.length > 0
+            ) {
+              const allItemsCaptured = orderRef.current.items.every(it =>
+                capturedIntakeItemsRef.current.has(`${order.id}:${it.id}`)
+                || orderRef.current.photos.some(photo => photo.itemId === it.id && !photo.comparisonDraft && photo.kind !== "comparison")
+                || it.id === capturedTarget.itemId,
+              );
+              if (allItemsCaptured) {
+                autoCompletedRef.current = true;
+                finishing.current = true;
+                try {
+                  // 서버 최신 스탬프 기준 완료(방금 촬영 시 저장된 material/color와 stale props 간 오차로 실패하지 않도록 undefined 전달)
+                  const completed = await finishCaptureIntake(order.id, "button");
+                  if (completed) {
+                    await refresh();
+                    onComplete(completed);
+                  } else {
+                    autoCompletedRef.current = false;
+                  }
+                } catch {
+                  autoCompletedRef.current = false;
+                } finally {
+                  finishing.current = false;
+                }
+              }
+            }
         } catch (e) {
         notify({ variant: "destructive", itemId: capturedTarget.itemId, title: "사진 저장 실패", description: errMsg(e) });
         } finally {
@@ -257,7 +296,7 @@ export function CaptureStudio({ order, initial, footKey, open, onClose, onComple
       saveQueue.current = task;
       await task;
     },
-    [save, order.id, refresh, notify, storage.data, storage.isError, tagQueries, preferences?.labelPrinter],
+    [save, order.id, refresh, notify, storage.data, storage.isError, tagQueries, preferences?.labelPrinter, onComplete],
   );
 
   const shoot = useCallback(() => {

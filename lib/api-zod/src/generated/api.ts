@@ -1832,6 +1832,7 @@ export const GetWorkspaceResponse = zod.object({
   "xprinter424bDpi": zod.union([zod.literal(203),zod.literal(300)]).optional().describe('Xprinter XP-424B 전용 DPI(434B 300 DPI와 분리)'),
   "xprinter424bScalePercent": zod.int().min(getWorkspaceResponseSettingsXprinter424bScalePercentMin).max(getWorkspaceResponseSettingsXprinter424bScalePercentMax).optional().describe('Xprinter XP-424B 전용 배율 보정(%)'),
   "xprinter424bQueueName": zod.string().max(getWorkspaceResponseSettingsXprinter424bQueueNameMax).optional().describe('Xprinter XP-424B 전용 Windows 프린터 큐 이름(선택)'),
+  "customerMonitorMode": zod.enum(['auto', 'monitor-1', 'monitor-2']).optional().describe('고객 화면 출력 모니터 선택(auto: 보조 모니터 자동 선택, monitor-1: 1번 모니터 고정, monitor-2: 2번 모니터 고정)'),
   "tagMode": zod.enum(['document', 'print-dialog']).optional(),
   "captureZoomStep": zod.union([zod.literal(0.25),zod.literal(0.5),zod.literal(1)]).optional(),
   "captureZoomKey": zod.enum(['F6', 'F11']).optional(),
@@ -2393,6 +2394,7 @@ export const UpdateOrderParams = zod.object({
 })
 
 
+
 export const updateOrderBodyItemsItemQuantityMax = 999;
 
 export const updateOrderBodyItemsItemPriceMin = 0;
@@ -2408,6 +2410,7 @@ export const updateOrderBodyCustomerNoteMax = 2000;
 
 
 export const UpdateOrderBody = zod.object({
+  "customerId": zod.string().min(1).optional().describe('가접수(draft) 전용 고객 변경(정액권 차감·사진 연결 전 상태만 허용)'),
   "status": zod.enum(['draft', 'received', 'washing', 'ready', 'delivered']).optional(),
   "paymentMethod": zod.enum(['card', 'cash', 'transfer', 'voucher', 'unpaid']).optional(),
   "items": zod.array(zod.object({
@@ -3523,6 +3526,7 @@ export const SaveSettingsBody = zod.object({
   "xprinter424bDpi": zod.union([zod.literal(203),zod.literal(300)]).optional().describe('Xprinter XP-424B 전용 DPI(434B 300 DPI와 분리)'),
   "xprinter424bScalePercent": zod.int().min(saveSettingsBodyXprinter424bScalePercentMin).max(saveSettingsBodyXprinter424bScalePercentMax).optional().describe('Xprinter XP-424B 전용 배율 보정(%)'),
   "xprinter424bQueueName": zod.string().max(saveSettingsBodyXprinter424bQueueNameMax).optional().describe('Xprinter XP-424B 전용 Windows 프린터 큐 이름(선택)'),
+  "customerMonitorMode": zod.enum(['auto', 'monitor-1', 'monitor-2']).optional().describe('고객 화면 출력 모니터 선택(auto: 보조 모니터 자동 선택, monitor-1: 1번 모니터 고정, monitor-2: 2번 모니터 고정)'),
   "tagMode": zod.enum(['document', 'print-dialog']).optional(),
   "captureZoomStep": zod.union([zod.literal(0.25),zod.literal(0.5),zod.literal(1)]).optional(),
   "captureZoomKey": zod.enum(['F6', 'F11']).optional(),
@@ -3711,6 +3715,7 @@ export const SaveSettingsResponse = zod.object({
   "xprinter424bDpi": zod.union([zod.literal(203),zod.literal(300)]).optional().describe('Xprinter XP-424B 전용 DPI(434B 300 DPI와 분리)'),
   "xprinter424bScalePercent": zod.int().min(saveSettingsResponseXprinter424bScalePercentMin).max(saveSettingsResponseXprinter424bScalePercentMax).optional().describe('Xprinter XP-424B 전용 배율 보정(%)'),
   "xprinter424bQueueName": zod.string().max(saveSettingsResponseXprinter424bQueueNameMax).optional().describe('Xprinter XP-424B 전용 Windows 프린터 큐 이름(선택)'),
+  "customerMonitorMode": zod.enum(['auto', 'monitor-1', 'monitor-2']).optional().describe('고객 화면 출력 모니터 선택(auto: 보조 모니터 자동 선택, monitor-1: 1번 모니터 고정, monitor-2: 2번 모니터 고정)'),
   "tagMode": zod.enum(['document', 'print-dialog']).optional(),
   "captureZoomStep": zod.union([zod.literal(0.25),zod.literal(0.5),zod.literal(1)]).optional(),
   "captureZoomKey": zod.enum(['F6', 'F11']).optional(),

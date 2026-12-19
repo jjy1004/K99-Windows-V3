@@ -14,6 +14,7 @@ export function settingsDefaults(s: StoreSettings): StoreSettings {
     settingsRevision: 0,
     labelPrinter: "TSC", tagMode: "document", manualTagNextNumber: 1, numberTagNextNumber: 1, captureZoomStep: 0.25,
     xprinter424bTransport: "windows-spooler", xprinter424bAutoFallback: false, xprinter424bDpi: 203, xprinter424bScalePercent: 100, xprinter424bQueueName: "",
+    customerMonitorMode: "auto",
     captureZoomKey: "F6", captureNextKey: "F7", photoRetentionDays: 60,
     bankAccount: "", bankHolder: "",
     backupEnabled: true, backupHours: 24, backupIncludePhotos: false,
