@@ -52,15 +52,16 @@ function credentials(req: Request): AccessCredentials {
   const token = runtime.mode === "desktop" ? value.startsWith(`${desktopNonce}.`) ? value.slice(desktopNonce.length + 1) : undefined : value;
   return { token, adminToken: jar.k99v3_admin };
 }
+const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "::1", "[::1]"]);
 function desktopBrowser(req: Request) {
   const address = req.socket.remoteAddress;
-  return runtime.mode === "desktop" && ["127.0.0.1", "localhost", "::1", "[::1]"].includes(req.hostname)
+  return runtime.mode === "desktop" && LOOPBACK_HOSTS.has(req.hostname)
     && (address === "127.0.0.1" || address === "::1" || address === "::ffff:127.0.0.1");
 }
 function remember(req: Request) { return desktopBrowser(req) ? readProfile().rememberedPhone : cookies(req).k99v3_phone ?? ""; }
 function cookie(req: Request, res: Response, name: string, value: string, age?: number) {
   const content = name === "k99v3_access" && value && runtime.mode === "desktop" ? `${desktopNonce}.${value}` : value;
-  res.cookie(name, content, { path: "/api", httpOnly: true, sameSite: "strict", secure: !["127.0.0.1", "localhost"].includes(req.hostname), ...(age !== undefined ? { maxAge: age } : {}) });
+  res.cookie(name, content, { path: "/api", httpOnly: true, sameSite: "strict", secure: !LOOPBACK_HOSTS.has(req.hostname), ...(age !== undefined ? { maxAge: age } : {}) });
 }
 function centralOrigin(value: string) {
   let url: URL;
@@ -77,7 +78,7 @@ async function rpc(input: AccessRpcInput, auth: AccessCredentials, origin?: stri
   const firstDesktopCheck = runtime.mode === "desktop" && input.operation === "state" && !auth.token && initialDesktopStatePending;
   if (firstDesktopCheck) initialDesktopStatePending = false;
   const response = await fetch(`${centralOrigin(url)}/api/k99-auth/rpc`, {
-    method: "POST", redirect: "error", signal: AbortSignal.timeout(firstDesktopCheck ? 2000 : 15000),
+    method: "POST", redirect: "error", signal: AbortSignal.timeout(firstDesktopCheck ? 8000 : 15000),
     headers: { "Content-Type": "application/json", ...(auth.token ? { Authorization: `Bearer ${auth.token}` } : {}), ...(auth.adminToken ? { "X-K99-Admin": auth.adminToken } : {}) },
     body: JSON.stringify(input),
   });
@@ -159,9 +160,25 @@ router.post("/action", async (req, res): Promise<void> => {
   } catch (error) {
     const failedToken = credentials(req).token;
     if (failedToken) cache.delete(tokenHash(failedToken));
-    const known = error instanceof AccessFault;
-    if (!known) req.log?.error({ name: error instanceof Error ? error.name : "인증오류" }, "사용자 인증 요청 실패");
-    res.status(known ? error.status : 503).json({ error: known ? error.message : "중앙 인증 서버에 연결할 수 없습니다. 잠시 후 다시 시도해 주세요." });
+    if (error instanceof AccessFault) {
+      res.status(error.status).json({ error: error.message });
+      return;
+    }
+    const err = error as { name?: string; code?: string } | null;
+    req.log?.error({ name: err?.name ?? "인증오류", code: err?.code }, "사용자 인증 요청 실패");
+    if (err?.code && ["ENOENT", "EACCES", "EPERM", "EISDIR", "ENOSPC"].includes(err.code)) {
+      res.status(500).json({ error: "로컬 인증 설정 파일을 읽거나 저장하지 못했습니다. 폴더 권한과 디스크 공간을 확인해 주세요." });
+      return;
+    }
+    if (err?.name === "SyntaxError" || err?.name === "ZodError") {
+      res.status(502).json({ error: "중앙 인증 서버 응답 형식을 확인하지 못했습니다. 잠시 후 다시 시도해 주세요." });
+      return;
+    }
+    if (err?.name === "TimeoutError" || err?.name === "AbortError") {
+      res.status(504).json({ error: "중앙 인증 서버 응답 시간이 초과되었습니다. 인터넷 연결을 확인한 뒤 다시 시도해 주세요." });
+      return;
+    }
+    res.status(503).json({ error: "중앙 인증 서버에 연결할 수 없습니다. 잠시 후 다시 시도해 주세요." });
   }
 });
 for (const [suffix, schema, operation] of [

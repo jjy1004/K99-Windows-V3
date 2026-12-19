@@ -4,10 +4,11 @@ import type { Order } from "@workspace/api-client-react";
 import { orderCardStyle, OrderPaymentBadge } from "@/components/order-payment";
 import { fmtPhone } from "@/lib/k99";
 import { ManualTagItems, manualTagHeaderLabel } from "@/components/manual-tag-numbers";
+import { normalizeFullwidth, normalizeLookupText } from "@workspace/k99-core/import-values";
 
 export const PAGE_SIZE = 32;
 export type SortKey = "name" | "date";
-const digits = (s: string) => s.replace(/\D/g, "");
+const digits = (s: string) => normalizeFullwidth(s).replace(/\D/g, "");
 
 export function krDate6(iso?: string) {
   if (!iso) return "------";
@@ -19,11 +20,11 @@ export function krDate6(iso?: string) {
 }
 
 export function matchOrder(o: Order, q: string) {
-  const s = q.normalize("NFC").trim().toLocaleLowerCase("ko-KR");
+  const s = normalizeLookupText(q).toLocaleLowerCase("ko-KR");
   if (!s) return false;
   const d = digits(s);
   if (/^[+\d()\s.-]+$/.test(s) && d.length >= 2) { const ph = digits(o.customerPhone); return d.length <= 4 ? ph.endsWith(d) || ph.includes(d) : ph.includes(d); }
-  const texts = [o.customerName, ...o.items.map(item => item.name)].map(text => text.normalize("NFC").toLocaleLowerCase("ko-KR"));
+  const texts = [o.customerName, ...o.items.map(item => item.name)].map(text => normalizeLookupText(text).toLocaleLowerCase("ko-KR"));
   if (texts.some(text => text.includes(s))) return true;
   const parts = s.match(/\d+|[^\d\s]+/gu) ?? [];
   return /\d/.test(s) && parts.length > 1 && parts.every(part =>

@@ -1,5 +1,6 @@
 import { createHash, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
+import { normalizeFullwidth, normalizeLookupText } from "@workspace/k99-core/import-values";
 
 const derive = promisify(scrypt);
 export const FREE_END = Date.parse("2027-01-01T00:00:00+09:00");
@@ -12,16 +13,18 @@ export class AccessFault extends Error {
   constructor(message: string, public status = 400) { super(message); }
 }
 export function phoneId(value: unknown) {
-  let phone = String(value ?? "").trim().replace(/[\s()+-]/g, "");
+  let phone = normalizeFullwidth(value).trim().replace(/[\s()+-]/g, "");
   if (phone.startsWith("82")) phone = "0" + phone.slice(2);
   if (/^10\d{8}$/.test(phone)) phone = "0" + phone;
   if (!/^0\d{8,10}$/.test(phone)) throw new AccessFault("전화번호 형식을 확인해 주세요.");
   return phone;
 }
 export function named(value: unknown, max = 100) {
-  if (typeof value !== "string" || !value.trim() || value.trim().length > max)
+  if (typeof value !== "string") throw new AccessFault("이름 또는 필수 입력값을 확인해 주세요.");
+  const cleaned = normalizeLookupText(value);
+  if (!cleaned || cleaned.length > max)
     throw new AccessFault("이름 또는 필수 입력값을 확인해 주세요.");
-  return value.trim();
+  return cleaned;
 }
 export function newPassword(value: unknown, role: AccessRole, originalRoster = false) {
   // 명단의 기존 비밀번호를 길이 정책 때문에 임의 변경하도록 요구하지 않는다.

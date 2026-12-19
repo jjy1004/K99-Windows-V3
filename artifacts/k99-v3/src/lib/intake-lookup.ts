@@ -1,19 +1,25 @@
 import type { Customer, Order } from "@workspace/api-client-react";
+import { normalizeFullwidth, normalizeLookupText } from "@workspace/k99-core/import-values";
 
-const normalized = (s: string) => s.normalize("NFC").trim().toLocaleLowerCase("ko-KR");
+const normalized = (s: string) => normalizeLookupText(s).toLocaleLowerCase("ko-KR");
 const phoneMatches = (phone: string, query: string) => {
-  const digits = query.replace(/\D/g, "");
-  return /^[+\d()\s-]+$/.test(query) && digits.length >= 4 && phone.replace(/\D/g, "").endsWith(digits);
+  const q = normalizeFullwidth(query);
+  const digits = q.replace(/\D/g, "");
+  return /^[+\d()\s-]+$/.test(q) && digits.length >= 4 && normalizeFullwidth(phone).replace(/\D/g, "").endsWith(digits);
 };
 
 export function intakeLookup(customers: Customer[], orders: Order[], query: string) {
   const term = normalized(query);
-  if (!term) return { customers: [], orders: [] };
+  if (!term) return { customers: [], orders: [], totalCustomers: 0, totalOrders: 0 };
+  const allCustomers = customers.filter(c => normalized(c.name).includes(term) || phoneMatches(c.phone, term));
+  const allOrders = orders.filter(o => normalized(o.number).includes(term) || normalized(o.customerName).includes(term)
+    || phoneMatches(o.customerPhone, term) || o.items.some(i => normalized(i.name).includes(term)))
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   return {
-    customers: customers.filter(c => normalized(c.name).includes(term) || phoneMatches(c.phone, term)).slice(0, 40),
-    orders: orders.filter(o => normalized(o.number).includes(term) || normalized(o.customerName).includes(term)
-      || phoneMatches(o.customerPhone, term) || o.items.some(i => normalized(i.name).includes(term)))
-      .sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 40),
+    customers: allCustomers.slice(0, 40),
+    orders: allOrders.slice(0, 40),
+    totalCustomers: allCustomers.length,
+    totalOrders: allOrders.length,
   };
 }
 

@@ -9,6 +9,12 @@
 .acx-label { display:block; font-size:16px; font-weight:700; margin:14px 0 6px; }
 .acx-input { width:100%; height:54px; border:2px solid hsl(36 14% 62%); border-radius:9px; background:hsl(42 40% 99%); padding:0 14px; font-size:19px; font-weight:600; color:inherit; outline:none; }
 .acx-input:focus { border-color:hsl(38 62% 44%); box-shadow:0 0 0 4px hsl(38 62% 48% / .22); }
+.acx-pw-wrap { display:flex; gap:8px; align-items:stretch; }
+.acx-pw-wrap .acx-input { flex:1; min-width:0; }
+.acx-pw-toggle { flex:none; min-width:86px; min-height:46px; padding:0 12px; border-radius:9px; border:2px solid hsl(36 14% 62%); background:hsl(42 33% 96%); color:hsl(222 32% 16%); font-size:16px; font-weight:700; display:inline-flex; align-items:center; justify-content:center; gap:5px; cursor:pointer; white-space:nowrap; }
+.acx-pw-toggle:hover:not(:disabled) { border-color:hsl(224 44% 30%); background:hsl(42 36% 92%); }
+.acx-pw-toggle:disabled { opacity:.45; cursor:not-allowed; }
+.acx-hint { margin-top:6px; font-size:15px; font-weight:600; color:hsl(30 60% 24%); line-height:1.4; }
 .acx-btn { display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:54px; padding:0 20px; border-radius:10px; border:2px solid hsl(36 14% 62%); background:hsl(42 33% 98%); font-size:18px; font-weight:700; color:hsl(222 32% 14%); white-space:nowrap; cursor:pointer; transition:transform .1s, background-color .15s, border-color .15s; }
 .acx-btn:hover:not(:disabled) { border-color:hsl(224 44% 30%); }
 .acx-btn:active:not(:disabled) { transform:scale(.97); }

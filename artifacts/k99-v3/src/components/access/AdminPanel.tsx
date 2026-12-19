@@ -175,6 +175,7 @@ function MemberActions({ m, resetOnly = false, onUpdated }: { m: AccessMember; r
   const sync = useSync();
   const [months, setMonths] = useState<1 | 6 | 12>(1);
   const [pw, setPw] = useState("");
+  const [showPw, setShowPw] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const saving = useRef(false);
 
@@ -191,6 +192,7 @@ function MemberActions({ m, resetOnly = false, onUpdated }: { m: AccessMember; r
       setMsg({ ok: false, text: errorText(x) });
     } finally {
       setPw("");
+      setShowPw(false);
       saving.current = false;
       sync();
     }
@@ -221,13 +223,23 @@ function MemberActions({ m, resetOnly = false, onUpdated }: { m: AccessMember; r
       </div>}
       {!!m.lockedAt && <button type="button" className="acx-btn acx-btn-sm" disabled={pending} onClick={() => void go({ memberAction: "unlock" })} data-testid={`button-unlock-only-${m.id}`}>기존 비밀번호 유지 · 잠금만 해제</button>}
       <div className="acx-row">
-        <input type="password" className="acx-input" style={{ maxWidth: 300, height: 46 }} value={pw} onChange={(e) => setPw(e.target.value)} placeholder={guest ? "새 회원 비밀번호" : "새 비밀번호"} autoComplete="new-password" data-testid={`input-reset-password-${m.id}`} />
+        <div className="acx-pw-wrap" style={{ maxWidth: 390, flex: "1 1 280px" }}>
+          <input type={showPw ? "text" : "password"} className="acx-input" style={{ height: 46 }} value={pw} onChange={(e) => setPw(e.target.value)} placeholder={guest ? "새 회원 비밀번호" : "새 비밀번호"} autoComplete="new-password" data-testid={`input-reset-password-${m.id}`} />
+          <button type="button" className="acx-pw-toggle" onClick={() => setShowPw(v => !v)} disabled={pending} aria-label={showPw ? "비밀번호 숨기기" : "비밀번호 보기"} aria-pressed={showPw} data-testid={`button-toggle-reset-password-${m.id}`}>
+            {showPw ? "숨김" : "보기"}
+          </button>
+        </div>
         {guest && !resetOnly ? (
           <button className="acx-btn acx-btn-primary acx-btn-sm" disabled={pending || !pw} onClick={() => void go({ memberAction: "promote", password: pw, months })} data-testid={`button-promote-${m.id}`}>정회원으로 승격 ({months}개월)</button>
         ) : (
           <button className="acx-btn acx-btn-primary acx-btn-sm" disabled={pending || !pw} onClick={() => void go({ memberAction: "unlock-reset", password: pw })} data-testid={`button-unlock-${m.id}`}>잠금 해제 + 비밀번호 초기화</button>
         )}
       </div>
+      {pw.length > 0 && (
+        <div className="acx-hint" data-testid={`text-reset-password-hint-${m.id}`}>
+          저장 전에 '보기' 버튼으로 하이픈(-), 대소문자, 앞뒤 공백이 맞는지 확인해 주세요. (현재 {pw.length}자)
+        </div>
+      )}
       {msg && <div className={msg.ok ? "acx-good" : "acx-alert"} style={{ marginTop: 0 }}>{koreanSystemMessage(msg.text, "처리 결과를 확인해 주세요.")}</div>}
     </div>
   );

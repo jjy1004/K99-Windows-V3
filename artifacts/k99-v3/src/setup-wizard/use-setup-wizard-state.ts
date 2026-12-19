@@ -63,6 +63,15 @@ function readLocalState(): { hasSavedSession: boolean; state: SetupWizardState }
 function writeLocalState(state: SetupWizardState) {
   if (typeof window === "undefined") return;
   try {
+    const existingRaw = window.localStorage.getItem(SETUP_WIZARD_STORAGE_KEY);
+    if (existingRaw) {
+      const existing = JSON.parse(existingRaw) as Partial<SetupWizardState>;
+      const existingTime = typeof existing.updatedAt === "string" ? Date.parse(existing.updatedAt) : NaN;
+      const nextTime = typeof state.updatedAt === "string" ? Date.parse(state.updatedAt) : NaN;
+      if (Number.isFinite(existingTime) && Number.isFinite(nextTime) && existingTime > nextTime) {
+        return;
+      }
+    }
     window.localStorage.setItem(SETUP_WIZARD_STORAGE_KEY, JSON.stringify(state));
   } catch {
     // 브라우저 저장소 제한 환경에서도 서버 파일 저장과 화면 동작은 유지한다.
@@ -108,6 +117,25 @@ export function useSetupWizardState() {
   useEffect(() => {
     void reloadFromServer();
   }, [reloadFromServer]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const onStorage = (e: StorageEvent) => {
+      if (e.key !== SETUP_WIZARD_STORAGE_KEY || !e.newValue) return;
+      const latest = readLocalState();
+      if (!latest.hasSavedSession) return;
+      setState((prev) => {
+        const prevTime = Date.parse(prev.updatedAt);
+        const latestTime = Date.parse(latest.state.updatedAt);
+        return Number.isFinite(latestTime) && (!Number.isFinite(prevTime) || latestTime > prevTime)
+          ? latest.state
+          : prev;
+      });
+      setHasSavedSession(true);
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, []);
 
   const setDiagnosisAnswer = useCallback(
     <K extends DiagnosisQuestionKey>(key: K, value: SetupDiagnosisAnswers[K]) => {

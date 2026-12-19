@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { X } from "lucide-react";
+import { Eye, EyeOff, X } from "lucide-react";
 import { koreanSystemMessage } from "@/lib/korean-system-message";
 import { useQueryClient } from "@tanstack/react-query";
 import { useLocation } from "wouter";
@@ -23,7 +23,13 @@ export function AccessGate({ children }: { children: ReactNode }) {
 function Gate({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
   const q = useGetAccessState({
-    query: { queryKey: getGetAccessStateQueryKey(), refetchInterval: 1000, refetchIntervalInBackground: true, retry: 0 },
+    query: {
+      queryKey: getGetAccessStateQueryKey(),
+      refetchInterval: query => (query.state.data?.user ? 3000 : 12000),
+      refetchIntervalInBackground: false,
+      refetchOnWindowFocus: true,
+      retry: 0,
+    },
   });
   const state = q.data;
   const central = state?.mode === "central";
@@ -107,13 +113,16 @@ function Brand({ sub }: { sub: string }) {
 function Wall({ q, state }: { q: Q; state: AccessState | undefined }) {
   let body: ReactNode;
   if (q.isError || !state || (state.mode === "desktop" && (!state.configured || !state.connected))) {
-    // 연결 여부는 로그인 입력 화면을 막지 않는다. 업무 허가는 Gate와 서버의 기존 검증을 그대로 따른다.
+    // 연결 여부는 로그인 입력 화면을 막지 않되, 연결 실패·타임아웃 사유와 재시도 버튼을 표시한다.
+    const connectionMessage = q.isError
+      ? errorText(q.error)
+      : state?.message || (q.isPending ? "중앙 인증 서버 연결 상태를 확인하는 중입니다." : "중앙 인증 서버와 연결되지 않았습니다. 인터넷 연결을 확인한 뒤 다시 확인해 주세요.");
     body = <LoginForms state={{
       mode: "desktop", configured: true, connected: false, needsBootstrap: false, bootstrapReady: false,
       rememberedPhone: state?.rememberedPhone || "", user: null, allowed: false, admin: null,
       serverTime: new Date().toISOString(), today: new Date().toISOString().slice(0, 10),
-      message: "", centralUrl: "", leaseMs: 0, selfPinRecoverySupported: state?.selfPinRecoverySupported === true,
-    }} />;
+      message: connectionMessage, centralUrl: state?.centralUrl || "", leaseMs: 0, selfPinRecoverySupported: state?.selfPinRecoverySupported === true,
+    }} onRetry={() => void q.refetch()} retrying={q.isFetching} />;
   } else if (state.needsBootstrap) {
     body = <BootstrapForm state={state} />;
   } else if (state.mode === "central" && state.user && state.allowed) {
@@ -221,7 +230,18 @@ function BootstrapForm({ state }: { state: AccessState }) {
   );
 }
 
-function LoginForms({ state }: { state: AccessState }) {
+function phoneFormatHint(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return "";
+  const normalized = trimmed.replace(/[\uFF10-\uFF19]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0));
+  const digits = normalized.replace(/\D/g, "");
+  if (digits.length === 8) return "010을 포함한 휴대폰번호 11자리를 입력해 주세요. (예: 010-1234-5678)";
+  if (digits.length > 0 && (digits.length < 10 || digits.length > 11) && !(digits.startsWith("82") && (digits.length === 11 || digits.length === 12)))
+    return "휴대폰번호는 010을 포함한 숫자 11자리로 입력해 주세요.";
+  return "";
+}
+
+function LoginForms({ state, onRetry, retrying = false }: { state: AccessState; onRetry?: () => void; retrying?: boolean }) {
   const [tab, setTab] = useState<"member" | "guest">("member");
   return (
     <>
@@ -231,43 +251,59 @@ function LoginForms({ state }: { state: AccessState }) {
         <button type="button" className="acx-tab" data-on={tab === "guest"} onClick={() => setTab("guest")} data-testid="tab-guest">비회원 사용</button>
       </div>
       <Msg text={state.message} />
-      {tab === "member" ? <MemberLogin state={state} /> : <GuestLogin />}
+      {!state.connected && onRetry && (
+        <button type="button" className="acx-btn acx-btn-sm acx-wide" style={{ marginTop: 10 }} onClick={onRetry} disabled={retrying} data-testid="button-retry-connection">
+          {retrying ? "연결 확인 중..." : "중앙 서버 연결 다시 확인"}
+        </button>
+      )}
+      {tab === "member" ? (
+        <MemberLogin state={state} onSwitchToGuest={() => setTab("guest")} />
+      ) : (
+        <GuestLogin onSwitchToMember={() => setTab("member")} />
+      )}
       <Msg kind="info" text={FREE_NOTICE} />
     </>
   );
 }
 
-function MemberLogin({ state }: { state: AccessState }) {
+function MemberLogin({ state, onSwitchToGuest }: { state: AccessState; onSwitchToGuest: () => void }) {
   const { run, pending } = useAccessAction();
   const [err, setErr] = useState("");
+  const [phoneHint, setPhoneHint] = useState("");
+  const [showPw, setShowPw] = useState(false);
+  const [lockedPhone, setLockedPhone] = useState<string | null>(null);
   const [pinPhone, setPinPhone] = useState<string | null>(null), [recovered, setRecovered] = useState("");
   const form = useRef<HTMLFormElement>(null), submitting = useRef(false), composing = useRef(false);
   const remembered = state.rememberedPhone;
   useEffect(() => {
-    if (remembered && state.message.includes("비밀번호 5회 오류")) setPinPhone(remembered);
+    if (remembered && state.message.includes("비밀번호 5회 오류")) setLockedPhone(remembered);
   }, [remembered, state.message]);
   const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (submitting.current || composing.current) return;
     const values = new FormData(e.currentTarget);
+    const rawPhone = String(values.get("phone") ?? remembered ?? "");
+    const hint = phoneFormatHint(rawPhone);
+    if (hint) { setPhoneHint(hint); setErr(hint); return; }
     submitting.current = true;
-    setErr(""); setRecovered("");
+    setErr(""); setPhoneHint(""); setRecovered("");
     try {
       await run(loginInput(values));
     } catch (x) {
       const message = errorText(x); setErr(message);
       if ((x as { status?: number })?.status === 423 || message.includes("비밀번호 5회 오류"))
-        setPinPhone(String(values.get("phone") ?? remembered ?? ""));
+        setLockedPhone(rawPhone);
     }
     finally { submitting.current = false; }
   };
   const forget = async () => {
     if (submitting.current) return;
     submitting.current = true;
-    setErr("");
+    setErr(""); setPhoneHint(""); setLockedPhone(null); setPinPhone(null);
     try { await run({ action: "forget" }); form.current?.reset(); } catch (x) { setErr(errorText(x)); }
     finally { submitting.current = false; }
   };
+  const suggestGuest = err.includes("비회원 입장");
   return (
     <form ref={form} onSubmit={submit}
       onCompositionStart={() => { composing.current = true; }}
@@ -283,15 +319,36 @@ function MemberLogin({ state }: { state: AccessState }) {
       ) : (
         <>
           <label className="acx-label" htmlFor="acx-phone">휴대폰번호</label>
-          <input id="acx-phone" name="phone" type="tel" className="acx-input acx-mono" inputMode="tel" autoComplete="username" enterKeyHint="next" disabled={pending} data-testid="input-login-phone" />
+          <input id="acx-phone" name="phone" type="tel" className="acx-input acx-mono" inputMode="tel" autoComplete="username" enterKeyHint="next" disabled={pending} placeholder="010-1234-5678" onChange={e => setPhoneHint(phoneFormatHint(e.target.value))} data-testid="input-login-phone" />
+          {phoneHint && <div className="acx-hint" data-testid="text-phone-hint">{phoneHint}</div>}
         </>
       )}
       <label className="acx-label" htmlFor="acx-pw">비밀번호</label>
-      <input id="acx-pw" name="password" type="password" className="acx-input" autoComplete="current-password" autoCapitalize="none" autoCorrect="off" spellCheck={false} enterKeyHint="go" disabled={pending} autoFocus data-testid="input-login-password" />
+      <div className="acx-pw-wrap">
+        <input id="acx-pw" name="password" type={showPw ? "text" : "password"} className="acx-input" autoComplete="current-password" autoCapitalize="none" autoCorrect="off" spellCheck={false} enterKeyHint="go" disabled={pending} autoFocus data-testid="input-login-password" />
+        <button type="button" className="acx-pw-toggle" onClick={() => setShowPw(v => !v)} disabled={pending} aria-label={showPw ? "비밀번호 숨기기" : "비밀번호 보기"} aria-pressed={showPw} data-testid="button-toggle-login-password">
+          {showPw ? <><EyeOff size={18} /> 숨김</> : <><Eye size={18} /> 보기</>}
+        </button>
+      </div>
       <Msg text={err} />
+      {suggestGuest && (
+        <button type="button" className="acx-btn acx-btn-sm acx-wide" style={{ marginTop: 10 }} onClick={onSwitchToGuest} data-testid="button-switch-to-guest">
+          비회원 사용으로 이동
+        </button>
+      )}
       <Msg kind="good" text={recovered} />
+      {lockedPhone && !pinPhone && (
+        <div className="acx-info" style={{ marginTop: 10 }}>
+          일반 회원은 관리자에게 잠금 해제를 요청해 주세요.
+          {state.selfPinRecoverySupported === true && (
+            <button type="button" className="acx-btn acx-btn-sm" style={{ marginTop: 8, display: "block" }} onClick={() => setPinPhone(lockedPhone)} data-testid="button-open-admin-pin-recovery">
+              관리자 계정 본인 PIN 복구
+            </button>
+          )}
+        </div>
+      )}
       {pinPhone && <SelfPinRecovery phone={pinPhone} supported={state.selfPinRecoverySupported === true} onClose={() => setPinPhone(null)} onRecovered={message => {
-        setPinPhone(null); setErr(""); setRecovered(message);
+        setPinPhone(null); setLockedPhone(null); setErr(""); setRecovered(message);
         const input = form.current?.elements.namedItem("password");
         if (input instanceof HTMLInputElement) { input.value = ""; input.focus(); }
       }} />}
@@ -307,26 +364,30 @@ function MemberLogin({ state }: { state: AccessState }) {
   );
 }
 
-function GuestLogin() {
+function GuestLogin({ onSwitchToMember }: { onSwitchToMember: () => void }) {
   const { run, pending } = useAccessAction();
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [store, setStore] = useState("");
   const [consent, setConsent] = useState(false);
   const [err, setErr] = useState("");
+  const phoneHint = phoneFormatHint(phone);
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setErr("");
+    if (phoneHint) { setErr(phoneHint); return; }
     try {
       await run({ action: "guest", name: name.trim(), phone: phone.trim(), storeName: store.trim() || undefined, consent });
     } catch (x) { setErr(errorText(x)); }
   };
+  const suggestMember = err.includes("등록된 회원");
   return (
     <form onSubmit={submit}>
       <label className="acx-label" htmlFor="acx-gname">이름</label>
       <input id="acx-gname" className="acx-input" value={name} onChange={(e) => setName(e.target.value)} data-testid="input-guest-name" />
       <label className="acx-label" htmlFor="acx-gphone">휴대폰번호</label>
-      <input id="acx-gphone" className="acx-input acx-mono" value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" data-testid="input-guest-phone" />
+      <input id="acx-gphone" className="acx-input acx-mono" value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" placeholder="010-1234-5678" data-testid="input-guest-phone" />
+      {phoneHint && <div className="acx-hint" data-testid="text-guest-phone-hint">{phoneHint}</div>}
       <label className="acx-label" htmlFor="acx-gstore">매장명 (선택)</label>
       <input id="acx-gstore" className="acx-input" value={store} onChange={(e) => setStore(e.target.value)} data-testid="input-guest-store" />
       <label className="acx-check">
@@ -334,6 +395,11 @@ function GuestLogin() {
         <span>사용 기간 확인과 접속 기록을 위해 이름·휴대폰번호·매장명을 수집·이용하는 데 동의합니다. (필수)</span>
       </label>
       <Msg text={err} />
+      {suggestMember && (
+        <button type="button" className="acx-btn acx-btn-sm acx-wide" style={{ marginTop: 10 }} onClick={onSwitchToMember} data-testid="button-switch-to-member">
+          회원 로그인으로 이동
+        </button>
+      )}
       <button className="acx-btn acx-btn-primary acx-wide" disabled={pending || !consent || !name.trim() || !phone.trim()} data-testid="button-guest">
         {pending ? "확인 중..." : "비회원으로 시작"}
       </button>
@@ -370,6 +436,7 @@ function AdminEntry({ state, onClose }: { state: AccessState; onClose: () => voi
   const { run, pending } = useAccessAction();
   const [, navigate] = useLocation();
   const [pw, setPw] = useState("");
+  const [showPw, setShowPw] = useState(false);
   const [err, setErr] = useState("");
   const wasAdmin = useRef(!!state.admin);
   const [expired, setExpired] = useState(false);
@@ -412,7 +479,12 @@ function AdminEntry({ state, onClose }: { state: AccessState; onClose: () => voi
         {expired && <Msg kind="info" text="관리자 권한 시간이 끝났습니다. 다시 인증해 주세요." />}
         {!state.selfPinRecoverySupported && <Msg kind="info" text="연결된 중앙 서버는 PIN 설정·복구를 아직 지원하지 않습니다. 최신 중앙 서버 반영 전에는 기존 비밀번호 인증만 사용합니다." />}
         <label className="acx-label" htmlFor="acx-apw">관리자 비밀번호</label>
-        <input id="acx-apw" type="password" className="acx-input" value={pw} onChange={(e) => setPw(e.target.value)} autoFocus autoComplete="new-password" data-testid="input-admin-password" />
+        <div className="acx-pw-wrap">
+          <input id="acx-apw" type={showPw ? "text" : "password"} className="acx-input" value={pw} onChange={(e) => setPw(e.target.value)} autoFocus autoComplete="new-password" data-testid="input-admin-password" />
+          <button type="button" className="acx-pw-toggle" onClick={() => setShowPw(v => !v)} disabled={pending} aria-label={showPw ? "비밀번호 숨기기" : "비밀번호 보기"} aria-pressed={showPw} data-testid="button-toggle-admin-password">
+            {showPw ? <><EyeOff size={18} /> 숨김</> : <><Eye size={18} /> 보기</>}
+          </button>
+        </div>
         <Msg text={err} />
         <div className="acx-row" style={{ marginTop: 18 }}>
           <button type="button" className="acx-btn" style={{ flex: 1 }} onClick={onClose} data-testid="button-admin-cancel">닫기</button>

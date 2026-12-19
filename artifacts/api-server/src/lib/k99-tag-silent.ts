@@ -99,10 +99,30 @@ export async function printAutoTagSilently(id: string, input: SilentTagInput,
     const raw = JSON.parse(rawText) as SilentTagResult;
     if (!["submitted", "failed", "uncertain", "not-installed"].includes(raw.state) || typeof raw.message !== "string") throw new Error();
     result = raw;
-  } catch {
-    result = invoked
-      ? { state: "uncertain", message: "태그 출력 결과를 확인하지 못했습니다. 사진·태그 문서는 보존되며 인쇄창을 열거나 자동 재출력하지 않습니다. 프린터를 확인해 주세요." }
-      : { state: "failed", message: "태그 임시 이미지를 준비하지 못해 프린터로 보내지 않았습니다. 임시 폴더 권한·디스크 여유 공간을 확인해 주세요." };
+  } catch (err) {
+    const rawMsg = err instanceof Error ? err.message : "";
+    const code = (err as { code?: string } | null)?.code;
+    if (invoked) {
+      const reason = /시간이 초과|timeout|timed out/i.test(rawMsg)
+        ? "인쇄 응답 시간 초과"
+        : err instanceof SyntaxError
+          ? "프린터 응답 형식 오류"
+          : "프린터 연결 중단";
+      result = {
+        state: "uncertain",
+        message: `태그 출력 결과를 확인하지 못했습니다(${reason}). 사진·태그 문서는 보존되며 인쇄창을 열거나 자동 재출력하지 않습니다. 프린터 전원·용지를 확인해 주세요.`,
+      };
+    } else {
+      const prepReason = code === "ENOSPC"
+        ? "디스크 여유 공간이 부족합니다."
+        : code === "EACCES" || code === "EPERM"
+          ? "임시 폴더 쓰기 권한이 없습니다."
+          : "임시 폴더 권한·디스크 여유 공간을 확인해 주세요.";
+      result = {
+        state: "failed",
+        message: `태그 임시 이미지를 준비하지 못해 프린터로 보내지 않았습니다. ${prepReason}`,
+      };
+    }
   } finally {
     if (temporary) {
       try { fs.rmSync(temporary, { recursive: true, force: true }); }

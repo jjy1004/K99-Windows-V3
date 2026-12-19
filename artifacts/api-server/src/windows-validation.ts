@@ -40,7 +40,10 @@ export async function startVerificationServer(options: Options) {
   let origin = "";
   let ready = false;
   app.use((req, res, next) => {
-    if (req.headers.host !== new URL(origin).host || (req.headers.origin && req.headers.origin !== origin)) {
+    const port = new URL(origin).port;
+    const allowedHosts = new Set([`127.0.0.1:${port}`, `localhost:${port}`, `[::1]:${port}`]);
+    const allowedOrigins = new Set([`http://127.0.0.1:${port}`, `http://localhost:${port}`, `http://[::1]:${port}`]);
+    if (!req.headers.host || !allowedHosts.has(req.headers.host) || (req.headers.origin && !allowedOrigins.has(req.headers.origin))) {
       res.status(403).json({ error: "검증 프로그램에 표시된 로컬 주소에서만 접근할 수 있습니다." }); return;
     }
     next();

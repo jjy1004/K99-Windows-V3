@@ -10,6 +10,7 @@ import { loginPasswordMatches } from "./access-login-password";
 interface Identity { user: MemberRow; session: SessionRow; admin?: MemberRow }
 export class CentralAccess {
   private readonly dummy = passwordHash(newToken());
+  private readonly adminFailures = new Map<string, { count: number; until: number }>();
   constructor(public store: AccessStore, public clock = Date.now, private secret = () => process.env.K99_AUTH_BOOTSTRAP_SECRET ?? "") {}
   private async ready(client: AccessClient) {
     const count = Number((await client.query("SELECT COUNT(*) AS n FROM k99_access_members WHERE role='admin'")).rows[0].n);
@@ -97,6 +98,15 @@ export class CentralAccess {
           await audit(client, current, "관리자 인증 거절", now, "비회원 관리자 진입 시도");
           return new AccessFault("비회원은 관리자 모드에 진입할 수 없습니다.", 403);
         }
+        const sessionKey = who.session.token_hash;
+        if (this.adminFailures.size > 2000) {
+          for (const [key, entry] of this.adminFailures) if (entry.until <= now) this.adminFailures.delete(key);
+        }
+        const prior = this.adminFailures.get(sessionKey);
+        if (prior && prior.until > now && prior.count >= 5) {
+          await audit(client, current, "관리자 비밀번호 오류", now, "2차 인증 일시 제한 중 재시도");
+          return new AccessFault("관리자 비밀번호를 5회 연속 잘못 입력했습니다. 10분 후 다시 시도해 주세요.", 423);
+        }
         const admins = (await client.query<MemberRow>("SELECT * FROM k99_access_members WHERE role='admin' ORDER BY id")).rows;
         let matched: MemberRow | undefined;
         for (const candidate of admins) {
@@ -104,13 +114,21 @@ export class CentralAccess {
           if (matches && !candidate.locked_at && !candidate.blocked && (!matched || candidate.id === who.user.id)) matched = candidate;
         }
         if (!matched) {
-          const count = await recordFailure(client, current, now, "관리자 비밀번호 오류");
-          return new AccessFault(count >= 5 ? LOCKED : `관리자 비밀번호가 일치하지 않습니다. (${count}/5회)`, count >= 5 ? 423 : 401);
+          // 관리자 2차 인증 실패는 세션 단위로만 제한하고, 현재 로그인한 사용자의 failed_attempts·계정 잠금과 분리한다.
+          const nextCount = prior && prior.until > now ? prior.count + 1 : 1;
+          this.adminFailures.set(sessionKey, { count: nextCount, until: now + 10 * 60_000 });
+          await audit(client, current, "관리자 비밀번호 오류", now, `${nextCount}/5회`);
+          return new AccessFault(
+            nextCount >= 5
+              ? "관리자 비밀번호를 5회 연속 잘못 입력했습니다. 10분 후 다시 시도해 주세요."
+              : `관리자 비밀번호가 일치하지 않습니다. (${nextCount}/5회)`,
+            nextCount >= 5 ? 423 : 401,
+          );
         }
+        this.adminFailures.delete(sessionKey);
         const adminToken = newToken();
         await client.query("UPDATE k99_access_sessions SET admin_hash=$2,admin_user_id=$3,admin_until=$4 WHERE token_hash=$1",
           [who.session.token_hash, tokenHash(adminToken), matched.id, new Date(now + 10 * 60_000)]);
-        await client.query("UPDATE k99_access_members SET failed_attempts=0 WHERE id=$1", [who.user.id]);
         await audit(client, matched, "관리자 인증", now, `진입 사용자 ${who.user.name}`);
         return { message: "관리자 인증을 확인했습니다.", adminToken };
       }
@@ -179,7 +197,9 @@ export class CentralAccess {
         await audit(client, user, "접속 방식 불일치", now, "비회원의 회원 로그인 시도");
         return new AccessFault("비회원 입장을 이용하거나 관리자에게 정회원 전환을 요청해 주세요.", 403);
       }
-      const matches = await loginPasswordMatches(input.password ?? "", user?.password_hash ?? await this.dummy);
+      const matches = user?.role === "admin"
+        ? await passwordMatches(input.password ?? "", user.password_hash)
+        : await loginPasswordMatches(input.password ?? "", user?.password_hash ?? await this.dummy, user?.role);
       if (!user || !matches) {
         const count = user ? await recordFailure(client, user, now, "비밀번호 오류") : 0;
         if (!user) await audit(client, undefined, "비밀번호 오류", now, "미등록 번호 로그인 시도", phone);

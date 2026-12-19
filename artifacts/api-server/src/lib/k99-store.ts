@@ -16,6 +16,7 @@ import { isKakaoExecutablePath } from "./k99-kakao-path";
 import { calculatePrice, validDiscountTiers } from "@workspace/k99-core/pricing";
 import { financeDay } from "./k99-finance";
 import { DEFAULT_MESSAGES, MESSAGE_VARIABLES, isRecentDelivery, isArchiveExpired } from "@workspace/k99-core/policies";
+import { normalizeFullwidth, normalizeLookupText } from "@workspace/k99-core/import-values";
 
 // This database is deliberately NOT the shop's V2 database.
 let workspaceRoot = import.meta.dirname;
@@ -165,10 +166,10 @@ export function workspace() {
 }
 export function createCustomer(input: { name: string; phone: string; note?: string; address?: string }) {
   return transaction(state => {
-    const name = input.name.normalize("NFC").trim();
-    const digits = input.phone.replace(/\D/g, "");
+    const name = normalizeLookupText(input.name);
+    const digits = normalizeFullwidth(input.phone).replace(/\D/g, "");
     if (!name || !/^0\d{8,10}$/.test(digits)) throw fail("고객명과 올바른 전화번호를 입력해 주세요.");
-    if (state.customers.some(c => c.phone.replace(/\D/g, "") === digits)) throw fail("이미 등록된 전화번호입니다.", 409);
+    if (state.customers.some(c => normalizeFullwidth(c.phone).replace(/\D/g, "") === digits)) throw fail("이미 등록된 전화번호입니다.", 409);
     const customer: Customer = { id: randomUUID(), name, phone: digits.length === 11 ? digits.replace(/(\d{3})(\d{4})(\d{4})/, "$1-$2-$3") : digits,
       note: input.note?.trim() || "", address: input.address?.trim() || "", visits: 0, balance: 0, lastVisit: "", voucherHistoryComplete: true };
     state.customers.push(customer);
@@ -352,7 +353,9 @@ export function assignStorageZones(zone: "A" | "B" | "C" | "D", targets: { recei
       const itemKey = target.item.trim();
       const order = state.orders.find(o => !o.archivedAt && (o.number === receipt || o.id === receipt));
       if (!order) { notFound.push(target); continue; }
-      const item = order.items.find(i => i.id === itemKey) ?? order.items.find(i => i.name === itemKey);
+      const byId = order.items.find(i => i.id === itemKey);
+      const byName = !byId ? order.items.filter(i => i.name === itemKey) : [];
+      const item = byId ?? (byName.length === 1 ? byName[0] : undefined);
       if (!item) { notFound.push(target); continue; }
       const dedupKey = `${order.id}::${item.id}`;
       if (seenItems.has(dedupKey)) continue;

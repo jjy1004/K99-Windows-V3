@@ -28,21 +28,21 @@ export function useAccessAction() {
   const [checking, setChecking] = useState(false);
   const run = async (data: AccessActionInput): Promise<AccessActionResult> => {
     const queryKey = getGetAccessStateQueryKey();
-    const login = data.action === "login";
+    const login = data.action === "login" || data.action === "guest";
     const synchronize = login || data.action === "pin-setup" || data.action === "pin-unlock";
     if (login) setChecking(true);
     try {
       if (synchronize) await qc.cancelQueries({ queryKey, exact: true });
       const res = await m.mutateAsync({ data });
-      if (data.action === "login" && res.state?.user) {
-        // 쿠키가 차단된 성공을 비밀번호 오류나 유지되는 로그인으로 오인하지 않는다.
+      if (login && res.state?.user) {
+        // 쿠키가 차단된 성공을 비밀번호 오류나 유지되는 로그인으로 오인하지 않는다. (회원·비회원 공통)
         const confirmed = await getAccessState().catch(() => {
           throw new Error("로그인 결과를 재확인하지 못했습니다. 연결 상태를 확인한 뒤 다시 시도해 주세요.");
         });
         if (!confirmed.user || confirmed.user.id !== res.state.user.id) {
           await qc.cancelQueries({ queryKey, exact: true });
           qc.setQueryData(queryKey, confirmed);
-          throw new Error("비밀번호는 확인됐지만 로그인 정보를 유지하지 못했습니다. HTTPS 주소를 브라우저에서 직접 열고 쿠키 허용 상태를 확인해 주세요.");
+          throw new Error("인증은 확인됐지만 로그인 정보를 유지하지 못했습니다. 브라우저에서 주소를 직접 열고 쿠키 허용 상태를 확인해 주세요.");
         }
         res.state = confirmed;
       }

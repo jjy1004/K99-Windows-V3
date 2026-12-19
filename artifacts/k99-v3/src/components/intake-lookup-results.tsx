@@ -89,10 +89,16 @@ export function IntakeLookupResults({ open, query, customers, orders, unavailabl
     {open && !query.trim() && <p className="text-sm text-muted-foreground" role="status">이름·전화 뒷4자리·접수번호·품목명을 입력하세요.</p>}
     {open && query.trim() && <div className="space-y-2 border-t pt-2" data-testid="results-intake-lookup" aria-label="고객·접수 조회 결과">
       <div className="flex items-center justify-between gap-2">
-        <p className="font-semibold">고객 {results.customers.length} · 접수 {results.orders.length}</p>
+        <p className="font-semibold">
+          고객 {results.customers.length}{results.totalCustomers > results.customers.length ? `/${results.totalCustomers}` : ""} · 접수 {results.orders.length}{results.totalOrders > results.orders.length ? `/${results.totalOrders}` : ""}
+        </p>
         <button type="button" className="chip shrink-0" onClick={onClose} data-testid="button-close-lookup">접기</button>
       </div>
-      <p className="text-sm text-muted-foreground">각 최대 40건 · 특이사항은 고객 공통 기록에 추가합니다.</p>
+      <p className="text-sm text-muted-foreground">
+        {results.totalCustomers > results.customers.length || results.totalOrders > results.orders.length
+          ? "검색 결과가 많아 상위 40건만 표시합니다. 동명이인이나 누락을 막으려면 이름 전체 또는 전화번호 뒷4자리를 더 입력해 주세요."
+          : "각 최대 40건 · 특이사항은 고객 공통 기록에 추가합니다."}
+      </p>
       {message && <p role="status" className="text-[hsl(160_45%_25%)]" data-testid="status-lookup-note">{message}</p>}
       <div className="max-h-[45dvh] overflow-y-auto space-y-3" data-testid="list-intake-lookup">
         {!results.customers.length && !results.orders.length && <p className="p-2">일치하는 고객·접수가 없습니다.</p>}
