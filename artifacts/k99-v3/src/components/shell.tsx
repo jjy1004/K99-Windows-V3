@@ -29,6 +29,11 @@ export function Shell({ children }: { children: ReactNode }) {
   const saveSettings = useSaveSettings(), queryClient = useQueryClient();
   const pricingSaveLock = useRef(false);
   const [ownerPricing, setOwnerPricing] = useState<{ url: string; title: string; focusSeq: number; customerOpened: boolean } | null>(null);
+  const [wizardBannerSeq, setWizardBannerSeq] = useState(0);
+  const openSetupWizardBanner = () => {
+    if (loc === "/setup-wizard") setLoc("/");
+    setWizardBannerSeq(n => n + 1);
+  };
   const shellRef = useRef<HTMLDivElement>(null);
   const headerRef = useRef<HTMLElement>(null);
   const navScrollRef = useRef<HTMLDivElement>(null);
@@ -116,6 +121,17 @@ export function Shell({ children }: { children: ReactNode }) {
           </Link>
           <div className="ml-auto min-w-0 flex flex-wrap items-center gap-3">
             <ContactVcfButton compact />
+            <button
+              type="button"
+              className="chip !h-11 !px-3 !text-sm font-bold shrink-0 inline-flex items-center justify-center gap-1.5"
+              title="초기 설정 시작 배너를 아래에 다시 표시합니다 (기존 매장·고객 데이터 유지)"
+              aria-label="초기 설정 도우미"
+              onClick={openSetupWizardBanner}
+              data-testid="button-header-setup-wizard"
+            >
+              <Sparkles className="size-4 shrink-0" aria-hidden />
+              <span>초기 설정 도우미</span>
+            </button>
             {data && (
               <div className="hidden md:flex items-center gap-3 text-[11px] text-muted-foreground num">
                 <span>가접수 {data.summary.draftCount}</span>
@@ -163,6 +179,17 @@ export function Shell({ children }: { children: ReactNode }) {
             </div>
             <div className="k99-intake-tools flex shrink-0 items-center gap-2">
               <ContactVcfButton compact />
+              <button
+                type="button"
+                className="chip !h-11 !px-3 !text-sm font-bold shrink-0 inline-flex items-center justify-center gap-1.5"
+                title="초기 설정 시작 배너를 아래에 다시 표시합니다 (기존 매장·고객 데이터 유지)"
+                aria-label="초기 설정 도우미"
+                onClick={openSetupWizardBanner}
+                data-testid="button-header-setup-wizard"
+              >
+                <Sparkles className="size-4 shrink-0" aria-hidden />
+                <span>초기 설정 도우미</span>
+              </button>
               {intakeTools.map((e) => (
                 e.label === "나의 세탁 일기" ? <LaundryDiaryButton key={e.label} className="ki-eco" prescriptionUrl={prescriptionLink(s?.prescriptionUrl)} externalUrl={s?.diaryUrl} /> :
                 <button key={e.label} type="button" className="ki-eco" onClick={() => e.persistPricing ? openIntakePricing() : openEco(e.label, e.url, e.customerDisplay)} data-testid={`button-eco-${e.label}`}>
@@ -205,7 +232,7 @@ export function Shell({ children }: { children: ReactNode }) {
             if (header && input.getBoundingClientRect().top < header.getBoundingClientRect().bottom + 12)
               input.scrollIntoView({ block: "start", inline: "nearest", behavior: "instant" });
           });
-        }}><SetupWizardBanner />{children}</main>
+        }}><SetupWizardBanner forceShowSeq={wizardBannerSeq} />{children}</main>
       {ownerPricing && (
         <OwnerPricingWindow
           url={ownerPricing.url}

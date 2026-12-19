@@ -21,6 +21,8 @@ export interface WaitVideoSpec {
   folderName: string;
   /** 반드시 .mp4 확장자를 붙이지 않은 지정 한글 파일명 */
   targetFileName: string;
+  /** GitHub 릴리스 에셋 기대 바이트 용량 (구버전 용량 불일치 감지 기준) */
+  expectedBytes: number;
   downloadUrl: string;
 }
 
@@ -31,6 +33,7 @@ export const WAIT_VIDEO_SPECS: readonly WaitVideoSpec[] = [
     folderKind: "promo",
     folderName: WAIT_VIDEO_PROMO_FOLDER,
     targetFileName: "05_대기 영상",
+    expectedBytes: 84_175_606,
     downloadUrl: `${WAIT_VIDEOS_RELEASE_BASE}/05_.2.mp4`,
   },
   {
@@ -39,6 +42,7 @@ export const WAIT_VIDEO_SPECS: readonly WaitVideoSpec[] = [
     folderKind: "individual",
     folderName: WAIT_VIDEO_INDIVIDUAL_FOLDER,
     targetFileName: "01_가격 정책",
+    expectedBytes: 37_997_965,
     downloadUrl: `${WAIT_VIDEOS_RELEASE_BASE}/01_.mp4`,
   },
   {
@@ -47,6 +51,7 @@ export const WAIT_VIDEO_SPECS: readonly WaitVideoSpec[] = [
     folderKind: "individual",
     folderName: WAIT_VIDEO_INDIVIDUAL_FOLDER,
     targetFileName: "02_세탁 방법",
+    expectedBytes: 19_058_444,
     downloadUrl: `${WAIT_VIDEOS_RELEASE_BASE}/02_.1.mp4`,
   },
   {
@@ -55,6 +60,7 @@ export const WAIT_VIDEO_SPECS: readonly WaitVideoSpec[] = [
     folderKind: "individual",
     folderName: WAIT_VIDEO_INDIVIDUAL_FOLDER,
     targetFileName: "03_드라이세탁",
+    expectedBytes: 60_351_509,
     downloadUrl: `${WAIT_VIDEOS_RELEASE_BASE}/03_.mp4`,
   },
   {
@@ -63,6 +69,7 @@ export const WAIT_VIDEO_SPECS: readonly WaitVideoSpec[] = [
     folderKind: "individual",
     folderName: WAIT_VIDEO_INDIVIDUAL_FOLDER,
     targetFileName: "04_운동화세탁",
+    expectedBytes: 15_659_306,
     downloadUrl: `${WAIT_VIDEOS_RELEASE_BASE}/04_.1.mp4`,
   },
 ] as const;
@@ -75,6 +82,7 @@ export interface WaitVideoFileStatus {
   fullPath: string;
   existsWithData: boolean;
   sizeBytes: number;
+  expectedBytes: number;
 }
 
 export interface WaitVideoPrepareResult {
@@ -149,6 +157,37 @@ function resolveVideoWorkspaceRoot(options: {
   };
 }
 
+function parsePositiveContentLength(raw: string | null): number | null {
+  if (!raw) return null;
+  const parsed = Number(raw.trim());
+  return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : null;
+}
+
+/** 원격 HEAD 요청으로 실제 Content-Length를 조회하고, 조회 실패 시 spec.expectedBytes로 폴백한다. */
+async function resolveExpectedBytes(spec: WaitVideoSpec): Promise<number> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 10_000);
+  try {
+    const res = await fetch(spec.downloadUrl, {
+      method: "HEAD",
+      redirect: "follow",
+      headers: { "User-Agent": "K99-V3-Setup-Wizard" },
+      signal: controller.signal,
+    });
+    if (res.ok) {
+      const remoteBytes = parsePositiveContentLength(res.headers.get("content-length"));
+      if (remoteBytes !== null) {
+        return remoteBytes;
+      }
+    }
+  } catch {
+    // 네트워크 제한·타임아웃 시 로컬 기대 용량 기준으로 폴백
+  } finally {
+    clearTimeout(timer);
+  }
+  return spec.expectedBytes;
+}
+
 function inspectFileStatuses(
   root: string,
   pathModule: typeof path.win32 | typeof path.posix,
@@ -160,9 +199,11 @@ function inspectFileStatuses(
     let existsWithData = false;
     try {
       const stat = fs.statSync(fullPath);
-      if (stat.isFile() && stat.size > 0) {
+      if (stat.isFile() && stat.size === spec.expectedBytes) {
         sizeBytes = stat.size;
         existsWithData = true;
+      } else if (stat.isFile() && stat.size > 0) {
+        sizeBytes = stat.size;
       }
     } catch {
       // 파일 미존재
@@ -175,6 +216,7 @@ function inspectFileStatuses(
       fullPath,
       existsWithData,
       sizeBytes,
+      expectedBytes: spec.expectedBytes,
     };
   });
 }
@@ -249,10 +291,12 @@ export async function downloadOneWaitVideo(options: {
     fs.mkdirSync(folderPath, { recursive: true });
   }
 
-  // 이미 정상 용량(0바이트 초과)으로 존재하면 중복 다운로드 건너뜀
+  // 기대 용량(HEAD Content-Length 우선, 실패 시 spec.expectedBytes)과 정확히 일치할 때만 중복 다운로드 건너뜀
+  // 구버전 용량 등 크기가 다르면 건너뛰지 않고 재다운로드해 덮어씀
+  const expectedSize = await resolveExpectedBytes(spec);
   try {
     const existing = fs.statSync(fullPath);
-    if (existing.isFile() && existing.size > 0) {
+    if (existing.isFile() && existing.size === expectedSize) {
       return {
         ok: true,
         previewSimulation: !isLocalWindows,
@@ -262,7 +306,7 @@ export async function downloadOneWaitVideo(options: {
         fullPath,
         skipped: true,
         sizeBytes: existing.size,
-        message: `${spec.targetFileName} 이미 저장됨`,
+        message: `${spec.targetFileName} 이미 최신 용량으로 저장됨`,
       };
     }
   } catch {
@@ -277,6 +321,9 @@ export async function downloadOneWaitVideo(options: {
     throw new Error(`${spec.targetFileName} 다운로드 실패 (HTTP ${response.status})`);
   }
 
+  const responseContentLength = parsePositiveContentLength(response.headers.get("content-length"));
+  const verifyTargetSize = responseContentLength ?? expectedSize;
+
   const tempPath = `${fullPath}.part`;
   try {
     const nodeStream = Readable.fromWeb(
@@ -287,6 +334,12 @@ export async function downloadOneWaitVideo(options: {
     if (!stat.isFile() || stat.size <= 0) {
       fs.rmSync(tempPath, { force: true });
       throw new Error(`${spec.targetFileName} 저장 용량이 0바이트입니다.`);
+    }
+    if (verifyTargetSize > 0 && stat.size !== verifyTargetSize) {
+      fs.rmSync(tempPath, { force: true });
+      throw new Error(
+        `${spec.targetFileName} 파일 크기 불일치 (저장: ${stat.size}B, 기대: ${verifyTargetSize}B)`,
+      );
     }
     fs.renameSync(tempPath, fullPath);
     return {
