@@ -141,6 +141,30 @@ function findCustomer(state: PreviewState, id: string) {
   if (!customer) throw fail("고객을 선택해 주세요.", 404);
   return customer;
 }
+let cachedAppVersion: string | null = null;
+export function resolveAppVersion(): string {
+  if (cachedAppVersion) return cachedAppVersion;
+  const fromEnv = (process.env.K99_RELEASE_VERSION || process.env.K99_APP_VERSION || "").trim().replace(/^v/i, "");
+  if (/^\d+\.\d+\.\d+/.test(fromEnv)) { cachedAppVersion = fromEnv; return fromEnv; }
+  const candidates = [
+    path.join(path.dirname(process.execPath), "build-info.json"),
+    path.join(process.cwd(), "build-info.json"),
+    path.join(process.cwd(), "generated-artifacts", "windows-validation", "release", "build-info.json"),
+    path.join(process.cwd(), "artifacts", "api-server", "package.json"),
+    path.join(process.cwd(), "package.json"),
+  ];
+  for (const file of candidates) {
+    try {
+      if (!fs.existsSync(file)) continue;
+      const parsed = JSON.parse(fs.readFileSync(file, "utf8")) as { version?: unknown };
+      const raw = typeof parsed?.version === "string" ? parsed.version.trim().replace(/^v/i, "") : "";
+      if (/^\d+\.\d+\.\d+/.test(raw)) { cachedAppVersion = raw; return raw; }
+    } catch { /* 다음 후보 확인 */ }
+  }
+  cachedAppVersion = "3.0.0";
+  return cachedAppVersion;
+}
+
 export function workspace() {
   const state = readState();
   const commonNotes = customerCommonNotes(state.customers, state.orders);
@@ -148,7 +172,7 @@ export function workspace() {
   const todayDay = financeDay(new Date().toISOString());
   const today = state.orders.filter(o => !o.historyImport && (o.salesDate ?? financeDay(o.createdAt)) === todayDay && o.status !== "draft");
   return {
-    version: "3.1.0", mode: "development-preview",
+    version: resolveAppVersion(), mode: "development-preview",
     customers: state.customers.map(c => ({ ...c, note: commonNotes.get(c.id) ?? c.note, voucherMember: c.balance > 0 || voucherCustomerIds.has(c.id) })), orders: state.orders, settings: state.settings, catalog: effectiveCatalog(state),
     summary: {
       todayOrders: today.length,

@@ -1,6 +1,7 @@
 export const CUSTOMER_WINDOW_NOTICE = "k99-customer-window-notice";
 export const CUSTOMER_WINDOW_NAME = "k99-customer-display";
 export const CUSTOMER_WINDOW_TITLE = "고객화면";
+export const CUSTOMER_LIFECYCLE_CHANNEL = "k99-customer-lifecycle";
 const CUSTOMER_MONITOR_MODE_KEY = "k99:customer-monitor-mode";
 
 export type CustomerMonitorMode = "auto" | "monitor-1" | "monitor-2";
@@ -60,6 +61,39 @@ let activeCustomerWindow: Window | null = null;
 let configuredMonitorMode: CustomerMonitorMode | null = null;
 let warned = false;
 let primed = false;
+let lifecycleStarted = false;
+
+/**
+ * 메인 접수 앱의 생존(heartbeat)과 종료(closing) 신호를 고객 영상 창에 전파한다.
+ * - 새로고침(F5) 시에는 재로딩 직후 heartbeat가 재개되므로 고객 영상 창이 유지된다.
+ * - X 버튼·Alt+F4 등으로 실제 앱이 닫히면 closing 이후 heartbeat가 중단되어 고객 영상 창이 자동 종료된다.
+ */
+export function startMainAppCustomerLifecycle(): void {
+  if (lifecycleStarted || typeof window === "undefined" || typeof BroadcastChannel === "undefined") return;
+  lifecycleStarted = true;
+  let ch: BroadcastChannel | null = null;
+  try {
+    ch = new BroadcastChannel(CUSTOMER_LIFECYCLE_CHANNEL);
+  } catch {
+    return;
+  }
+  const send = (type: "heartbeat" | "closing") => {
+    try { ch?.postMessage({ type, at: Date.now() }); } catch { /* ignore */ }
+  };
+  send("heartbeat");
+  const timer = window.setInterval(() => send("heartbeat"), 1000);
+  const onClosing = () => {
+    send("closing");
+  };
+  window.addEventListener("pagehide", onClosing);
+  window.addEventListener("beforeunload", onClosing);
+  // 테스트·예외 환경에서 페이지 종료 시 정리
+  window.addEventListener("unload", () => {
+    window.clearInterval(timer);
+    send("closing");
+    try { ch?.close(); } catch { /* ignore */ }
+  });
+}
 
 function apiBase(): string {
   const base = (typeof import.meta !== "undefined" && (import.meta as { env?: { BASE_URL?: string } }).env?.BASE_URL) || "/";
@@ -230,11 +264,14 @@ export function buildCustomerWindowFeatures(
     const top = Math.round(preferred.top);
     const width = Math.max(640, Math.round(preferred.width));
     const height = Math.max(480, Math.round(preferred.height));
-    return `popup,left=${left},top=${top},width=${width},height=${height}`;
+    return `popup,resizable=yes,scrollbars=yes,left=${left},top=${top},width=${width},height=${height}`;
   }
-  const width = host.screen?.availWidth || 1280;
-  const height = host.screen?.availHeight || 800;
-  return `popup,width=${width},height=${height}`;
+  // 목표 보조 모니터 좌표가 아직 없을 때는 주 모니터를 완전히 덮지 않는 70% 일반 창으로 먼저 연다.
+  const availW = host.screen?.availWidth || 1280;
+  const availH = host.screen?.availHeight || 800;
+  const width = Math.max(720, Math.round(availW * 0.7));
+  const height = Math.max(520, Math.round(availH * 0.7));
+  return `popup,resizable=yes,scrollbars=yes,width=${width},height=${height}`;
 }
 
 function notify(host: Window, message: string) {
@@ -348,7 +385,8 @@ export async function applyWindowBoundsInOrder(
   if (!isWindowOnBounds(target, bounds)) {
     target.moveTo(left, top);
   }
-  if (options.requestFullscreen) {
+  // 실제 목표 모니터 영역에 안착한 경우에만 전체화면을 시도한다(주 모니터 클램핑 상태에서 전체화면 잠금 원천 차단).
+  if (options.requestFullscreen && isWindowOnBounds(target, bounds)) {
     try {
       const rootEl = target.document?.documentElement as (HTMLElement & { requestFullscreen?: () => Promise<void> }) | undefined;
       if (rootEl && !target.document?.fullscreenElement && typeof rootEl.requestFullscreen === "function") {
@@ -409,7 +447,9 @@ export async function positionCustomerWindow(
   if (target.closed) return false;
   const allowNativeFallback = options.allowNativeFallback !== false;
   const mode = normalizeCustomerMonitorMode(options.mode ?? getCustomerMonitorMode());
-  const requestFullscreen = options.requestFullscreen !== false;
+  // 기본값을 false로 두어 브라우저 requestFullscreen 잠금 가능성을 원천 차단하고,
+  // Windows 로컬 환경에서는 보조 모니터 한정 OS SetWindowPos + SW_MAXIMIZE만 사용한다.
+  const requestFullscreen = options.requestFullscreen === true;
 
   let resolvedBounds: NormalizedScreenBounds | null = null;
   const browserApiSupported = Boolean(host.getScreenDetails);
@@ -484,11 +524,13 @@ export async function positionCustomerWindow(
 
   if (target.closed) return false;
 
-  // 4) 목표 모니터 배치 실행: 이동 → 크기 조절 → 전체화면(F11 상당 / Windows SW_MAXIMIZE)
+  // 4) 목표 모니터 배치 실행: 이동 → 크기 조절 → 전체화면/OS 최대화
   if (resolvedBounds) {
     let browserMoveSucceeded = false;
+    // Windows 로컬 OS 배치가 가능하면 브라우저 requestFullscreen 잠금을 피하고 OS SetWindowPos + SW_MAXIMIZE에 맡긴다.
+    const shouldTryBrowserFullscreen = requestFullscreen && !nativeLocalAvailable;
     try {
-      await applyWindowBoundsInOrder(target, resolvedBounds, { requestFullscreen });
+      await applyWindowBoundsInOrder(target, resolvedBounds, { requestFullscreen: shouldTryBrowserFullscreen });
       // 브라우저가 음수 좌표를 주 모니터(0)로 클램핑했는지 확인
       browserMoveSucceeded = isWindowOnBounds(target, resolvedBounds);
     } catch {
@@ -529,12 +571,21 @@ export async function positionCustomerWindow(
     }
   }
 
-  // 6) 보조 모니터가 없는 단일 모니터 PC에서는 예외 없이 주 모니터로 안전 폴백
+  // 6) 보조 모니터가 없는 단일 모니터 PC에서는 접수창을 잠그지 않는 70% 일반 창으로 주 모니터에 안전 폴백
   if (confirmedNoSecondary) {
     try {
-      await applyWindowBoundsInOrder(target, getPrimaryFallbackBounds(host, knownScreens), { requestFullscreen: false });
+      const primary = getPrimaryFallbackBounds(host, knownScreens);
+      const safeW = Math.max(720, Math.round(primary.width * 0.7));
+      const safeH = Math.max(520, Math.round(primary.height * 0.7));
+      await applyWindowBoundsInOrder(target, {
+        left: primary.left + Math.round((primary.width - safeW) / 2),
+        top: primary.top + Math.round((primary.height - safeH) / 2),
+        width: safeW,
+        height: safeH,
+        isPrimary: true,
+      }, { requestFullscreen: false });
     } catch { /* 브라우저가 창 크기 변경을 제한하면 기본 표시를 유지한다. */ }
-    notify(host, "연결된 보조 모니터가 없어 주 모니터에 고객창을 표시합니다. 보조 모니터 연결 후 확장 모드를 확인해 주세요.");
+    notify(host, "연결된 보조 모니터가 없어 주 모니터에 고객창을 일반 창으로 표시합니다. 보조 모니터 연결 후 확장 모드를 확인해 주세요.");
     return false;
   }
 
@@ -581,6 +632,7 @@ function sameDestinationUrl(target: Window, nextUrl: string): boolean {
  * - 이미 열린 고객 창이 있으면 새 창을 주 모니터에 중복 생성하지 않고 기존 창을 그대로 재사용한다.
  */
 export function openCustomerDisplayWindow(url: string, host: ScreenWindow = window): Window | null {
+  startMainAppCustomerLifecycle();
   const existing = getActiveCustomerWindow();
   if (existing && !existing.closed) {
     try {
@@ -598,4 +650,53 @@ export function openCustomerDisplayWindow(url: string, host: ScreenWindow = wind
   registerActiveCustomerWindow(target);
   enlargeCustomerWindow(target, host);
   return target;
+}
+
+/**
+ * [매장설정 → 05 영상관리] 또는 고객 화면 상단에서 즉시 2번 보조 모니터로 이동·재정렬할 때 사용한다.
+ * - 열려 있는 고객 창이 있으면 그 창을 즉시 목표 모니터로 이동하고,
+ * - 닫혀 있거나 다른 탭에서 열렸더라도 Windows 로컬 OS 네이티브 배치를 직접 시도한다.
+ */
+export async function placeCustomerWindowNow(
+  mode: CustomerMonitorMode = "monitor-2",
+  host: ScreenWindow = window,
+  openUrlIfClosed?: string,
+): Promise<{ placed: boolean; message: string }> {
+  const safeMode = normalizeCustomerMonitorMode(mode);
+  cachedSecondary = null;
+  primed = false;
+  warned = false;
+  const existing = getActiveCustomerWindow();
+  if (existing && !existing.closed) {
+    const ok = await positionCustomerWindow(existing, host, { mode: safeMode, requestFullscreen: false });
+    return {
+      placed: ok,
+      message: ok
+        ? "고객 화면을 지정한 모니터로 이동·재정렬했습니다."
+        : "보조 모니터가 감지되지 않거나 권한이 필요합니다. Windows 디스플레이 확장 모드를 확인해 주세요.",
+    };
+  }
+  const nativePlaced = await placeViaNativeWindowsApi(CUSTOMER_WINDOW_TITLE, true, safeMode);
+  if (nativePlaced?.placed) {
+    if (nativePlaced.monitor) cachedSecondary = normalizeScreenBounds(nativePlaced.monitor);
+    return { placed: true, message: "열려 있는 고객 화면을 지정한 모니터로 이동·재정렬했습니다." };
+  }
+  if (openUrlIfClosed) {
+    const opened = openCustomerDisplayWindow(openUrlIfClosed, host);
+    if (opened) {
+      const ok = await positionCustomerWindow(opened, host, { mode: safeMode, requestFullscreen: false });
+      return {
+        placed: ok,
+        message: ok
+          ? "고객 화면을 열고 지정한 모니터로 배치했습니다."
+          : "고객 화면을 일반 창으로 열었습니다. 보조 모니터 연결과 Windows 확장 모드를 확인해 주세요.",
+      };
+    }
+  }
+  return {
+    placed: false,
+    message: nativePlaced?.reason === "no-secondary-monitor"
+      ? "연결된 보조 모니터가 없습니다. Windows 디스플레이 설정의 확장 모드를 확인해 주세요."
+      : "열려 있는 고객 화면을 찾지 못했습니다. 먼저 안내 영상이나 고객 화면을 열어 주세요.",
+  };
 }

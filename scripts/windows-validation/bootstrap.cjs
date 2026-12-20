@@ -171,6 +171,9 @@ async function main() {
     } catch { /* 바로가기 실패가 접수를 막지 않는다. */ }
   }
   process.env.NODE_ENV = "production";
+  if (manifest && typeof manifest.version === "string" && manifest.version.trim()) {
+    process.env.K99_APP_VERSION = manifest.version.trim();
+  }
   delete process.env.K99_TEST_DATA_DIR;
   startup.stage("기존 자료 경로 확인 시작");
   const firstLaunch = !fs.existsSync(path.join(root, "local-data", "k99-v3-preview", "preview.sqlite"));

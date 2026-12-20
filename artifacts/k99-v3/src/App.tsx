@@ -1,5 +1,6 @@
-import { type ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { startMainAppCustomerLifecycle } from "@/lib/customer-window";
 import { ErrorBoundary } from "@/components/error-boundary";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -25,6 +26,9 @@ const queryClient = new QueryClient({ defaultOptions: { queries: { refetchOnWind
 function Router() {
   const [loc] = useLocation();
   useTrackNavigation();
+  useEffect(() => {
+    if (loc !== "/customer-display") startMainAppCustomerLifecycle();
+  }, [loc]);
   if (loc === "/customer-display") return <CustomerDisplay />;
   return (
     <QrScannerProvider>

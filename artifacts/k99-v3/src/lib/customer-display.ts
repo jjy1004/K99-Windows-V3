@@ -5,6 +5,7 @@ import { safeHttps, uid } from "@/lib/k99";
 export {
   enlargeCustomerWindow,
   openCustomerDisplayWindow,
+  placeCustomerWindowNow,
   primeCustomerScreen,
   setCustomerMonitorMode,
   getCustomerMonitorMode,

@@ -37,7 +37,7 @@ assert.equal(selectCustomerScreen({ screens: [primaryRight], currentScreen: prim
 
 // 2) window.open features에 음수 좌표 직접 포함 확인
 const features = buildCustomerWindowFeatures({ screen: { availWidth: 1920, availHeight: 1040 } } as unknown as Window, normalizeScreenBounds(secondaryLeft));
-assert.equal(features, "popup,left=-1920,top=0,width=1920,height=1040");
+assert.equal(features, "popup,resizable=yes,scrollbars=yes,left=-1920,top=0,width=1920,height=1040");
 
 // 3) 이동 → 크기 조절 순서 보장 및 전체화면 선해제 확인
 const ops: string[] = [];
@@ -108,7 +108,7 @@ const hostWithOpen = {
 } as unknown as Window;
 const opened = openCustomerDisplayWindow("/customer-display", hostWithOpen);
 assert.ok(opened);
-assert.equal(openedFeatures, "popup,left=-1920,top=0,width=1920,height=1040");
+assert.equal(openedFeatures, "popup,resizable=yes,scrollbars=yes,left=-1920,top=0,width=1920,height=1040");
 await new Promise((r) => setTimeout(r, 10));
 
 // 8) 보조 모니터 미연결(단일 모니터) 시에만 주 모니터로 폴백
@@ -127,7 +127,8 @@ const singleHost = {
   dispatchEvent: (event: Event) => { notices.push(event); return true; },
 } as unknown as Window & { getScreenDetails: () => Promise<CustomerScreens> };
 assert.equal(await positionCustomerWindow(singleTarget, singleHost, { allowNativeFallback: false }), false);
-assert.deepEqual(singleOps, ["moveTo:0,0", "resizeTo:1920,1040"]);
+assert.equal(singleOps[0], "moveTo:288,156");
+assert.equal(singleOps[1], "resizeTo:1344,728");
 
 // 9) 권한 거부·닫힌 창 보호
 resetCustomerWindowStateForTest();

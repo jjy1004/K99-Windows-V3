@@ -170,3 +170,26 @@ export const ZONE_STYLE: Record<StorageZone, { label: string; badge: string }> =
   C: { label: "C구역", badge: "bg-amber-100 text-amber-950 border-amber-700" },
   D: { label: "D구역", badge: "bg-rose-100 text-rose-900 border-rose-700" },
 };
+
+export const QR_FOCUS_READY_CUSTOMER_EVENT = "k99-qr-focus-ready-customer";
+export const QR_READY_FOCUS_STORAGE_KEY = "k99:qr-ready-focus";
+export const QR_AUTO_READY_DELAY_MS = 4000;
+
+export type GarmentScanAction = "auto-ready" | "open-ready-intake" | "none";
+
+/**
+ * 의류 태그 스캔 시 주문 상태에 따른 후속 액션을 판정한다.
+ * - 세탁·검수(received | washing): 4초 타이머 후 완성 출고 대기(ready) 자동 전환 대상
+ * - 완성 출고 대기(ready): 접수창 이동·활성화 및 해당 고객 카드 포커스/오픈 대상
+ * - 보관/오류/가접수/출고완료: 자동 상태 전환 및 접수창 이동 없음
+ */
+export function classifyGarmentScanAction(order: {
+  status: string;
+  archivedAt?: string | null;
+  inspectionErrorAt?: string | null;
+}): GarmentScanAction {
+  if (order.archivedAt || order.inspectionErrorAt) return "none";
+  if (order.status === "received" || order.status === "washing") return "auto-ready";
+  if (order.status === "ready") return "open-ready-intake";
+  return "none";
+}

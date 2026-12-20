@@ -5,7 +5,7 @@ import { canRestoreKoreanFocus } from "@/lib/korean-input-policy";
 import { useKoreanCompositionTasks } from "@/hooks/use-korean-composition-tasks";
 import { useQueryClient } from "@tanstack/react-query";
 import {
-  Download, Hash, Keyboard, Database, HardDrive, Film, PhoneCall, MessagesSquare, Percent, Printer, QrCode, RotateCw, Save, ShieldAlert, ShieldCheck, Smartphone, Store, Tag,
+  Download, Hash, Keyboard, Database, HardDrive, Film, Monitor, PhoneCall, MessagesSquare, Percent, Printer, QrCode, RotateCw, Save, ShieldAlert, ShieldCheck, Smartphone, Store, Tag,
 } from "lucide-react";
 import { downloadZoneQrSheetHtml, downloadZoneQrSheetPng, printZoneQrSheet } from "@/lib/zone-qr-sheet";
 import {
@@ -18,7 +18,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useRefresh, useWorkspace } from "@/hooks/use-k99";
 import { LoadState, PageTitle } from "@/components/shell";
 import { errMsg, fmtDate, safeHttps } from "@/lib/k99";
-import { VIDEO_LIST, setCustomerMonitorMode, primeCustomerScreen, type VideoKey, type CustomerMonitorMode } from "@/lib/customer-display";
+import { VIDEO_LIST, displayUrl, placeCustomerWindowNow, setCustomerMonitorMode, primeCustomerScreen, type VideoKey, type CustomerMonitorMode } from "@/lib/customer-display";
 import { IriunPhoneGuide } from "@/components/iriun-phone-guide";
 import { ShopPhoneGuide } from "@/components/shop-phone-guide";
 import { ContactVcfButton, VCF_GUIDE } from "@/components/contact-vcf-button";
@@ -45,7 +45,7 @@ const TABS: { id: TabId; l: string; I: typeof Store; fields: K[] }[] = [
   { id: "printer", l: "라벨프린터", I: Printer, fields: ["labelPrinter", "tagMode", "tagEnabled", "laundryTagMode", "manualTagNextNumber", "numberTagNextNumber", "xprinter424bTransport", "xprinter424bAutoFallback", "xprinter424bDpi", "xprinter424bScalePercent", "xprinter424bQueueName"] },
   { id: "camera", l: "촬영용 휴대폰", I: Smartphone, fields: [] },
   { id: "shopPhone", l: "매장 전용 휴대폰", I: PhoneCall, fields: [] },
-  { id: "photos", l: "영상관리", I: Film, fields: ["intakePhotoPath", "comparisonPhotoPath", "archiveRoot", "photoRetentionDays"] },
+  { id: "photos", l: "영상관리", I: Film, fields: ["customerMonitorMode", "intakePhotoPath", "comparisonPhotoPath", "archiveRoot", "photoRetentionDays"] },
   { id: "messages", l: "기본 메시지", I: MessagesSquare, fields: ["messages", "messageTitles", "messageOperatingHours"] },
   { id: "store", l: "매장정보", I: Store, fields: ["storeName", "phone", "introduction", "storeDiscountNotice", "bankName", "bankAccount", "bankHolder", "prescriptionUrl", "pricingUrl", "diaryUrl", "videoUrl", "bandUrl", "kakaoExecutablePath", "videos"] },
   { id: "price", l: "가격정책", I: Percent, fields: ["discountEnabled", "discountMinTotal", "discountPercent", "discountTiers"] },
@@ -507,9 +507,60 @@ function PrinterSec({
 }
 
 function PhotosSec({ f, set, busy }: SecP) {
+  const { toast } = useToast();
+  const [placing, setPlacing] = useState(false);
+  const moveToMonitor2 = async () => {
+    if (placing) return;
+    setPlacing(true);
+    try {
+      const targetMode = (f.customerMonitorMode ?? "auto") === "monitor-1" ? "monitor-2" : (f.customerMonitorMode ?? "auto");
+      const result = await placeCustomerWindowNow(targetMode === "auto" ? "monitor-2" : targetMode, window, displayUrl());
+      toast({
+        variant: result.placed ? "default" : "destructive",
+        title: result.placed ? "고객 화면을 2번 모니터로 이동·재정렬했습니다" : "보조 모니터 이동을 확인해 주세요",
+        description: result.message,
+      });
+    } finally {
+      setPlacing(false);
+    }
+  };
   return (
     <div className="space-y-4">
-      <Block n={1} title="영상관리 · 저장 위치와 보관 기간">
+      <Block n={1} title="고객 화면 출력 모니터 · 보조 모니터 배치">
+        <div className="grid gap-3 sm:grid-cols-[1fr_auto] items-end">
+          <div>
+            <label className="label">고객 화면 출력 모니터</label>
+            <select
+              className="field mt-1"
+              disabled={busy}
+              value={(f.customerMonitorMode ?? "auto") as CustomerMonitorMode}
+              onChange={(e) => {
+                const mode = e.target.value as CustomerMonitorMode;
+                set("customerMonitorMode", mode);
+                setCustomerMonitorMode(mode);
+                void primeCustomerScreen(window, mode);
+              }}
+              data-testid="select-video-customer-monitor-mode"
+            >
+              <option value="auto">자동 (보조 모니터 권장)</option>
+              <option value="monitor-1">1번 모니터 고정</option>
+              <option value="monitor-2">2번 모니터 고정</option>
+            </select>
+          </div>
+          <button
+            type="button"
+            disabled={busy || placing}
+            onClick={() => { void moveToMonitor2(); }}
+            className="btn-primary h-10 px-4 inline-flex items-center gap-2 whitespace-nowrap font-bold"
+            data-testid="button-move-customer-monitor-2"
+          >
+            <Monitor className="w-4 h-4 shrink-0" />
+            {placing ? "2번 모니터로 이동 중..." : "고객 화면 2번 모니터로 이동 / 재정렬"}
+          </button>
+        </div>
+        <Hint>Windows 확장 모드에서 고객 영상·가격 안내 창이 보조 모니터(2번, 왼쪽 음수 X 좌표 포함)에 고정 표시됩니다. 영상이 주 모니터에 열렸을 때는 위 버튼을 눌러 즉시 2번 모니터로 이동·재정렬할 수 있습니다. 변경 후 아래 「설정 저장」을 눌러 주세요.</Hint>
+      </Block>
+      <Block n={2} title="영상관리 · 저장 위치와 보관 기간">
         <div className="grid gap-3 sm:grid-cols-2">
           <div><label className="label">저장 기준 폴더</label><input className="field num mt-1" disabled={busy} value={f.archiveRoot} onChange={(e) => set("archiveRoot", e.target.value)} data-testid="input-archive-root" /></div>
           <div><label className="label">보관 기간</label><div className="mt-1"><Chips id="retention" disabled={busy} value={f.photoRetentionDays} onChange={(v) => set("photoRetentionDays", v)} opts={[{ v: 30, l: "30일" }, { v: 60, l: "60일" }, { v: 90, l: "90일" }]} /></div></div>
@@ -629,31 +680,7 @@ function StoreSec({ f, set, setF, busy }: SecP & { setF: React.Dispatch<React.Se
         </div>
       </Block>
       <Block n={3} title="고객화면 영상 연결">
-        <div className="rounded-md border bg-muted/20 p-3 mb-3 space-y-2" data-testid="panel-customer-monitor-mode">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <label className="label">고객 화면 출력 모니터</label>
-              <p className="text-[11px] text-muted-foreground mt-0.5">기본값은 확장 모드에서 주 모니터가 아닌 보조 모니터를 자동 선택합니다. 주/보조 모니터가 반대로 잡힌 PC에서만 1번 또는 2번을 고정 선택하세요. 단일 모니터 PC에서는 주 모니터로 안전 폴백됩니다.</p>
-            </div>
-          </div>
-          <Chips
-            id="customer-monitor-mode"
-            disabled={busy}
-            value={(f.customerMonitorMode ?? "auto") as CustomerMonitorMode}
-            onChange={(v) => {
-              const mode = v as CustomerMonitorMode;
-              set("customerMonitorMode", mode);
-              setCustomerMonitorMode(mode);
-              void primeCustomerScreen();
-            }}
-            opts={[
-              { v: "auto", l: "자동 (보조 모니터 권장)" },
-              { v: "monitor-1", l: "1번 모니터 고정" },
-              { v: "monitor-2", l: "2번 모니터 고정" },
-            ]}
-          />
-        </div>
-        <Hint>접수 화면의 영상 버튼이 고객 전용 창에 띄우는 주소입니다. 영상 파일(mp4·webm)은 창 안에서 재생하고, YouTube·Vimeo는 외부 플레이어로 표시하며, 그 밖의 주소는 원문 링크만 안내합니다.</Hint>
+        <Hint>고객 화면 출력 모니터 선택(자동·1번·2번 고정)과 2번 모니터 이동/재정렬은 상단 [05 영상관리] 탭에서 설정할 수 있습니다. 아래는 영상 버튼이 고객 전용 창에 띄우는 외부 주소입니다.</Hint>
         <div className="grid gap-3 sm:grid-cols-2">
           {VIDEO_LIST.map((v) => { const val = f.videos?.[v.key] ?? ""; const ok = !val.trim() || !!safeHttps(val); const fb = v.key === "waiting" && !val.trim() && !!f.videoUrl?.trim(); return (
             <div key={v.key}><label className="label">{v.label}</label>

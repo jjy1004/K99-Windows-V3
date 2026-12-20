@@ -1,12 +1,17 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { useAssignStorageZones, useOpenOrderPhotoFolder, type Order } from "@workspace/api-client-react";
+import { useLocation } from "wouter";
+import { useAssignStorageZones, useOpenOrderPhotoFolder, useUpdateOrder, type Order } from "@workspace/api-client-react";
 import { useRefresh, useWorkspace } from "@/hooks/use-k99";
 import { useToast } from "@/hooks/use-toast";
 import { errMsg } from "@/lib/k99";
 import {
+  classifyGarmentScanAction,
   isEditableElement,
   keyEventToAscii,
   parseQrScanPayload,
+  QR_AUTO_READY_DELAY_MS,
+  QR_FOCUS_READY_CUSTOMER_EVENT,
+  QR_READY_FOCUS_STORAGE_KEY,
   restoreEditableValue,
   ZONE_STYLE,
   type QrScanEvent,
@@ -65,7 +70,9 @@ function findMatchingItem(order: Order, itemKey: string) {
 export function QrScannerProvider({ children }: { children: ReactNode }) {
   const ws = useWorkspace();
   const refresh = useRefresh();
+  const [, setLocation] = useLocation();
   const assignZones = useAssignStorageZones();
+  const updateOrder = useUpdateOrder();
   const openFolder = useOpenOrderPhotoFolder();
   const { toast } = useToast();
 
@@ -80,6 +87,56 @@ export function QrScannerProvider({ children }: { children: ReactNode }) {
   pendingBatchRef.current = pendingBatch;
   const ordersRef = useRef<Order[]>([]);
   ordersRef.current = ws.data?.orders ?? [];
+  const zoneAssigningRef = useRef(false);
+  const autoReadyTimersRef = useRef(new Map<string, number>());
+  const autoReadyInFlightRef = useRef(new Set<string>());
+
+  const cancelAutoReadyTimer = useCallback((orderId: string) => {
+    const existing = autoReadyTimersRef.current.get(orderId);
+    if (existing !== undefined) {
+      window.clearTimeout(existing);
+      autoReadyTimersRef.current.delete(orderId);
+    }
+  }, []);
+
+  useEffect(() => () => {
+    autoReadyTimersRef.current.forEach(timer => window.clearTimeout(timer));
+    autoReadyTimersRef.current.clear();
+  }, []);
+
+  const scheduleAutoReady = useCallback((orderId: string, delayMs = QR_AUTO_READY_DELAY_MS) => {
+    // 같은 주문의 추가 태그 스캔 시 기존 4초 타이머를 리셋해 연속 스캔·장소 QR 입력 여유를 확보한다.
+    cancelAutoReadyTimer(orderId);
+    const timer = window.setTimeout(async () => {
+      autoReadyTimersRef.current.delete(orderId);
+      // 장소 QR 일괄 저장이 진행 중이면 SQLite 경합을 피하기 위해 잠시 뒤로 재예약
+      if (zoneAssigningRef.current) {
+        scheduleAutoReady(orderId, 600);
+        return;
+      }
+      const latest = ordersRef.current.find(o => o.id === orderId);
+      if (!latest || classifyGarmentScanAction(latest) !== "auto-ready") return;
+      if (autoReadyInFlightRef.current.has(orderId)) return;
+      autoReadyInFlightRef.current.add(orderId);
+      try {
+        await updateOrder.mutateAsync({ id: orderId, data: { status: "ready" } });
+        await refresh();
+        toast({
+          title: `${latest.customerName} · 완성 출고 대기로 자동 전환`,
+          description: `${latest.number} 주문이 세탁·검수에서 완성 출고 대기로 이동했습니다.`,
+        });
+      } catch (error) {
+        toast({
+          variant: "destructive",
+          title: "완성 출고 대기 자동 전환 실패",
+          description: errMsg(error),
+        });
+      } finally {
+        autoReadyInFlightRef.current.delete(orderId);
+      }
+    }, delayMs);
+    autoReadyTimersRef.current.set(orderId, timer);
+  }, [cancelAutoReadyTimer, refresh, toast, updateOrder]);
 
   const registerLookupDialog = useCallback((closeFn: () => void) => {
     lookupCloseRef.current = closeFn;
@@ -106,22 +163,6 @@ export function QrScannerProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const getOrderScanCheck = useCallback((orderId: string) => scanChecks[orderId], [scanChecks]);
-
-  const openLocalPhotoFolderSilently = useCallback((orderId: string) => {
-    openFolder.mutate(
-      { id: orderId },
-      {
-        onSuccess: r => {
-          if (r.state === "opened" || r.state === "prepared") {
-            toast({ title: "고객 세탁 사진 폴더를 열었습니다", description: r.message });
-          }
-        },
-        onError: () => {
-          // 클라우드 미리보기 등에서는 전면 사진 보기 창으로 대체되므로 오류 토스트를 띄우지 않음
-        },
-      },
-    );
-  }, [openFolder, toast]);
 
   const recordOrderScan = useCallback((order: Order, itemKey: string) => {
     const matchedItem = findMatchingItem(order, itemKey);
@@ -181,6 +222,11 @@ export function QrScannerProvider({ children }: { children: ReactNode }) {
     }
 
     const movedEntries = batch.filter(entry => entry.currentZone && entry.currentZone !== zone);
+    // 장소 QR 저장 중 4초 완성 전환 타이머와 동시 쓰기 충돌을 막기 위해 해당 주문 타이머를 잠시 정지
+    const affectedOrderIds = [...new Set(batch.map(entry => entry.orderId).filter((id): id is string => Boolean(id)))];
+    const pausedAutoReadyIds = affectedOrderIds.filter(id => autoReadyTimersRef.current.has(id));
+    pausedAutoReadyIds.forEach(cancelAutoReadyTimer);
+    zoneAssigningRef.current = true;
     try {
       const result = await assignZones.mutateAsync({
         data: {
@@ -213,8 +259,17 @@ export function QrScannerProvider({ children }: { children: ReactNode }) {
         title: `${ZONE_STYLE[zone].label} 저장 실패`,
         description: errMsg(error),
       });
+    } finally {
+      zoneAssigningRef.current = false;
+      // 보관 구역 저장 완료 후 세탁·검수 상태인 주문들의 4초 완성 전환 타이머를 안전하게 재가동
+      for (const orderId of pausedAutoReadyIds) {
+        const current = ordersRef.current.find(o => o.id === orderId);
+        if (current && classifyGarmentScanAction(current) === "auto-ready") {
+          scheduleAutoReady(orderId);
+        }
+      }
     }
-  }, [assignZones, refresh, toast]);
+  }, [assignZones, cancelAutoReadyTimer, refresh, scheduleAutoReady, toast]);
 
   const handleParsedEvent = useCallback((event: QrScanEvent) => {
     if (event.kind === "zone") {
@@ -231,19 +286,7 @@ export function QrScannerProvider({ children }: { children: ReactNode }) {
       return;
     }
 
-    // 2) 의류 태그 스캔:
-    //    - 고객 카드가 아니라 해당 고객·접수의 세탁 사진(큰 사진 창 + 로컬 PC 사진 폴더)을 즉시 열기
-    //    - 동시에 보관 구역 지정/변경 대기 목록에 추가해 뒤이어 A·B·C·D 구역 QR을 찍으면 즉시 저장·이동
-    const matchedItem = matchedOrder ? findMatchingItem(matchedOrder, event.item) : undefined;
-    const itemKey = matchedItem?.id ?? event.item;
-    const wasBatchEmpty = pendingBatchRef.current.length === 0;
-
-    if (matchedOrder) {
-      setPhotoViewer({ orderId: matchedOrder.id, itemId: matchedItem?.id });
-      if (wasBatchEmpty) {
-        openLocalPhotoFolderSilently(matchedOrder.id);
-      }
-    } else {
+    if (!matchedOrder) {
       toast({
         variant: "destructive",
         title: "일치하는 접수를 찾지 못했습니다",
@@ -252,6 +295,29 @@ export function QrScannerProvider({ children }: { children: ReactNode }) {
       return;
     }
 
+    const matchedItem = findMatchingItem(matchedOrder, event.item);
+    const itemKey = matchedItem?.id ?? event.item;
+    const action = classifyGarmentScanAction(matchedOrder);
+
+    // 2) 의류 태그 스캔 시 Windows 사진 폴더는 자동으로 열지 않는다.
+    //    - 완성 출고 대기(ready) 상태 태그 스캔: 접수창(/)으로 이동·활성화하고 해당 고객 카드를 포커스/오픈
+    //    - 세탁·검수(received|washing) 상태 태그 스캔: 4초 타이머 후 완성 출고 대기(ready)로 자동 전환 예약
+    if (action === "open-ready-intake") {
+      setPhotoViewer(null);
+      const focusDetail = { customerId: matchedOrder.customerId, orderId: matchedOrder.id, at: Date.now() };
+      try {
+        window.sessionStorage.setItem(QR_READY_FOCUS_STORAGE_KEY, JSON.stringify(focusDetail));
+      } catch { /* ignore */ }
+      setLocation("/");
+      window.dispatchEvent(new CustomEvent(QR_FOCUS_READY_CUSTOMER_EVENT, { detail: focusDetail }));
+    } else {
+      setPhotoViewer({ orderId: matchedOrder.id, itemId: matchedItem?.id });
+      if (action === "auto-ready") {
+        scheduleAutoReady(matchedOrder.id);
+      }
+    }
+
+    // 3) 절대 보존: 단건·다수 누적 스캔 후 장소(A·B·C·D) QR 스캔 시 보관 위치 일괄 저장·이동 대기 목록 유지
     const entry: PendingZoneScan = {
       scanId: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       receipt: event.receipt,
@@ -278,11 +344,15 @@ export function QrScannerProvider({ children }: { children: ReactNode }) {
         title: entry.currentZone
           ? `보관 구역 이동 대기 · ${next.length}벌 (현재 ${ZONE_STYLE[entry.currentZone].label})`
           : `보관 구역 대기 · ${next.length}벌 스캔됨`,
-        description: `${entry.customerName ? `${entry.customerName} · ` : ""}${entry.itemName} — A·B·C·D 구역 QR을 스캔하면 ${entry.currentZone ? "새 구역으로 변경" : "일괄 저장"}됩니다.`,
+        description: action === "auto-ready"
+          ? `${entry.customerName ? `${entry.customerName} · ` : ""}${entry.itemName} — A·B·C·D 구역 QR로 일괄 저장 가능 · 4초 후 완성 출고 대기로 자동 전환`
+          : action === "open-ready-intake"
+            ? `${entry.customerName ? `${entry.customerName} · ` : ""}${entry.itemName} — 완성 출고 대기 고객 카드를 접수창에 열었습니다.`
+            : `${entry.customerName ? `${entry.customerName} · ` : ""}${entry.itemName} — A·B·C·D 구역 QR을 스캔하면 ${entry.currentZone ? "새 구역으로 변경" : "일괄 저장"}됩니다.`,
       });
       return next;
     });
-  }, [handleZoneAssign, openLocalPhotoFolderSilently, recordOrderScan, toast]);
+  }, [handleZoneAssign, recordOrderScan, scheduleAutoReady, setLocation, toast]);
 
   const processScanPayload = useCallback((raw: string, allowBareZone = true) => {
     const parsed = parseQrScanPayload(raw, { allowBareZone });

@@ -33,6 +33,7 @@ import { catalogGroups } from "@/lib/catalog-groups";
 import { CaptureSetupDialog, CaptureStudio, type CaptureTarget } from "@/components/capture";
 import { PAY_LABEL, STATUS_LABEL, STATUS_TONE, errMsg, fmtDate, fmtPhone, last4, receiptHtml, uid, won, download } from "@/lib/k99";
 import { DISPLAY_CHANNEL, VIDEO_LIST, CUSTOMER_VIDEO_REQUEST, CUSTOMER_PROGRAM_REQUEST, CUSTOMER_PROGRAM_CLOSE_REQUEST, CUSTOMER_WINDOW_NOTICE, adoptCustomerVideoWindow, enlargeCustomerWindow, openCustomerDisplayWindow, primeCustomerScreen, setCustomerMonitorMode, displayUrl, videoSource, useMonitorVideos, monitorVideoTitle, type CustomerProgramRequest, type CustomerVideoRequest, type DisplayMsg, type DisplayPayload, type VideoKey } from "@/lib/customer-display";
+import { QR_FOCUS_READY_CUSTOMER_EVENT, QR_READY_FOCUS_STORAGE_KEY } from "@/lib/qr-scanner";
 import { CustomerCommonNote, type CommonNoteState } from "@/components/customer-common-note";
 import { CustomerIntakeLookupDialog } from "@/components/customer-intake-lookup-dialog";
 import { CustomerPendingDetails } from "@/components/customer-pending-details";
@@ -871,6 +872,39 @@ function Intake({ ws, unavailable = false }: { ws: Workspace; unavailable?: bool
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // 완성 출고 대기(ready) 태그 스캔 시 접수창 고객 카드 활성화 및 해당 주문 카드 오픈
+  useEffect(() => {
+    const focusReadyCustomer = (detail?: { customerId?: string; orderId?: string }) => {
+      if (!detail?.orderId) return;
+      const targetOrder = ws.orders.find(o => o.id === detail.orderId);
+      const targetCustomer = ws.customers.find(c => c.id === (detail.customerId ?? targetOrder?.customerId));
+      if (targetCustomer && !dirty && !editing) {
+        setCustomerId(targetCustomer.id);
+        setAddress(targetCustomer.address ?? "");
+        setQuery(""); setTerm(""); setFocus(false); setLookupDrafts({ name: null, phone: null });
+        baseline.current = snapshot(targetCustomer.id, [], "card", "", false);
+      }
+      if (targetOrder) {
+        setViewOrder(targetOrder);
+      }
+    };
+    const onReadyScan = (e: Event) => {
+      const detail = (e as CustomEvent<{ customerId?: string; orderId?: string }>).detail;
+      try { window.sessionStorage.removeItem(QR_READY_FOCUS_STORAGE_KEY); } catch { /* ignore */ }
+      focusReadyCustomer(detail);
+    };
+    window.addEventListener(QR_FOCUS_READY_CUSTOMER_EVENT, onReadyScan);
+    try {
+      const raw = window.sessionStorage.getItem(QR_READY_FOCUS_STORAGE_KEY);
+      if (raw) {
+        window.sessionStorage.removeItem(QR_READY_FOCUS_STORAGE_KEY);
+        const parsed = JSON.parse(raw) as { customerId?: string; orderId?: string; at?: number };
+        if (!parsed.at || Date.now() - parsed.at < 15000) focusReadyCustomer(parsed);
+      }
+    } catch { /* ignore */ }
+    return () => window.removeEventListener(QR_FOCUS_READY_CUSTOMER_EVENT, onReadyScan);
+  }, [ws.orders, ws.customers, dirty, editing]);
 
   // Q 키: 입력칸 밖에서 누르면 고객 검색으로 이동
   useEffect(() => {

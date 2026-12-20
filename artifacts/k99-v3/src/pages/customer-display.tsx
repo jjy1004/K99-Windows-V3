@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, ExternalLink, Play } from "lucide-react";
+import { ChevronLeft, ChevronRight, ExternalLink, Minimize2, Monitor, Play } from "lucide-react";
 import { DISPLAY_CHANNEL, classifyVideo, safeComparisonPhotoUrl, type DisplayMsg, type DisplayPayload, type VideoStatus } from "@/lib/customer-display";
-import { CUSTOMER_WINDOW_TITLE, positionCustomerWindow } from "@/lib/customer-window";
+import { CUSTOMER_LIFECYCLE_CHANNEL, CUSTOMER_WINDOW_TITLE, placeCustomerWindowNow, positionCustomerWindow } from "@/lib/customer-window";
 import { monitorVideo } from "@/lib/customer-monitor";
 import { applyMonitorVideoAudio, monitorEmbedSource, monitorVideoAudio } from "@/lib/monitor-video-audio";
 import { CustomerPriceGuide } from "@/components/customer-price-guide";
@@ -23,10 +23,16 @@ export default function CustomerDisplay() {
 
   useEffect(() => {
     document.title = CUSTOMER_WINDOW_TITLE;
-    // opener가 없는 단독 진입 창일 때만 자체 보조 모니터 배치를 1회 수행해 opener(enlargeCustomerWindow)와의 중복 이동을 방지한다.
-    const hasOpener = (() => { try { return Boolean(window.opener && !window.opener.closed); } catch { return true; } })();
-    const settleTimer = hasOpener ? null : window.setTimeout(() => { void positionCustomerWindow(window, window); }, 180);
-    if (!supported) return () => { if (settleTimer !== null) window.clearTimeout(settleTimer); };
+    // 페이지 타이틀이 "고객화면"으로 확정된 뒤 보조 모니터 배치를 1회 보강한다(window.open 직후 타이틀 미설정 타이밍 보완).
+    // 주 모니터 전체화면 잠금을 막기 위해 requestFullscreen: false로 실행한다.
+    const settleTimer = window.setTimeout(() => { void positionCustomerWindow(window, window, { requestFullscreen: false }); }, 350);
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === "Escape" && document.fullscreenElement && typeof document.exitFullscreen === "function") {
+        void document.exitFullscreen().catch(() => undefined);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    if (!supported) return () => { window.clearTimeout(settleTimer); window.removeEventListener("keydown", onKeyDown); };
     const channel = new URLSearchParams(window.location.search).get("channel");
     const ch = new BroadcastChannel(channel?.startsWith(`${DISPLAY_CHANNEL}-`) ? channel : DISPLAY_CHANNEL);
     chRef.current = ch;
@@ -48,7 +54,40 @@ export default function CustomerDisplay() {
       lastVideo.current = nextVideo;
     };
     ch.postMessage({ type: "hello" } satisfies DisplayMsg);
-    return () => { if (settleTimer !== null) window.clearTimeout(settleTimer); ch.close(); chRef.current = null; };
+
+    // 메인 접수 창 종료 시 고객 영상 창 자동 종료 (새로고침 F5·내부 메뉴 이동 시에는 heartbeat 재개로 유지)
+    const hadOpener = (() => { try { return Boolean(window.opener && !window.opener.closed); } catch { return false; } })();
+    let lastHeartbeatAt = Date.now();
+    let closingAt: number | null = null;
+    let lifecycleCh: BroadcastChannel | null = null;
+    try {
+      lifecycleCh = new BroadcastChannel(CUSTOMER_LIFECYCLE_CHANNEL);
+      lifecycleCh.onmessage = (ev: MessageEvent<{ type?: string; at?: number }>) => {
+        if (ev.data?.type === "heartbeat") {
+          lastHeartbeatAt = Date.now();
+          closingAt = null;
+        } else if (ev.data?.type === "closing") {
+          closingAt = Date.now();
+        }
+      };
+    } catch { /* ignore */ }
+    const lifecycleTimer = window.setInterval(() => {
+      const now = Date.now();
+      const openerGone = hadOpener && (() => { try { return !window.opener || window.opener.closed; } catch { return false; } })();
+      const closingExpired = closingAt !== null && now - closingAt >= 1800 && lastHeartbeatAt < closingAt;
+      if ((openerGone && now - lastHeartbeatAt >= 1800) || closingExpired) {
+        try { window.close(); } catch { /* ignore */ }
+      }
+    }, 800);
+
+    return () => {
+      window.clearTimeout(settleTimer);
+      window.clearInterval(lifecycleTimer);
+      window.removeEventListener("keydown", onKeyDown);
+      try { lifecycleCh?.close(); } catch { /* ignore */ }
+      ch.close();
+      chRef.current = null;
+    };
   }, [supported]);
 
   const report = (status: VideoStatus, detail?: string) => {
@@ -110,12 +149,44 @@ export default function CustomerDisplay() {
     v.play().catch(() => report("manual", "브라우저가 재생을 허용하지 않았습니다. 고객창의 재생 버튼을 다시 눌러 주세요."));
   };
 
+  const exitToNormalWindow = () => {
+    if (document.fullscreenElement && typeof document.exitFullscreen === "function") {
+      void document.exitFullscreen().catch(() => undefined);
+    }
+    try {
+      const w = Math.max(720, Math.round((window.screen?.availWidth || 1280) * 0.7));
+      const h = Math.max(520, Math.round((window.screen?.availHeight || 800) * 0.7));
+      window.resizeTo(w, h);
+    } catch { /* ignore */ }
+  };
+
   return (
     <div className="h-[100dvh] overflow-hidden flex flex-col bg-[hsl(222_34%_15%)] text-[hsl(40_24%_94%)]" data-testid="page-customer-display">
-      <header className="px-8 h-16 shrink-0 flex items-center gap-3 border-b border-white/10">
+      <header className="px-6 h-16 shrink-0 flex items-center gap-3 border-b border-white/10">
         <span className="num font-semibold text-[20px] text-[hsl(var(--brass))]">K99</span>
         <span className="text-[18px] font-semibold">{p?.storeName ?? "고객화면"}</span>
-        <span className="ml-auto text-[12px] opacity-60">시험 화면 · 시험 카탈로그 금액</span>
+        <div className="ml-auto flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => { void placeCustomerWindowNow("monitor-2", window); }}
+            className="inline-flex items-center gap-1.5 rounded-md border border-white/20 bg-white/10 px-2.5 py-1 text-[12px] font-semibold hover:bg-white/20"
+            title="고객 화면을 2번 보조 모니터로 즉시 이동합니다"
+            data-testid="button-display-move-monitor-2"
+          >
+            <Monitor className="w-3.5 h-3.5" />
+            2번 모니터로 이동
+          </button>
+          <button
+            type="button"
+            onClick={exitToNormalWindow}
+            className="inline-flex items-center gap-1.5 rounded-md border border-white/20 bg-white/10 px-2.5 py-1 text-[12px] font-semibold hover:bg-white/20"
+            title="전체화면 해제 및 일반 창 크기(Esc)"
+            data-testid="button-display-normal-window"
+          >
+            <Minimize2 className="w-3.5 h-3.5" />
+            일반 창 (Esc)
+          </button>
+        </div>
       </header>
       {!supported ? (
         <Center title="이 브라우저는 고객화면 동기화를 지원하지 않습니다" sub="최신 Chrome 또는 Edge에서 열어 주세요." />

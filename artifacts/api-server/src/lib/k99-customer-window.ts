@@ -204,7 +204,7 @@ $monObj = [pscustomobject]@{
 }
 
 $hwnd = [IntPtr]::Zero
-for ($i = 0; $i -lt 12; $i++) {
+for ($i = 0; $i -lt 20; $i++) {
   $hwnd = [K99.CustomerWin.Native]::FindByTitle($TitleMarker, $sessionId)
   if ($hwnd -ne [IntPtr]::Zero) { break }
   Start-Sleep -Milliseconds 180
@@ -218,19 +218,30 @@ if ($hwnd -eq [IntPtr]::Zero) {
 [void][K99.CustomerWin.Native]::ShowWindow($hwnd, 9)
 Start-Sleep -Milliseconds 60
 
-# 2단계: 먼저 목표 모니터의 좌상단(음수 X/Y 포함)으로 이동(크기 변경 없이 이동 우선)
+# 2단계: 목표 모니터로 이동 (단일 모니터 주 모니터 폴백 시 접수창을 완전히 덮지 않도록 70% 일반 창 크기 유지)
 $SWP_NOSIZE = 0x0001
 $SWP_NOZORDER = 0x0004
 $SWP_NOACTIVATE = 0x0010
 $SWP_SHOWWINDOW = 0x0040
-[void][K99.CustomerWin.Native]::SetWindowPos($hwnd, [IntPtr]::Zero, [int]$w.Left, [int]$w.Top, 0, 0, ($SWP_NOSIZE -bor $SWP_NOZORDER -bor $SWP_NOACTIVATE -bor $SWP_SHOWWINDOW))
+$targetLeft = [int]$w.Left
+$targetTop = [int]$w.Top
+$targetWidth = [int]$w.Width
+$targetHeight = [int]$w.Height
+$shouldMaximize = ($Maximize -eq 1) -and (-not $fallbackToPrimary) -and ((-not $target.Primary) -or ($Mode -eq 'monitor-1'))
+if ($fallbackToPrimary) {
+  $targetWidth = [int][Math]::Max(800, [Math]::Round($w.Width * 0.7))
+  $targetHeight = [int][Math]::Max(540, [Math]::Round($w.Height * 0.7))
+  $targetLeft = [int]($w.Left + [Math]::Round(($w.Width - $targetWidth) / 2))
+  $targetTop = [int]($w.Top + [Math]::Round(($w.Height - $targetHeight) / 2))
+}
+[void][K99.CustomerWin.Native]::SetWindowPos($hwnd, [IntPtr]::Zero, $targetLeft, $targetTop, 0, 0, ($SWP_NOSIZE -bor $SWP_NOZORDER -bor $SWP_NOACTIVATE -bor $SWP_SHOWWINDOW))
 Start-Sleep -Milliseconds 60
 
-# 3단계: 목표 모니터 작업 영역 크기로 정확히 크기 조절 (음수 좌표 유지)
-$moved = [K99.CustomerWin.Native]::SetWindowPos($hwnd, [IntPtr]::Zero, [int]$w.Left, [int]$w.Top, [int]$w.Width, [int]$w.Height, ($SWP_NOZORDER -bor $SWP_NOACTIVATE -bor $SWP_SHOWWINDOW))
+# 3단계: 목표 모니터 크기로 정확히 크기 조절 (음수 좌표 유지)
+$moved = [K99.CustomerWin.Native]::SetWindowPos($hwnd, [IntPtr]::Zero, $targetLeft, $targetTop, $targetWidth, $targetHeight, ($SWP_NOZORDER -bor $SWP_NOACTIVATE -bor $SWP_SHOWWINDOW))
 
-# 4단계: 전체화면 상당 최대화 (SW_MAXIMIZE = 3)
-if ($Maximize -eq 1) {
+# 4단계: 보조 모니터(또는 명시적 1번 고정)일 때만 최대화(SW_MAXIMIZE = 3). 주 모니터 폴백은 이동/크기 조절 가능한 일반 창 유지.
+if ($shouldMaximize) {
   Start-Sleep -Milliseconds 60
   [void][K99.CustomerWin.Native]::ShowWindow($hwnd, 3)
 }
