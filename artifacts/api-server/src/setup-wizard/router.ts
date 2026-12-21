@@ -10,6 +10,13 @@ import { effectiveCatalog } from "../lib/k99-catalog";
 import { importCustomerProfiles, saveCatalogItem } from "../lib/k99-management";
 import { readState, transaction } from "../lib/k99-store";
 import {
+  BACKUP_FOLDER_ALIASES,
+  INTAKE_FOLDER_ALIASES,
+  resolveBackupFolderName,
+  resolveExistingArchiveRoot,
+  resolveIntakeFolderName,
+} from "../lib/k99-paths";
+import {
   buildDiagnosticSummary,
   createSafetyGuardHandler,
   createUsbDetectorHandler,
@@ -139,7 +146,7 @@ export function applySafeStoreInfoPatch(patch: SafeStoreInfoPatch): {
       return;
     }
 
-    const previousArchiveRoot = (state.settings.archiveRoot ?? "").trim() || "D:\\K99과천매장";
+    const previousArchiveRoot = (state.settings.archiveRoot ?? "").trim() || resolveExistingArchiveRoot();
 
     for (const key of fields) {
       const incoming = typeof patch[key] === "string" ? patch[key]!.trim() : "";
@@ -158,16 +165,22 @@ export function applySafeStoreInfoPatch(patch: SafeStoreInfoPatch): {
     // archiveRoot가 실제 변경된 경우, 기존 사진·백업 경로가 비어 있거나 이전 루트의 기본 하위 경로였을 때만 안전 동기화한다.
     if (appliedFields.includes("archiveRoot")) {
       const nextRoot = state.settings.archiveRoot.trim();
-      const subTargets = [
-        ["intakePhotoPath", "01_고객세탁사진"],
-        ["comparisonPhotoPath", "02_세탁전후사진"],
-        ["backupPath", "03_데이터백업"],
-      ] as const;
-      for (const [subKey, folderName] of subTargets) {
+      const subTargets: readonly [
+        "intakePhotoPath" | "comparisonPhotoPath" | "backupPath",
+        readonly string[],
+        string,
+      ][] = [
+        ["intakePhotoPath", INTAKE_FOLDER_ALIASES, resolveIntakeFolderName(nextRoot)],
+        ["comparisonPhotoPath", ["02_세탁전후사진"], "02_세탁전후사진"],
+        ["backupPath", BACKUP_FOLDER_ALIASES, resolveBackupFolderName(nextRoot)],
+      ];
+      for (const [subKey, prevAliases, nextFolderName] of subTargets) {
         const curVal = (state.settings[subKey] ?? "").trim();
-        const prevDefault = path.win32.join(previousArchiveRoot, folderName);
-        if (!curVal || sameWinPath(curVal, prevDefault)) {
-          state.settings[subKey] = path.win32.join(nextRoot, folderName);
+        const matchesPrevDefault = prevAliases.some((name) =>
+          sameWinPath(curVal, path.win32.join(previousArchiveRoot, name)),
+        );
+        if (!curVal || matchesPrevDefault) {
+          state.settings[subKey] = path.win32.join(nextRoot, nextFolderName);
         }
       }
     }

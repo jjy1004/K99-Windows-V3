@@ -222,13 +222,16 @@
     }
     /* 완성·출고에만 최소 폭을 확보해 두 작업을 한 줄에 표시한다. */
     .k99-delivery-page .kg-grid { grid-template-columns:repeat(8,minmax(196px,1fr)) !important; min-width:1624px !important; }
-    .k99-delivery-page .k99-delivery-actions { display:flex; flex-wrap:nowrap; align-items:stretch; gap:4px; width:100%; min-width:0; }
+    .k99-delivery-page .k99-delivery-actions { display:flex; flex-wrap:wrap; align-items:stretch; gap:3px; width:100%; max-width:100%; min-width:0; }
     .k99-delivery-page .k99-delivery-actions > button {
-      flex:1 1 0; min-width:0; white-space:nowrap !important;
-      padding:5px 2px !important; gap:2px !important;
+      flex:1 1 auto; min-width:0; white-space:nowrap !important;
+      font-size:13px !important; padding:5px 4px !important; gap:2px !important;
+    }
+    .k99-delivery-page .k99-delivery-actions.k99-delivery-actions-3 > button {
+      font-size:12.5px !important; padding:5px 3px !important; gap:2px !important;
     }
     .k99-delivery-page .k99-delivery-actions > button > svg {
-      width:14px !important; height:14px !important;
+      width:13px !important; height:13px !important; flex-shrink:0;
     }
 
     /* 고정 헤더 여백은 실제 높이에 맞추며 업무 입력·처리 자체는 변경하지 않는다. */

@@ -11,9 +11,11 @@ export const STANDARD_STORE_FOLDERS = [
 
 export const MONITOR_VIDEO_ROOT_FOLDER = "02_모니터 영상";
 export const MONITOR_VIDEO_LEGACY_HEALTHY_ALIASES = ["03_고객모니터영상", "03_모니터영상"] as const;
+export const INTAKE_LEGACY_HEALTHY_ALIASES = ["01_고객세탁사진"] as const;
+export const BACKUP_LEGACY_HEALTHY_ALIASES = ["03_데이터백업"] as const;
 export const MONITOR_INDIVIDUAL_SUBFOLDER = "개별안내영상";
 
-/** 중복/구버전 폴더 -> 표준 경로 매핑 (확장자 .mp4 강제 추가 금지, 02_세탁전후사진은 절대 미변경) */
+/** 중복/구버전 폴더 -> 표준 경로 매핑 (확장자 .mp4 강제 추가 금지, 기존 운영 폴더 01_고객세탁사진·02_세탁전후사진·03_데이터백업은 절대 변경·이동 금지) */
 export const LEGACY_DUPLICATE_FOLDER_MAP: Readonly<Record<string, readonly string[]>> = {
   "1. 세탁 접수 사진": ["01_접수사진"],
   "2. 세탁 전후 사진": ["02_세탁전후사진"],
@@ -22,7 +24,6 @@ export const LEGACY_DUPLICATE_FOLDER_MAP: Readonly<Record<string, readonly strin
   "5. 기타": ["05_기타"],
   "03_모니터영상": ["02_모니터 영상"],
   "03_고객모니터영상": ["02_모니터 영상"],
-  "03_데이터백업": ["04_백업"],
   개별안내영상: ["02_모니터 영상", "개별안내영상"],
 };
 
@@ -65,13 +66,30 @@ export function inspectStoreFolderHealth(root: string): FolderHealthReport {
   const hasNewVideoDir = dirExists(path.join(root, MONITOR_VIDEO_ROOT_FOLDER));
   const existingAliases = MONITOR_VIDEO_LEGACY_HEALTHY_ALIASES.filter((a) => dirExists(path.join(root, a)));
 
-  // 기존 정상 완비 매장 별칭(예: 03_고객모니터영상 단독 완비 + 다른 번호형/루트 오염 없음)은 무수정 보호
+  // 기존 정상 완비 매장 별칭(01_고객세탁사진, 03_데이터백업, 03_고객모니터영상/03_모니터영상)은 무수정 보호
   const activeVideoFolder =
     !hasNewVideoDir && existingAliases.length === 1 ? existingAliases[0]! : MONITOR_VIDEO_ROOT_FOLDER;
+  const activeIntakeFolder =
+    !dirExists(path.join(root, "01_접수사진")) &&
+    INTAKE_LEGACY_HEALTHY_ALIASES.some((a) => dirExists(path.join(root, a)))
+      ? INTAKE_LEGACY_HEALTHY_ALIASES.find((a) => dirExists(path.join(root, a)))!
+      : "01_접수사진";
+  const activeBackupFolder =
+    !dirExists(path.join(root, "04_백업")) &&
+    BACKUP_LEGACY_HEALTHY_ALIASES.some((a) => dirExists(path.join(root, a)))
+      ? BACKUP_LEGACY_HEALTHY_ALIASES.find((a) => dirExists(path.join(root, a)))!
+      : "04_백업";
 
   const missingStandardFolders: string[] = [];
   for (const name of STANDARD_STORE_FOLDERS) {
-    const checkName = name === MONITOR_VIDEO_ROOT_FOLDER ? activeVideoFolder : name;
+    const checkName =
+      name === MONITOR_VIDEO_ROOT_FOLDER
+        ? activeVideoFolder
+        : name === "01_접수사진"
+          ? activeIntakeFolder
+          : name === "04_백업"
+            ? activeBackupFolder
+            : name;
     if (!dirExists(path.join(root, checkName))) {
       missingStandardFolders.push(name);
     }
@@ -187,7 +205,7 @@ export function reconcileStoreFolders(
     actions.push({
       kind: "create_dir",
       to: individualDir,
-      detail: "개별안내영상 하위 폴더 생성: 03_고객모니터영상/개별안내영상",
+      detail: `개별안내영상 하위 폴더 생성: ${MONITOR_VIDEO_ROOT_FOLDER}/${MONITOR_INDIVIDUAL_SUBFOLDER}`,
     });
     logs.push(`${dryRun ? "[DRY-RUN] " : ""}하위 폴더 생성: ${individualDir}`);
     if (!dryRun) fs.mkdirSync(individualDir, { recursive: true });

@@ -12,6 +12,7 @@ import {
   GetVoucherCertificateResponse,
   GetPendingAutoTagsResponse, GetOrderAutoTagsResponse, ClaimAutoTagResponse,
   EnsureIriunWebcamResponse,
+  GetIriunWebcamStatusResponse,
   GetPhotoLibraryResponse, SavePhotoAnnotationsBody, SavePhotoAnnotationsResponse,
   QuarantinePhotoBody, QuarantinePhotoResponse, GetBackupStatusResponse, CreateBackupResponse, VerifyBackupResponse,
   PrepareLocalMessageBody, PrepareLocalMessageResponse, OpenLocalKakaoResponse, OpenOrderPhotoFolderResponse,
@@ -34,7 +35,7 @@ import { startLocalUpdate, localUpdateProgress } from "../lib/k99-local-update";
 import { StartLocalUpdateResponse, GetLocalUpdateProgressResponse } from "@workspace/api-zod";
 import { captureStorageStatus } from "../lib/k99-capture-storage";
 import { pendingAutoTags, orderAutoTags, claimAutoTag, releaseAutoTag, getAutoTagFile, prepareManualTags } from "../lib/k99-tags";
-import { ensureIriun } from "../lib/k99-iriun";
+import { ensureIriun, getLastIriunStatus } from "../lib/k99-iriun";
 import { photoLibrary, annotatePhoto, quarantinePhoto } from "../lib/k99-photo-library";
 import { backupStatus, createBackup, verifyBackup } from "../lib/k99-backups";
 import { assertDesktopCaller, prepareMessage, openKakao, openPhotoFolder, discoverKakaoPath } from "../lib/k99-desktop";
@@ -141,9 +142,15 @@ router.post("/backups", async (_req, res, next) => {
 router.post("/backups/:id/verify", (req, res) => {
   res.json(VerifyBackupResponse.parse(verifyBackup(idParam(req.params.id))));
 });
+router.get("/camera/iriun/status", (_req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  const autoStart = readState().settings.iriunAutoStart !== false;
+  res.json(GetIriunWebcamStatusResponse.parse(getLastIriunStatus(autoStart)));
+});
 router.post("/camera/iriun/ensure", async (_req, res) => {
   res.setHeader("Cache-Control", "no-store");
-  res.json(EnsureIriunWebcamResponse.parse(await ensureIriun()));
+  const autoStart = readState().settings.iriunAutoStart !== false;
+  res.json(EnsureIriunWebcamResponse.parse({ ...(await ensureIriun()), autoStartEnabled: autoStart }));
 });
 router.get("/capture-storage", (_req, res) => {
   res.setHeader("Cache-Control", "no-store");

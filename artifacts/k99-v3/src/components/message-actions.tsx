@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { koreanSystemMessage } from "@/lib/korean-system-message";
 import { useOpenLocalKakao, usePrepareLocalMessage } from "@workspace/api-client-react";
-import { Copy, MessageSquare, Image } from "lucide-react";
+import { Copy, MessageCircle, MessageSquare, Image } from "lucide-react";
 import { errMsg } from "@/lib/k99";
 import { copyCardPng, prepareCardMms } from "@/lib/card-mms";
 import { hasMessagePlaceholders } from "@workspace/k99-core/policies";
@@ -81,11 +81,11 @@ export function MessageActions({ recipient, text, image, disabled = false, hideC
   return <section className="space-y-2" aria-label="문자와 카카오톡 연결">
     {pricingWarnings.length > 0 && <p role="alert" className="text-sm font-bold text-destructive" data-testid="message-pricing-warning">{pricingWarnings.join(" ")} 저장 원문은 유지했습니다. 이 초안을 현재 기준 또는 해당 접수의 확정 금액에 맞게 수정하면 복사·발송 준비가 가능합니다.</p>}
     {unresolved && <p role="alert" className="text-xs text-destructive">{draftActions ? "작성 안내 표시나 미치환 변수가 남아 있습니다. 버튼은 사용할 수 있으니 실제 전송 전에 내용을 확인해 주세요." : "남아 있는 변수나 [입력] 표시를 실제 안내 내용으로 바꿔 주세요."}</p>}
-    <div className="grid grid-cols-2 gap-2 [&>button]:!whitespace-normal [&>button]:!h-12 [&>button]:!leading-tight">
-      <button type="button" className="chip !h-10 inline-flex items-center justify-center gap-1" disabled={smsBlocked} onClick={() => void run("sms")} data-testid="button-prepare-local-message"><MessageSquare className="h-4 w-4" />{working ? "처리 중" : draftActions ? "문자 보내기" : image ? "문자·MMS 대화 준비" : "문자 대화 준비"}</button>
-      <button type="button" className="chip !h-10" disabled={kakaoBlocked} onClick={() => void run("kakao")} data-testid="button-open-kakao">{kakaoCardImage ? "카카오톡 열기·이미지 복사" : "카카오톡 열기·문구 복사"}</button>
-      {!hideCopyButtons && <button type="button" className="chip inline-flex justify-center items-center gap-1" disabled={copyBlocked} onClick={() => void run("copy")} data-testid="button-copy-message"><Copy className="h-4 w-4" />문구 복사</button>}
-      {!hideCopyButtons && image && <button type="button" className="chip inline-flex justify-center items-center gap-1" disabled={imageBlocked} onClick={() => void run("image")} data-testid="button-copy-message-image"><Image className="h-4 w-4" />첨부 이미지 복사</button>}
+    <div className="grid grid-cols-2 gap-2 [&>button]:!whitespace-normal [&>button]:!min-h-12 [&>button]:!h-auto [&>button]:!py-2 [&>button]:!leading-tight">
+      <button type="button" className="chip inline-flex items-center justify-center gap-1.5" disabled={smsBlocked} onClick={() => void run("sms")} data-testid="button-prepare-local-message"><MessageSquare className="h-5 w-5 shrink-0 text-emerald-600" /><span>{working ? "처리 중" : draftActions ? "문자 보내기" : image ? "문자·MMS 대화 준비" : "문자 대화 준비"}</span></button>
+      <button type="button" className="chip inline-flex items-center justify-center gap-1.5" disabled={kakaoBlocked} onClick={() => void run("kakao")} data-testid="button-open-kakao"><MessageCircle className="h-5 w-5 shrink-0 text-amber-600" /><span>{kakaoCardImage ? "카카오톡 열기·이미지 복사" : "카카오톡 열기·문구 복사"}</span></button>
+      {!hideCopyButtons && <button type="button" className="chip inline-flex justify-center items-center gap-1.5" disabled={copyBlocked} onClick={() => void run("copy")} data-testid="button-copy-message"><Copy className="h-5 w-5 shrink-0 text-slate-600" /><span>문구 복사</span></button>}
+      {!hideCopyButtons && image && <button type="button" className="chip inline-flex justify-center items-center gap-1.5" disabled={imageBlocked} onClick={() => void run("image")} data-testid="button-copy-message-image"><Image className="h-5 w-5 shrink-0 text-indigo-600" /><span>첨부 이미지 복사</span></button>}
     </div>
     <p className="text-[11.5px] text-muted-foreground">수신 번호: {recipient || "고객 전화번호 확인 필요"}. Windows 매장 PC에서 연결된 휴대폰의 대화창을 준비하며 자동 전송하지 않습니다. 카카오톡은 받는 고객을 직접 선택해 주세요.</p>
     {status && <p role={statusKind === "error" ? "alert" : "status"} className={`rounded-md border-2 p-3 text-sm font-semibold whitespace-pre-wrap break-words ${statusKind === "success" ? "border-green-700 bg-green-50 text-green-950" : statusKind === "error" ? "border-red-700 bg-red-50 text-red-950" : statusKind === "warning" ? "border-amber-700 bg-amber-50 text-amber-950" : "bg-muted/40"}`} data-state={statusKind} data-testid="text-message-action-result">{status}</p>}

@@ -19,13 +19,16 @@ export default function CustomerDisplay() {
   const [endedPlayId, setEndedPlayId] = useState<string | null>(null);
   const [comparisonIdx, setComparisonIdx] = useState(0);
   const [comparisonImgError, setComparisonImgError] = useState(false);
+  const [movingMonitor, setMovingMonitor] = useState(false);
+  const [moveFeedback, setMoveFeedback] = useState<{ ok: boolean; text: string } | null>(null);
+  const moveFeedbackTimer = useRef<number | null>(null);
   const supported = typeof BroadcastChannel !== "undefined";
 
   useEffect(() => {
     document.title = CUSTOMER_WINDOW_TITLE;
-    // 페이지 타이틀이 "고객화면"으로 확정된 뒤 보조 모니터 배치를 1회 보강한다(window.open 직후 타이틀 미설정 타이밍 보완).
-    // 주 모니터 전체화면 잠금을 막기 위해 requestFullscreen: false로 실행한다.
-    const settleTimer = window.setTimeout(() => { void positionCustomerWindow(window, window, { requestFullscreen: false }); }, 350);
+    // 페이지 타이틀이 "고객화면"으로 확정된 직후 서버 DisplayManager에 단 1회 배치를 요청한다.
+    // (기존 부모 창 동기 moveTo/resizeTo + 350ms 중복 타이머 경합 제거)
+    const settleTimer = window.setTimeout(() => { void positionCustomerWindow(window, window, { requestFullscreen: false }); }, 150);
     const onKeyDown = (ev: KeyboardEvent) => {
       if (ev.key === "Escape" && document.fullscreenElement && typeof document.exitFullscreen === "function") {
         void document.exitFullscreen().catch(() => undefined);
@@ -160,21 +163,49 @@ export default function CustomerDisplay() {
     } catch { /* ignore */ }
   };
 
+  const handleMoveToMonitor2 = async () => {
+    if (movingMonitor) return;
+    setMovingMonitor(true);
+    try {
+      const res = await placeCustomerWindowNow("monitor-2", window, undefined, { persist: true });
+      setMoveFeedback({ ok: res.placed && res.verified, text: res.message });
+      if (moveFeedbackTimer.current) window.clearTimeout(moveFeedbackTimer.current);
+      moveFeedbackTimer.current = window.setTimeout(() => setMoveFeedback(null), 6000);
+    } finally {
+      setMovingMonitor(false);
+    }
+  };
+
   return (
     <div className="h-[100dvh] overflow-hidden flex flex-col bg-[hsl(222_34%_15%)] text-[hsl(40_24%_94%)]" data-testid="page-customer-display">
       <header className="px-6 h-16 shrink-0 flex items-center gap-3 border-b border-white/10">
         <span className="num font-semibold text-[20px] text-[hsl(var(--brass))]">K99</span>
         <span className="text-[18px] font-semibold">{p?.storeName ?? "고객화면"}</span>
         <div className="ml-auto flex items-center gap-2">
+          {moveFeedback && (
+            <span
+              role="status"
+              data-testid="status-display-move-feedback"
+              className={`max-w-[360px] truncate rounded-md border px-2.5 py-1 text-[12px] font-semibold ${
+                moveFeedback.ok
+                  ? "border-emerald-400/40 bg-emerald-500/20 text-emerald-100"
+                  : "border-amber-400/50 bg-amber-500/20 text-amber-100"
+              }`}
+              title={moveFeedback.text}
+            >
+              {moveFeedback.text}
+            </span>
+          )}
           <button
             type="button"
-            onClick={() => { void placeCustomerWindowNow("monitor-2", window); }}
-            className="inline-flex items-center gap-1.5 rounded-md border border-white/20 bg-white/10 px-2.5 py-1 text-[12px] font-semibold hover:bg-white/20"
-            title="고객 화면을 2번 보조 모니터로 즉시 이동합니다"
+            disabled={movingMonitor}
+            onClick={() => { void handleMoveToMonitor2(); }}
+            className="inline-flex items-center gap-1.5 rounded-md border border-white/20 bg-white/10 px-2.5 py-1 text-[12px] font-semibold hover:bg-white/20 disabled:opacity-50"
+            title="고객 화면을 2번 보조 모니터로 즉시 이동하고 선호 모니터로 저장합니다"
             data-testid="button-display-move-monitor-2"
           >
             <Monitor className="w-3.5 h-3.5" />
-            2번 모니터로 이동
+            {movingMonitor ? "이동·검증 중..." : "2번 모니터로 이동"}
           </button>
           <button
             type="button"

@@ -5,12 +5,55 @@ import path from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { readState } from "../lib/k99-store";
+import { resolveExistingArchiveRoot } from "../lib/k99-paths";
 import { inspectStoreFolderHealth, reconcileStoreFolders } from "./folder-reconcile";
 import type { LocalExecutionContext } from "./types";
 import { isLocalWindowsContext } from "./windows-ops";
 
 export const WAIT_VIDEOS_RELEASE_BASE =
   "https://github.com/jjy1004/K99-wait-videos/releases/download/v1.0";
+
+/** 정상 영상 최소 용량 하한 (1MB) — 오류 HTML·손상 소용량 파일 저장 원천 차단 */
+export const MIN_VALID_VIDEO_BYTES = 1024 * 1024;
+/** 단일 영상 다운로드 타임아웃 (5분) */
+const WAIT_VIDEO_DOWNLOAD_TIMEOUT_MS = 300_000;
+
+/** text/*, application/json, application/xml, HTML 오류 응답 차단 */
+export function isBlockedVideoContentType(contentType: string | null | undefined): boolean {
+  if (!contentType) return false;
+  const normalized = contentType.split(";")[0]!.trim().toLowerCase();
+  if (!normalized) return false;
+  return (
+    normalized.startsWith("text/") ||
+    normalized === "application/json" ||
+    normalized === "application/xml" ||
+    normalized === "application/xhtml+xml" ||
+    normalized.includes("html") ||
+    normalized.includes("+json") ||
+    normalized.includes("+xml")
+  );
+}
+
+/** ISO BMFF MP4 매직 헤더(offset 4~7 === "ftyp") 검증 */
+export function hasMp4FtypHeader(filePath: string): boolean {
+  let fd: number | null = null;
+  try {
+    fd = fs.openSync(filePath, "r");
+    const header = Buffer.alloc(12);
+    const bytesRead = fs.readSync(fd, header, 0, 12, 0);
+    return bytesRead >= 8 && header.toString("ascii", 4, 8) === "ftyp";
+  } catch {
+    return false;
+  } finally {
+    if (fd !== null) {
+      try {
+        fs.closeSync(fd);
+      } catch {
+        // 무시
+      }
+    }
+  }
+}
 
 export const WAIT_VIDEO_PROMO_FOLDER = "02_모니터 영상";
 export const WAIT_VIDEO_LEGACY_ALIAS_FOLDERS = ["03_고객모니터영상", "03_모니터영상"] as const;
@@ -128,6 +171,7 @@ export interface WaitVideoPrepareResult {
 
 export interface WaitVideoDownloadOneResult {
   ok: boolean;
+  retryable?: boolean;
   previewSimulation: boolean;
   index: number;
   totalCount: number;
@@ -167,7 +211,7 @@ function resolveVideoWorkspaceRoot(options: {
   }
 
   const configured = (options.configuredArchiveRoot ?? readState().settings.archiveRoot ?? "").trim();
-  let resolved = configured || "D:\\K99과천매장";
+  let resolved = configured || resolveExistingArchiveRoot();
   const driveMatch = /^([A-Za-z]):[\\/]/.exec(resolved);
   if (driveMatch) {
     const driveLetter = driveMatch[1]!.toUpperCase();
@@ -175,7 +219,7 @@ function resolveVideoWorkspaceRoot(options: {
       resolved = `C:${resolved.slice(2)}`;
     }
   } else if (!path.isAbsolute(resolved)) {
-    resolved = fs.existsSync("D:\\") ? "D:\\K99과천매장" : "C:\\K99과천매장";
+    resolved = resolveExistingArchiveRoot();
   }
 
   return {
@@ -307,17 +351,21 @@ export function prepareWaitVideoFolders(options: {
   };
 }
 
-/** 2단계: 지정 인덱스(0~4) 영상 1개 다운로드 및 .mp4 없는 지정 한글 파일명 저장 (이미 정상 용량이면 건너뜀) */
+/** 2단계: 지정 인덱스(0~4) 영상 1개 다운로드 및 .mp4 없는 지정 한글 파일명 저장 (4중 검증 + 실패 시 0건 저장·retryable 반환) */
 export async function downloadOneWaitVideo(options: {
   index: number;
   ctx?: LocalExecutionContext;
   configuredArchiveRoot?: string;
+  fetchImpl?: typeof fetch;
+  timeoutMs?: number;
 }): Promise<WaitVideoDownloadOneResult> {
   const spec = WAIT_VIDEO_SPECS[options.index];
   if (!spec) {
     throw new Error("올바른 영상 번호(0~4)가 아닙니다.");
   }
 
+  const fetchFn = options.fetchImpl ?? fetch;
+  const timeoutMs = options.timeoutMs ?? WAIT_VIDEO_DOWNLOAD_TIMEOUT_MS;
   const { isLocalWindows, root, pathModule } = resolveVideoWorkspaceRoot(options);
   const folderPath = resolveSpecFolderPath(root, spec, pathModule);
   const fullPath = pathModule.join(folderPath, spec.targetFileName);
@@ -326,12 +374,27 @@ export async function downloadOneWaitVideo(options: {
     fs.mkdirSync(folderPath, { recursive: true });
   }
 
-  // 기대 용량(HEAD Content-Length 우선, 실패 시 spec.expectedBytes)과 정확히 일치할 때만 중복 다운로드 건너뜀
-  // 구버전 용량 등 크기가 다르면 건너뛰지 않고 재다운로드해 덮어씀
-  const expectedSize = await resolveExpectedBytes(spec);
+  const failRetryable = (message: string): WaitVideoDownloadOneResult => ({
+    ok: false,
+    retryable: true,
+    previewSimulation: !isLocalWindows,
+    index: spec.index,
+    totalCount: WAIT_VIDEO_SPECS.length,
+    targetFileName: spec.targetFileName,
+    fullPath,
+    skipped: false,
+    sizeBytes: 0,
+    message,
+  });
+
+  // 기대 용량 기준: spec.expectedBytes와 원격 HEAD 중 더 큰 값 이상, 최소 MIN_VALID_VIDEO_BYTES(1MB) 보장
+  // (응답 Content-Length로 기대치를 낮춰 덮어쓰는 우회 금지)
+  const remoteHeadBytes = options.fetchImpl ? spec.expectedBytes : await resolveExpectedBytes(spec);
+  const requiredMinBytes = Math.max(MIN_VALID_VIDEO_BYTES, spec.expectedBytes, remoteHeadBytes);
+
   try {
     const existing = fs.statSync(fullPath);
-    if (existing.isFile() && existing.size === expectedSize) {
+    if (existing.isFile() && existing.size >= requiredMinBytes && hasMp4FtypHeader(fullPath)) {
       return {
         ok: true,
         previewSimulation: !isLocalWindows,
@@ -341,41 +404,75 @@ export async function downloadOneWaitVideo(options: {
         fullPath,
         skipped: true,
         sizeBytes: existing.size,
-        message: `${spec.targetFileName} 이미 최신 용량으로 저장됨`,
+        message: `${spec.targetFileName} 이미 정상 영상으로 저장됨`,
       };
     }
   } catch {
     // 새로 다운로드 진행
   }
 
-  const response = await fetch(spec.downloadUrl, {
-    redirect: "follow",
-    headers: { "User-Agent": "K99-V3-Setup-Wizard" },
-  });
-  if (!response.ok || !response.body) {
-    throw new Error(`${spec.targetFileName} 다운로드 실패 (HTTP ${response.status})`);
-  }
-
-  const responseContentLength = parsePositiveContentLength(response.headers.get("content-length"));
-  const verifyTargetSize = responseContentLength ?? expectedSize;
-
   const tempPath = `${fullPath}.part`;
+  const cleanupTemp = () => {
+    try {
+      fs.rmSync(tempPath, { force: true });
+    } catch {
+      // 무시
+    }
+  };
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
+    const response = await fetchFn(spec.downloadUrl, {
+      redirect: "follow",
+      headers: { "User-Agent": "K99-V3-Setup-Wizard" },
+      signal: controller.signal,
+    });
+    if (!response.ok || !response.body) {
+      cleanupTemp();
+      return failRetryable(`${spec.targetFileName} 다운로드 실패 (HTTP ${response.status}). 다시 시도해 주세요.`);
+    }
+
+    // 1중 검증: Content-Type (text/*, application/json, application/xml, HTML 오류 응답 차단)
+    const contentType = response.headers.get("content-type");
+    if (isBlockedVideoContentType(contentType)) {
+      cleanupTemp();
+      return failRetryable(
+        `${spec.targetFileName} 영상 파일이 아닌 응답(${contentType ?? "unknown"})이 감지되어 저장을 차단했습니다. 잠시 후 다시 시도해 주세요.`,
+      );
+    }
+
+    // 헤더 Content-Length가 명시되어 있고 최소 용량 하한 미만이면 스트림 수신 전에 즉시 차단
+    const headerLength = parsePositiveContentLength(response.headers.get("content-length"));
+    if (headerLength !== null && headerLength < MIN_VALID_VIDEO_BYTES) {
+      cleanupTemp();
+      return failRetryable(
+        `${spec.targetFileName} 응답 용량(${headerLength}B)이 최소 기준(${MIN_VALID_VIDEO_BYTES}B) 미만이라 저장을 차단했습니다.`,
+      );
+    }
+
     const nodeStream = Readable.fromWeb(
       response.body as unknown as import("node:stream/web").ReadableStream,
     );
     await pipeline(nodeStream, fs.createWriteStream(tempPath));
+
+    // 2중 검증: 최소 용량 하한(MIN_VALID_VIDEO_BYTES) 및 기대 용량 기준 미달 차단
     const stat = fs.statSync(tempPath);
-    if (!stat.isFile() || stat.size <= 0) {
-      fs.rmSync(tempPath, { force: true });
-      throw new Error(`${spec.targetFileName} 저장 용량이 0바이트입니다.`);
-    }
-    if (verifyTargetSize > 0 && stat.size !== verifyTargetSize) {
-      fs.rmSync(tempPath, { force: true });
-      throw new Error(
-        `${spec.targetFileName} 파일 크기 불일치 (저장: ${stat.size}B, 기대: ${verifyTargetSize}B)`,
+    if (!stat.isFile() || stat.size < MIN_VALID_VIDEO_BYTES || stat.size < requiredMinBytes) {
+      cleanupTemp();
+      return failRetryable(
+        `${spec.targetFileName} 파일 크기 검증 실패 (수신: ${stat.size}B, 최소 기대: ${requiredMinBytes}B). 다시 시도해 주세요.`,
       );
     }
+
+    // 3중 검증: .part 임시 파일의 ISO BMFF MP4 매직 헤더(offset 4~7 === "ftyp") 확인
+    if (!hasMp4FtypHeader(tempPath)) {
+      cleanupTemp();
+      return failRetryable(
+        `${spec.targetFileName} MP4 매직 헤더(ftyp)가 확인되지 않아 손상 파일 저장을 차단했습니다. 다시 시도해 주세요.`,
+      );
+    }
+
     fs.renameSync(tempPath, fullPath);
     return {
       ok: true,
@@ -389,12 +486,16 @@ export async function downloadOneWaitVideo(options: {
       message: `${spec.targetFileName} 저장 완료`,
     };
   } catch (error) {
-    try {
-      fs.rmSync(tempPath, { force: true });
-    } catch {
-      // 무시
-    }
-    throw error;
+    // 4중 검증: 실패/타임아웃/예외 시 .part 즉시 삭제 → 목표 파일 0건 저장 및 retryable 응답 반환
+    cleanupTemp();
+    const isAbort = error instanceof Error && error.name === "AbortError";
+    return failRetryable(
+      isAbort
+        ? `${spec.targetFileName} 다운로드 시간이 초과되었습니다. 네트워크 확인 후 다시 시도해 주세요.`
+        : `${spec.targetFileName} 다운로드 중 오류가 발생했습니다(${error instanceof Error ? error.message : String(error)}). 다시 시도해 주세요.`,
+    );
+  } finally {
+    clearTimeout(timer);
   }
 }
 

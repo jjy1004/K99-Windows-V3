@@ -336,7 +336,6 @@ function Intake({ ws, unavailable = false }: { ws: Workspace; unavailable?: bool
     if (!winRef.current || winRef.current.closed) { if (!openDisplay()) return; }
     else enlargeCustomerWindow(winRef.current);
     if (key === "waiting" && displayVideo?.key === "waiting" && !displayProgram) {
-      if (winRef.current) enlargeCustomerWindow(winRef.current);
       return;
     }
     setDisplayProgram(null);
@@ -383,9 +382,9 @@ function Intake({ ws, unavailable = false }: { ws: Workspace; unavailable?: bool
   }, []);
 
   useEffect(() => {
-    setCustomerMonitorMode(ws.settings.customerMonitorMode ?? "auto");
+    setCustomerMonitorMode(ws.settings.customerMonitorMode ?? "auto", ws.settings.customerMonitorDisplayId ?? "");
     void primeCustomerScreen();
-  }, [ws.settings.customerMonitorMode]);
+  }, [ws.settings.customerMonitorMode, ws.settings.customerMonitorDisplayId]);
 
   // ---------- 상태 전환 ----------
   const blockBusy = () => { if (busy) { toast({ title: "저장 중입니다", description: "저장이 끝난 뒤 다시 시도하세요." }); return true; } return false; };

@@ -7,6 +7,7 @@ export {
   openCustomerDisplayWindow,
   placeCustomerWindowNow,
   primeCustomerScreen,
+  saveCustomerMonitorPreference,
   setCustomerMonitorMode,
   getCustomerMonitorMode,
   CUSTOMER_WINDOW_NOTICE,

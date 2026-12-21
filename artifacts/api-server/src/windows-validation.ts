@@ -12,7 +12,8 @@ import { configureAccessRuntime } from "./lib/access-local";
 import { configureGoogleContacts } from "./routes/google-contacts";
 import { configureLocalUpdates } from "./lib/k99-local-update";
 import { createHelpImageMiddleware, HELP_DIRECTORY_NAME } from "@workspace/k99-core/help-images";
-import { ensureIriun } from "./lib/k99-iriun";
+import { ensureStartupIriun } from "./lib/k99-iriun";
+import { resolveBackupFolderName, resolveExistingArchiveRoot, resolveIntakeFolderName } from "./lib/k99-paths";
 
 interface Options { profileRoot: string; webRoot: string; sourceCommit: string; payloadId: string; smoke: boolean; firstLaunch: boolean;
   initialStorage?: { archiveRoot: string; intakePhotoPath: string; comparisonPhotoPath: string; backupPath: string };
@@ -28,12 +29,14 @@ export async function startVerificationServer(options: Options) {
   // 새 검증 DB에서만 경로를 지정한다. 기존 검증 설정·매장 원본은 덮어쓰지 않는다.
   if (options.firstLaunch && process.platform === "win32") transaction(state => {
     if ((state.settings.settingsRevision ?? 0) !== 0) return;
-    const root = fs.existsSync("D:\\") ? "D:\\K99" : "C:\\K99";
+    const root = resolveExistingArchiveRoot();
+    const intakeFolder = resolveIntakeFolderName(root);
+    const backupFolder = resolveBackupFolderName(root);
     state.settings = { ...state.settings,
       ...(options.initialStorage ?? { archiveRoot: root,
-        intakePhotoPath: path.win32.join(root, "01_접수사진"),
+        intakePhotoPath: path.win32.join(root, intakeFolder),
         comparisonPhotoPath: path.win32.join(root, "02_세탁전후사진"),
-        backupPath: path.win32.join(root, "04_백업", "V3_검증용") }),
+        backupPath: path.win32.join(root, backupFolder, "V3_검증용") }),
       labelPrinter: "TSC", laundryTagMode: "label", tagEnabled: true, tagMode: "print-dialog", settingsRevision: 1 };
   });
   const app = express();
@@ -75,7 +78,10 @@ export async function startVerificationServer(options: Options) {
   // 업무 서버는 계속 루프백 전용. 휴대폰에는 토큰 촬영 경로만 별도 제공한다.
   const closeMobile = !options.smoke && process.platform === "win32" ? await startMobileCaptureGateway() : async () => {};
   if (!options.smoke) startAutomaticBackups();
-  if (!options.smoke && process.platform === "win32") void ensureIriun();
+  if (!options.smoke) {
+    const autoStart = readState().settings.iriunAutoStart !== false;
+    void ensureStartupIriun(autoStart);
+  }
   ready = true;
   return {
     origin,
@@ -105,10 +111,12 @@ export async function startVerificationServer(options: Options) {
         comparisonPhotoPath: data.settings.comparisonPhotoPath, backupPath: data.settings.backupPath };
       const tagDefaults = { labelPrinter: data.settings.labelPrinter, laundryTagMode: data.settings.laundryTagMode,
         tagEnabled: data.settings.tagEnabled, tagMode: data.settings.tagMode };
-      const root = fs.existsSync("D:\\") ? "D:\\K99" : "C:\\K99";
+      const root = resolveExistingArchiveRoot();
+      const intakeFolder = resolveIntakeFolderName(root);
+      const backupFolder = resolveBackupFolderName(root);
       const freshDefaultsValid = !options.firstLaunch || process.platform !== "win32"
-        || (settings.archiveRoot === root && settings.intakePhotoPath === path.win32.join(root, "01_접수사진")
-          && settings.comparisonPhotoPath === path.win32.join(root, "02_세탁전후사진") && settings.backupPath === path.win32.join(root, "04_백업", "V3_검증용")
+        || (settings.archiveRoot === root && settings.intakePhotoPath === path.win32.join(root, intakeFolder)
+          && settings.comparisonPhotoPath === path.win32.join(root, "02_세탁전후사진") && settings.backupPath === path.win32.join(root, backupFolder, "V3_검증용")
           && tagDefaults.labelPrinter === "TSC" && tagDefaults.laundryTagMode === "label" && tagDefaults.tagEnabled && tagDefaults.tagMode === "print-dialog");
       const passed = workspace.status === 401 && Array.isArray(data.customers) && access.status === 200 && !accessState.allowed && accessState.user === null
         && page.status === 200 && html.includes('<div id="root">') && asset?.status === 200

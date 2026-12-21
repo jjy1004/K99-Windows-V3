@@ -15,4 +15,5 @@ export const IriunLaunchStatusState = {
   'not-installed': 'not-installed',
   'local-required': 'local-required',
   failed: 'failed',
+  disabled: 'disabled',
 } as const;

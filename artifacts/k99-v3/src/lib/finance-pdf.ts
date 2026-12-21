@@ -2,6 +2,7 @@ import type { FinanceAnalysis, FinanceFilterInput, FinanceItemBreakdown, Finance
 import type { jsPDF } from "jspdf";
 import fontUrl from "../../../../docs/manuals/fonts/Regular.ttf?url";
 import fontLicense from "../../../../docs/manuals/fonts/OFL.txt?raw";
+import { financeModeLabel, formatFinancePeriod, weekRangeOfDay } from "./finance-period";
 import { STATUS_LABEL } from "./k99";
 
 export type FinancePdfScope = "all" | "sales" | "popular" | "vip" | "revisit";
@@ -153,12 +154,13 @@ export async function createFinancePdf(data: FinanceReport, filter: FinanceFilte
   const [{ jsPDF: Pdf }, font] = await Promise.all([import("jspdf"), loadFont()]);
   const doc = new Pdf({ orientation: "landscape", unit: "mm", format: "a4", compress: true, putOnlyUsedFonts: true });
   doc.addFileToVFS("K99Korean.ttf", font); doc.addFont("K99Korean.ttf", "K99Korean", "normal"); doc.setFont("K99Korean");
-  doc.setProperties({ title: `K99 ${titles[scope]} · ${filter.period}`, author: "K99 스마트 접수 V3", subject: fontLicense });
-  const w = new ReportWriter(doc, `K99 · ${titles[scope]} · ${filter.period}`);
+  const periodLabel = formatFinancePeriod(filter.period, filter.mode);
+  doc.setProperties({ title: `K99 ${titles[scope]} · ${periodLabel}`, author: "K99 스마트 접수 V3", subject: fontLicense });
+  const w = new ReportWriter(doc, `K99 · ${titles[scope]} · ${periodLabel}`);
   const a = data.analysis, current = a.current, d = a.details;
   const include = (section: FinancePdfScope, id: string) => scope === "all" || (scope === section && (!detail || detail === id));
   if (detail) w.text(`세부 분석: ${detailTitles[detail]}`);
-  w.text(`집계: ${filter.mode === "month" ? "월별" : filter.mode === "day" ? "일별" : "연간"} ${filter.period} · 한국 날짜 기준`);
+  w.text(`집계: ${financeModeLabel(filter.mode)} ${periodLabel} · 한국 날짜 기준`);
   w.text(`고객: ${filter.customer || "전체"} · 접수번호: ${filter.number || "전체"} · 상태: ${filter.status ? STATUS_LABEL[filter.status] : "전체"} · 접수 구분: ${filter.payment === "voucher" ? "정액권" : filter.payment === "unpaid" ? "미수" : "전체"}`);
   w.text("확정 접수 금액 분석입니다. 가접수·가져온 과거 접수는 제외하며 정액권 충전액·보너스는 세탁 매출에 더하지 않습니다.");
   if (!data.orders.length) w.text("선택 조건에 해당하는 확정 접수가 없습니다. 0인 값과 계산 불가인 값은 구분해 표시합니다.");
@@ -281,6 +283,8 @@ export async function downloadFinancePdf(data: FinanceReport, filter: FinanceFil
   const a = document.createElement("a");
   const selectedName = customerId ? data.analysis?.details?.vipCustomers.find(c => c.customerId === customerId)?.name : undefined;
   const customerSuffix = selectedName ? `-${selectedName.replace(/[\\/:*?"<>|]/g, "_").slice(0, 40)}` : "";
-  a.href = url; a.download = `K99-${titles[scope]}-${detail ? detailTitles[detail] : "전체"}${customerSuffix}-${filter.period}.pdf`;
+  const weekRange = filter.mode === "week" ? weekRangeOfDay(filter.period) : null;
+  const filePeriod = weekRange ? `${weekRange.start}_${weekRange.end}` : filter.period;
+  a.href = url; a.download = `K99-${titles[scope]}-${detail ? detailTitles[detail] : "전체"}${customerSuffix}-${filePeriod}.pdf`;
   document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000);
 }

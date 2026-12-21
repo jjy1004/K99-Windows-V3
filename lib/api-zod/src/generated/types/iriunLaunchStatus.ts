@@ -11,4 +11,10 @@ export interface IriunLaunchStatus {
   state: IriunLaunchStatusState;
   positioned: boolean;
   message: string;
+  alreadyRunning?: boolean;
+  autoStartEnabled?: boolean;
+  executablePath?: string;
+  pid?: number;
+  reason?: string;
+  checkedAt?: string;
 }

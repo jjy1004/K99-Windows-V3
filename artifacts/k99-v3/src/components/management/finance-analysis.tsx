@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { RefreshCw, SlidersHorizontal } from "lucide-react";
 import { queryFinance, type FinanceFilterInput, type Order } from "@workspace/api-client-react";
 import { downloadCsv, errMsg, STATUS_LABEL, won } from "@/lib/k99";
-import { shiftFinancePeriod } from "@/lib/finance-period";
+import { financeModeLabel, formatFinancePeriod, shiftFinancePeriod, weekRangeOfDay, weekStartDay } from "@/lib/finance-period";
 import { InsightDetail, InsightHub, SectionBar, usePdf, INK, PAPER, type Section } from "./finance-insights";
 
 const krDate = (iso: string) => new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul" }).format(new Date(iso));
@@ -23,24 +23,51 @@ export function FinanceAnalysis({ orders, onOpen }: { orders: Order[]; onOpen: (
   const pdf = usePdf(data, filter, q.isFetching || q.isError);
   const set = (patch: Partial<FinanceFilterInput>) => setFilter(f => ({ ...f, ...patch }));
   const move = (n: number) => { const next = shiftFinancePeriod(filter.period, filter.mode, n); if (next) set({ period: next }); };
+  const periodLabel = formatFinancePeriod(filter.period, filter.mode);
+  const modeLabel = financeModeLabel(filter.mode);
   const exportRows = () => {
     if (!data || q.isFetching) return;
-    downloadCsv(`K99_기간별집계_${filter.period}.csv`, ["접수번호", "고객", "전화", "매출일(한국)", "날짜 기준", "접수 확정 시각", "상태", "정액권·미수 구분", "점수", "할인 전 금액", "할인액", "할인율", "최종 금액", "미수 기록", "현재 정액권 차감"],
+    const weekRange = filter.mode === "week" ? weekRangeOfDay(filter.period) : null;
+    const filePeriod = weekRange ? `${weekRange.start}_${weekRange.end}` : filter.period;
+    downloadCsv(`K99_기간별집계_${filePeriod}.csv`, ["접수번호", "고객", "전화", "매출일(한국)", "날짜 기준", "접수 확정 시각", "상태", "정액권·미수 구분", "점수", "할인 전 금액", "할인액", "할인율", "최종 금액", "미수 기록", "현재 정액권 차감"],
       [...rows.map(o => [o.number, o.customerName, o.customerPhone, salesDay(o), o.salesDate ? "접수 확정일" : "생성일(과거 기록)", o.confirmedAt ? new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", dateStyle: "short", timeStyle: "short" }).format(new Date(o.confirmedAt)) : "", STATUS_LABEL[o.status], ledgerKind(o.paymentMethod), o.items.reduce((s, i) => s + i.quantity, 0), before(o), o.discountAmount ?? 0, rateText(o), o.total, o.paymentMethod === "unpaid" ? o.total : 0, o.voucherCharged]),
-        ["합계", `이용 고객 ${data.customerCount}명`, `접수 ${rows.length}건`, filter.period, "", "", filter.status || "전체 상태", filter.payment || "전체 결제", data.itemCount, data.subtotal, data.discount, "", data.total, data.unpaid, data.voucherCharged]]);
+        ["합계", `이용 고객 ${data.customerCount}명`, `접수 ${rows.length}건`, periodLabel, "", "", filter.status || "전체 상태", filter.payment || "전체 결제", data.itemCount, data.subtotal, data.discount, "", data.total, data.unpaid, data.voucherCharged]]);
   };
   return <section className="sector p-4 space-y-4" data-testid="finance-analysis" style={{ background: PAPER }}>
     <div className="flex flex-wrap items-center gap-2">
-      <span className="text-lg font-bold" style={{ color: INK }}>조회 기간 <b className="num">{filter.period}</b> · {filter.mode === "day" ? "일별" : filter.mode === "month" ? "월별" : "연간"}</span>
+      <span className="text-lg font-bold" style={{ color: INK }} data-testid="text-finance-period-header">조회 기간 <b className="num">{periodLabel}</b> · {modeLabel}</span>
       <button type="button" className="ml-auto inline-flex min-h-11 items-center gap-2 rounded-xl border-2 px-4 text-base font-bold disabled:opacity-45" style={{ borderColor: INK, color: INK }} disabled={q.isFetching} onClick={() => void q.refetch()} data-testid="button-finance-refresh"><RefreshCw aria-hidden className={`h-5 w-5 ${q.isFetching ? "animate-spin" : ""}`} />{q.isFetching ? "불러오는 중" : "새로고침"}</button>
     </div>
     <details className="rounded-xl border-2 p-3" style={{ borderColor: "#d9d2c3" }} data-testid="details-finance-filter"><summary className="cursor-pointer inline-flex items-center gap-2 text-base font-bold" style={{ color: INK }}><SlidersHorizontal aria-hidden className="h-5 w-5" />기간·고객·결제 조건 바꾸기</summary><div className="space-y-3 mt-3">
     <div className="flex flex-wrap gap-2">
-      {(["day", "month", "year"] as const).map(mode => <button key={mode} className="chip" data-on={filter.mode === mode} onClick={() => set({ mode, period: dayKey().slice(0, mode === "day" ? 10 : mode === "month" ? 7 : 4) })}>{mode === "day" ? "일별" : mode === "month" ? "월별" : "연간"}</button>)}
-      <button className="chip" onClick={() => move(-1)}>이전 기간</button>
-      <input className="field !w-auto max-w-full" aria-label="집계 기간" type={filter.mode === "day" ? "date" : filter.mode === "month" ? "month" : "number"} value={filter.period} min={filter.mode === "year" ? 1900 : undefined} max={filter.mode === "year" ? 9999 : undefined} onChange={e => set({ period: e.target.value })} />
-      <button className="chip" onClick={() => move(1)}>다음 기간</button>
-      <button className="chip" disabled={!data || q.isFetching} onClick={exportRows}>현재 조건 장부 CSV</button>
+      {(["day", "week", "month", "year"] as const).map(mode => (
+        <button
+          key={mode}
+          type="button"
+          className="chip"
+          data-on={filter.mode === mode}
+          data-testid={`button-finance-mode-${mode}`}
+          onClick={() => {
+            const today = dayKey();
+            const nextPeriod = mode === "week" ? weekStartDay(today) : today.slice(0, mode === "day" ? 10 : mode === "month" ? 7 : 4);
+            set({ mode, period: nextPeriod });
+          }}
+        >
+          {financeModeLabel(mode)}
+        </button>
+      ))}
+      <button type="button" className="chip" onClick={() => move(-1)} data-testid="button-finance-prev">이전 기간</button>
+      <input
+        className="field !w-auto max-w-full"
+        aria-label="집계 기간"
+        type={filter.mode === "day" || filter.mode === "week" ? "date" : filter.mode === "month" ? "month" : "number"}
+        value={filter.period}
+        min={filter.mode === "year" ? 1900 : undefined}
+        max={filter.mode === "year" ? 9999 : undefined}
+        onChange={e => set({ period: filter.mode === "week" ? weekStartDay(e.target.value) : e.target.value })}
+      />
+      <button type="button" className="chip" onClick={() => move(1)} data-testid="button-finance-next">다음 기간</button>
+      <button type="button" className="chip" disabled={!data || q.isFetching} onClick={exportRows} data-testid="button-finance-csv">현재 조건 장부 CSV</button>
     </div>
     <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
       <input className="field" aria-label="거래 고객 검색" placeholder="고객명·전화번호" value={filter.customer} maxLength={100} onChange={e => set({ customer: e.target.value })} />
@@ -56,9 +83,9 @@ export function FinanceAnalysis({ orders, onOpen }: { orders: Order[]; onOpen: (
     {data && !q.isError && <>
       <div className={q.isFetching ? "opacity-50 space-y-4" : "space-y-4"} aria-busy={q.isFetching}>
         {data.analysis ? <>
-          {!section ? <InsightHub pdf={pdf} label={filter.period} onPick={s => { setSection(s); setDetail(null); }} /> : <>
+          {!section ? <InsightHub pdf={pdf} label={periodLabel} onPick={s => { setSection(s); setDetail(null); }} /> : <>
             <SectionBar section={section} detail={detail} onDetail={setDetail} onHome={() => { setSection(null); setDetail(null); }} pdf={pdf} />
-            {detail && <InsightDetail key={detail} a={data.analysis} section={section} detail={detail} label={filter.period} pdf={pdf} />}
+            {detail && <InsightDetail key={detail} a={data.analysis} section={section} detail={detail} label={periodLabel} pdf={pdf} />}
           </>}
           {!!data.analysis.notes.length && <details className="rounded-xl border p-3"><summary className="cursor-pointer text-base font-semibold">집계 기준 펼치기</summary><ul className="mt-3 space-y-2 text-base text-muted-foreground list-disc pl-5" data-testid="text-finance-notes">{data.analysis.notes.map((n, i) => <li key={i}>{n}</li>)}</ul></details>}
         </> : <p role="status" className="rounded border border-dashed p-4 text-base" data-testid="status-analysis-unsupported">연결된 서버가 분석 표(요약·비교·상위 고객)를 아직 지원하지 않습니다. 아래 세부 장부는 그대로 사용할 수 있습니다.</p>}

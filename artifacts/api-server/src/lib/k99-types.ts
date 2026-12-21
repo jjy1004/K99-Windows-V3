@@ -105,6 +105,8 @@ export interface StoreSettings {
   xprinter424bScalePercent?: number;
   xprinter424bQueueName?: string;
   customerMonitorMode?: "auto" | "monitor-1" | "monitor-2";
+  customerMonitorDisplayId?: string;
+  iriunAutoStart?: boolean;
   tagMode?: "document" | "print-dialog";
   laundryTagMode?: "label" | "manual" | "number" | "none";
   manualTagNextNumber?: number;

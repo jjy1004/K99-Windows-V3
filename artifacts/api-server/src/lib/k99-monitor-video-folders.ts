@@ -25,15 +25,33 @@ function isSupportedVideoFileName(name: string): boolean {
   return !ext || /^\.mp4$/i.test(ext);
 }
 
+function hasMp4MagicHeader(filePath: string): boolean {
+  let fd: number | undefined;
+  try {
+    fd = fs.openSync(filePath, "r");
+    const buf = Buffer.alloc(12);
+    const bytesRead = fs.readSync(fd, buf, 0, 12, 0);
+    return bytesRead >= 8 && buf.toString("ascii", 4, 8) === "ftyp";
+  } catch {
+    return false;
+  } finally {
+    if (fd !== undefined) {
+      try { fs.closeSync(fd); } catch { /* ignore */ }
+    }
+  }
+}
+
 /** 해당 기준 폴더(또는 하위 '개별안내영상')에 실제 0바이트 초과 영상 파일이 1개 이상 있는지 확인한다. */
 export function directoryHasMonitorVideoFiles(root: string): boolean {
   for (const dir of [root, path.win32.join(root, "개별안내영상"), path.join(root, "개별안내영상")]) {
     try {
       if (!fs.statSync(dir).isDirectory()) continue;
       for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-        if (!entry.isFile() || !isSupportedVideoFileName(entry.name)) continue;
+        if (!entry.isFile() || IGNORE_TEMP_VIDEO_RE.test(entry.name)) continue;
+        const fullPath = path.join(dir, entry.name);
+        if (!isSupportedVideoFileName(entry.name) && !hasMp4MagicHeader(fullPath)) continue;
         try {
-          const stat = fs.statSync(path.join(dir, entry.name));
+          const stat = fs.statSync(fullPath);
           if (stat.size > 0) return true;
         } catch {
           // 복사 중 잠금 파일 등은 무시하고 다음 파일 확인

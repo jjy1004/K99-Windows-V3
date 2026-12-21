@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Camera, Circle, FolderInput, Images, RefreshCw, Save, Square, Trash2, Type, Undo2 } from "lucide-react";
+import { Camera, Circle, FolderInput, GripHorizontal, Images, RefreshCw, Save, Square, Trash2, Type, Undo2 } from "lucide-react";
 import {
   getGetCaptureStorageQueryKey, getGetComparisonSourcesQueryKey, useGetCaptureStorage, useGetComparisonSources,
   useImportComparisonSources, useSaveComparison,
@@ -83,6 +83,23 @@ export function ComparisonDialog({ order: orderProp, onClose }: { order: Order; 
   const [selectedPhoto, setSelectedPhoto] = useState<"before" | "after">("after");
   const [layout, setLayout] = useState<ComparisonLayout>("split");
   const [splitRatio, setSplitRatio] = useState<number | undefined>();
+  const [stageHeightVh, setStageHeightVh] = useState<number>(52);
+  const startVerticalResize = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    const startY = e.clientY;
+    const startVh = stageHeightVh;
+    const vhPx = Math.max(400, window.innerHeight) / 100;
+    const onMove = (ev: PointerEvent) => {
+      const next = Math.round(Math.min(76, Math.max(28, startVh + (ev.clientY - startY) / vhPx)));
+      setStageHeightVh(next);
+    };
+    const onUp = () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+  };
   useEffect(() => () => { localUrls.current.forEach(url => URL.revokeObjectURL(url)); }, []);
   const pending = useRef<{ sig: string; requestId: string; dataUrl: string } | null>(null);
 
@@ -356,31 +373,19 @@ export function ComparisonDialog({ order: orderProp, onClose }: { order: Order; 
   return (
     <Dialog open onOpenChange={o => { if (!o) tryClose(); }}>
       <DialogContent className="max-w-[min(1480px,98vw)] w-[calc(100vw-16px)] h-[92dvh] max-h-[92dvh] flex flex-col overflow-hidden bg-[hsl(40_30%_96%)] p-3 sm:p-4 gap-2" data-testid="dialog-comparison">
-        {/* 상단 1줄 고정 바 */}
-        <div className="shrink-0 flex flex-wrap items-center gap-2 border-b pb-2 pr-10">
+        {/* 상단 헤더 (닫기 X 버튼과 충분한 우측 여백 pr-14 확보) */}
+        <div className="shrink-0 flex flex-wrap items-center gap-2 border-b pb-2 pr-14">
           <div className="min-w-0 mr-1">
-            <DialogTitle className="text-[17px] leading-tight tracking-tight">세탁 전후 비교 편집</DialogTitle>
+            <DialogTitle className="text-[18px] font-bold leading-tight tracking-tight">세탁 전후 비교 편집</DialogTitle>
             <DialogDescription className="sr-only">원본 사진은 바꾸지 않고, 저장할 때마다 02_세탁전후사진에 새 비교 사진 파일을 만듭니다.</DialogDescription>
           </div>
-          <div className="flex items-center gap-1.5 text-[12.5px] rounded-md bg-card border px-2 py-1" data-testid="text-comparison-customer">
-            <span className="font-semibold">{order.customerName}</span>
+          <div className="flex items-center gap-1.5 text-[13px] rounded-md bg-card border px-2.5 py-1" data-testid="text-comparison-customer">
+            <span className="font-bold">{order.customerName}</span>
             <span className="num text-muted-foreground">{fmtPhone(order.customerPhone)}</span>
           </div>
-          <select className="field !h-9 !py-1 !text-[13px] !w-auto max-w-[180px]" value={itemId} onChange={e => setItemId(e.target.value)} aria-label="품목 선택" data-testid="select-comparison-item">
+          <select className="field !h-9 !py-1 !text-[13px] !w-auto max-w-[200px]" value={itemId} onChange={e => setItemId(e.target.value)} aria-label="품목 선택" data-testid="select-comparison-item">
             {order.items.map(i => <option key={i.id} value={i.id}>{i.name}</option>)}
           </select>
-          <button type="button" className="chip !min-h-9 inline-flex items-center gap-1" onClick={() => { preCaptureIdsRef.current = new Set(afterList.map(p => p.id)); setSetup(true); }} data-testid="button-comparison-capture"><Camera className="w-3.5 h-3.5" />세탁 후 촬영</button>
-          <button type="button" className="chip !min-h-9 inline-flex items-center gap-1" disabled={!storage.data?.ready || syncingFolder} onClick={() => void syncLocalFolder(false)} title="01_고객세탁사진·02_세탁전후사진 폴더에서 최신 원본 다시 불러오기" data-testid="button-comparison-sync-folder"><RefreshCw className={`w-3.5 h-3.5 ${syncingFolder ? "animate-spin" : ""}`} />01 폴더 새로고침</button>
-          <div className="inline-flex items-center gap-1">
-            <select className="field !h-9 !py-1 !text-[12.5px] !w-auto" value={selectedPhoto} onChange={e => setSelectedPhoto(e.target.value as "before" | "after")} aria-label="불러올 사진 위치" data-testid="select-comparison-import-side"><option value="before">세탁 전으로</option><option value="after">세탁 후로</option></select>
-            <button type="button" className="chip !min-h-9 inline-flex items-center gap-1" disabled={saving} onClick={doImport} data-testid="button-comparison-import"><FolderInput className="w-3.5 h-3.5" />파일 불러오기</button>
-            <input ref={fileInput} type="file" accept="image/png,image/jpeg,image/webp" multiple hidden onChange={e => { loadFiles(e.target.files); e.target.value = ""; }} data-testid="input-comparison-files" />
-          </div>
-          <div className="ml-auto flex items-center gap-1.5">
-            <button type="button" disabled={!!lock || saving} onClick={() => void save()} className="h-11 px-5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-[15px] font-extrabold shadow-md ring-2 ring-emerald-700/30 inline-flex items-center justify-center gap-2 disabled:opacity-45 active:scale-[.98] transition-transform" data-testid="button-comparison-save">
-              <Save className="w-5 h-5 shrink-0" />{saving ? "저장 중..." : "전후 사진 저장"}
-            </button>
-          </div>
         </div>
 
         {/* 잠금 사유 / 오류 1줄 즉시 안내 */}
@@ -392,98 +397,149 @@ export function ComparisonDialog({ order: orderProp, onClose }: { order: Order; 
           </div>
         )}
 
-        {/* 본문 좌우 2단 고정 레이아웃 (좌측 약 62% 사진·편집 / 우측 약 38% 글자·안내 문구·고객창 출력) */}
-        <div className="flex-1 min-h-0 grid gap-3 lg:grid-cols-[minmax(0,62%)_minmax(0,38%)] overflow-y-auto lg:overflow-hidden">
-          {/* 좌측: 썸네일 바 + 가변 비교 캔버스 + 1줄 표시 도구 바 */}
-          <section className="flex flex-col min-h-0 gap-2">
-            {/* 세탁 전 / 세탁 후 썸네일 선택 바 (캔버스 바로 위 나란히 배치) */}
-            <div className="shrink-0 grid grid-cols-2 gap-2">
-              {renderThumbs({ items: beforeList, value: beforeId, other: afterId, onPick: setBeforeId, label: "세탁 전 (왼쪽)", tid: "before", all: allBefore, setAll: setAllBefore })}
-              {renderThumbs({ items: afterList, value: afterId, other: beforeId, onPick: id => { setAfterId(id); const p = list.find(x => x.id === id); if (p && order.items.some(i => i.id === p.itemId)) setItemId(p.itemId); }, label: "세탁 후 (오른쪽)", tid: "after", all: allAfter, setAll: setAllAfter, highlightIds: recentSet })}
+        {/* 본문 좌우 2단 고정 레이아웃 (4개 카테고리 박스 구조) */}
+        <div className="flex-1 min-h-0 grid gap-3 lg:grid-cols-[minmax(0,60%)_minmax(0,40%)] overflow-y-auto lg:overflow-hidden">
+          {/* 카테고리 박스 1: [비교 캔버스 박스] */}
+          <section className="flex flex-col min-h-0 gap-2 rounded-xl border-2 border-slate-300 bg-card/90 p-2.5" data-testid="box-comparison-canvas">
+            {/* 소제목 박스: 사진 선택 · 불러오기 · 배치 */}
+            <div className="shrink-0 rounded-lg border border-slate-200 bg-slate-50/70 p-2 space-y-2" data-testid="box-comparison-photo-controls">
+              <div className="flex flex-wrap items-center justify-between gap-1.5">
+                <span className="text-[12px] font-bold text-slate-900">사진 선택 · 불러오기 · 배치</span>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button type="button" className="chip !min-h-8 !px-2.5 !text-[12px] inline-flex items-center gap-1" onClick={() => { preCaptureIdsRef.current = new Set(afterList.map(p => p.id)); setSetup(true); }} data-testid="button-comparison-capture"><Camera className="w-3.5 h-3.5 text-sky-600" />세탁 후 촬영</button>
+                  <button type="button" className="chip !min-h-8 !px-2.5 !text-[12px] inline-flex items-center gap-1" disabled={!storage.data?.ready || syncingFolder} onClick={() => void syncLocalFolder(false)} title="01_고객세탁사진·02_세탁전후사진 폴더에서 최신 원본 다시 불러오기" data-testid="button-comparison-sync-folder"><RefreshCw className={`w-3.5 h-3.5 text-emerald-600 ${syncingFolder ? "animate-spin" : ""}`} />01 폴더 새로고침</button>
+                  <div className="inline-flex items-center gap-1">
+                    <select className="field !h-8 !py-0.5 !text-[12px] !w-auto" value={selectedPhoto} onChange={e => setSelectedPhoto(e.target.value as "before" | "after")} aria-label="불러올 사진 위치" data-testid="select-comparison-import-side"><option value="before">세탁 전으로</option><option value="after">세탁 후로</option></select>
+                    <button type="button" className="chip !min-h-8 !px-2.5 !text-[12px] inline-flex items-center gap-1" disabled={saving} onClick={doImport} data-testid="button-comparison-import"><FolderInput className="w-3.5 h-3.5 text-amber-600" />파일 불러오기</button>
+                    <input ref={fileInput} type="file" accept="image/png,image/jpeg,image/webp" multiple hidden onChange={e => { loadFiles(e.target.files); e.target.value = ""; }} data-testid="input-comparison-files" />
+                  </div>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                {renderThumbs({ items: beforeList, value: beforeId, other: afterId, onPick: setBeforeId, label: "세탁 전 (왼쪽)", tid: "before", all: allBefore, setAll: setAllBefore })}
+                {renderThumbs({ items: afterList, value: afterId, other: beforeId, onPick: id => { setAfterId(id); const p = list.find(x => x.id === id); if (p && order.items.some(i => i.id === p.itemId)) setItemId(p.itemId); }, label: "세탁 후 (오른쪽)", tid: "after", all: allAfter, setAll: setAllAfter, highlightIds: recentSet })}
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="사진 표시 방법">
+                {(["before", "after"] as const).map(side => <button key={side} type="button" className="chip !min-h-8 !px-2.5 !text-[12.5px] font-bold" style={{ border: selectedPhoto === side ? "2px solid #2563eb" : undefined }} aria-pressed={selectedPhoto === side} onClick={() => { setSelectedPhoto(side); setSelId(null); }} data-testid={`button-select-photo-${side}`}>{side === "before" ? "세탁 전" : "세탁 후"}{selectedPhoto === side ? " ✓" : ""}</button>)}
+                <button type="button" className="chip !min-h-8 !px-2.5 !text-[12.5px] font-bold" disabled={!input[selectedPhoto]} aria-pressed={layout === selectedPhoto} onClick={() => setLayout(l => l === selectedPhoto ? "split" : selectedPhoto)} data-testid="button-photo-expand">{layout === selectedPhoto ? "두 장 보기" : "선택 사진 크게"}</button>
+                <button type="button" className="chip !min-h-8 !px-2.5 !text-[12px]" onClick={() => { setLayout("split"); setSplitRatio(undefined); }} data-testid="button-photo-split-reset">기본 배치</button>
+                <span role="status" className="ml-auto text-[11.5px] text-muted-foreground truncate" data-testid="text-comparison-layout">{layout === "before" || (before && !after) ? "세탁 전 한 장" : layout === "after" || (after && !before) ? "세탁 후 한 장" : "두 장 보기 · 경계 드래그로 좌우 조절"}</span>
+              </div>
             </div>
 
-            {/* 비교 미리보기 레이아웃 바 */}
-            <div className="shrink-0 flex flex-wrap items-center gap-1.5" role="group" aria-label="사진 표시 방법">
-              {(["before", "after"] as const).map(side => <button key={side} type="button" className="chip !min-h-8 !px-2.5 !text-[12.5px] font-bold" style={{ border: selectedPhoto === side ? "2px solid #2563eb" : undefined }} aria-pressed={selectedPhoto === side} onClick={() => { setSelectedPhoto(side); setSelId(null); }} data-testid={`button-select-photo-${side}`}>{side === "before" ? "세탁 전" : "세탁 후"}{selectedPhoto === side ? " ✓" : ""}</button>)}
-              <button type="button" className="chip !min-h-8 !px-2.5 !text-[12.5px] font-bold" disabled={!input[selectedPhoto]} aria-pressed={layout === selectedPhoto} onClick={() => setLayout(l => l === selectedPhoto ? "split" : selectedPhoto)} data-testid="button-photo-expand">{layout === selectedPhoto ? "두 장 보기" : "선택 사진 크게"}</button>
-              <button type="button" className="chip !min-h-8 !px-2.5 !text-[12px]" onClick={() => { setLayout("split"); setSplitRatio(undefined); }} data-testid="button-photo-split-reset">기본 배치</button>
-              <span role="status" className="ml-auto text-[11.5px] text-muted-foreground truncate" data-testid="text-comparison-layout">{layout === "before" || (before && !after) ? "세탁 전 한 장" : layout === "after" || (after && !before) ? "세탁 후 한 장" : "두 장 보기 · 경계 드래그로 비율 조절"}</span>
-            </div>
-
-            {/* 중앙 가변 캔버스 (가로·세로 어느 쪽이 좁아도 3:2 비율이 잘리지 않도록 자동 맞춤) */}
-            <div className="flex-1 min-h-[200px] flex items-center justify-center overflow-hidden rounded-lg bg-black/5 p-1">
-              <div className="w-full max-w-[min(100%,calc(50dvh*1.5))]">
+            {/* 중앙 가변 캔버스 (좌우 + 상하 리사이즈 지원, 내부 3:2 정규화 좌표 보존) */}
+            <div className="flex-1 min-h-[160px] flex flex-col items-center justify-center overflow-auto rounded-lg bg-black/5 p-1.5">
+              <div className="w-full transition-[max-width] duration-75" style={{ maxWidth: `min(100%, calc(${stageHeightVh}dvh * 1.5))` }} data-testid="comparison-stage-resizable">
                 <ComparisonStage input={input} selectedId={selId} onSelect={setSelId} onBegin={pushHist} onLive={setMarks} selectedPhoto={selectedPhoto} onPhotoSelect={side => setSelectedPhoto(side)} onSplit={(ratio, full) => { setSplitRatio(ratio); setLayout(full ?? "split"); if (full) setSelectedPhoto(full); }} onOverflow={ids => setOverflow(o => sig(o) === sig(ids) ? o : ids)} />
+              </div>
+              <div className="mt-1.5 flex flex-wrap w-full items-center justify-center gap-2">
+                <div
+                  role="separator"
+                  aria-orientation="horizontal"
+                  aria-label="사진 상하 크기 조절 핸들"
+                  title="위아래로 드래그해 사진 상하 크기를 조절하세요"
+                  onPointerDown={startVerticalResize}
+                  data-testid="handle-comparison-vertical-resize"
+                  className="flex-1 min-w-[160px] max-w-[230px] h-6 rounded-full border bg-card hover:bg-accent cursor-ns-resize flex items-center justify-center gap-1 text-[11.5px] font-semibold text-foreground select-none touch-none"
+                >
+                  <GripHorizontal className="w-4 h-4 shrink-0" />
+                  <span>상하 드래그 ({stageHeightVh}%)</span>
+                </div>
+                <input
+                  type="range"
+                  min={28}
+                  max={76}
+                  value={stageHeightVh}
+                  onChange={e => setStageHeightVh(Number(e.target.value))}
+                  aria-label="사진 상하 높이 슬라이더"
+                  data-testid="slider-comparison-height"
+                  className="w-24 accent-primary"
+                />
+                <button type="button" className="chip !min-h-7 !px-2 !text-[11.5px]" onClick={() => setStageHeightVh(v => Math.max(28, v - 8))} data-testid="button-stage-height-dec">축소</button>
+                <button type="button" className="chip !min-h-7 !px-2 !text-[11.5px]" onClick={() => setStageHeightVh(52)} data-testid="button-stage-height-reset">기본</button>
+                <button type="button" className="chip !min-h-7 !px-2 !text-[11.5px]" onClick={() => setStageHeightVh(v => Math.min(76, v + 8))} data-testid="button-stage-height-inc">확대</button>
               </div>
             </div>
 
             {(bImg?.error || aImg?.error) && <p role="alert" className="shrink-0 text-[11.5px] text-destructive" data-testid="text-source-error">선택한 원본 파일을 열 수 없습니다. 다른 사진을 선택하거나 01 폴더 새로고침을 눌러 주세요.</p>}
             {overflow.length > 0 && <p role="alert" className="shrink-0 text-[11.5px] text-destructive" data-testid="text-overflow">글자 {overflow.length}개가 상자를 넘습니다. 상자를 키우거나 글자 크기를 줄여 주세요.</p>}
+          </section>
 
-            {/* 하단 1줄 표시 도구 바 */}
-            <div className="shrink-0 rounded-lg border bg-card px-2 py-1.5 flex flex-wrap items-center gap-1.5">
-              <span className="label text-[11px]">색</span>
-              {[RED, BLUE, BLACK].map(c => <button key={c} type="button" aria-label={c === RED ? "빨강" : c === BLUE ? "파랑" : "검은색"} aria-pressed={(sel?.color ?? color) === c} onClick={() => { setColor(c); if (sel) patchSel({ color: c }, true); }} className="w-6 h-6 rounded-full border-[3px] bg-transparent" style={{ background: c === BLACK ? BLACK : undefined, borderColor: c === BLACK ? "#ffffff" : c, boxShadow: c === BLACK ? (sel?.color ?? color) === c ? "0 0 0 2px #111111, 0 0 0 4px #f59e0b" : "0 0 0 1px #64748b" : (sel?.color ?? color) === c ? "0 0 0 2px hsl(var(--ring))" : undefined }} data-testid={`button-color-${c === RED ? "red" : c === BLUE ? "blue" : "black"}`} />)}
-              <button type="button" className="chip !min-h-8 !px-2 !text-[12px] inline-flex items-center gap-1" onClick={() => add("ellipse")} data-testid="button-add-ellipse"><Circle className="w-3.5 h-3.5" />원·타원</button>
-              <button type="button" className="chip !min-h-8 !px-2 !text-[12px] inline-flex items-center gap-1" onClick={() => add("rectangle")} data-testid="button-add-rectangle"><Square className="w-3.5 h-3.5" />사각형</button>
-              <button type="button" className="chip !min-h-8 !px-2 !text-[12px] inline-flex items-center gap-1" onClick={() => add("text", "top")} data-testid="button-add-text-top"><Type className="w-3.5 h-3.5" />상단 글자</button>
-              <button type="button" className="chip !min-h-8 !px-2 !text-[12px] inline-flex items-center gap-1" onClick={() => add("text", "bottom")} data-testid="button-add-text-bottom"><Type className="w-3.5 h-3.5" />하단 글자</button>
-              <button type="button" className="chip !min-h-8 !px-2 !text-[12px] inline-flex items-center gap-1" onClick={() => add("text", "photo")} data-testid="button-add-text-photo"><Type className="w-3.5 h-3.5" />사진 글자</button>
-              <div className="ml-auto flex items-center gap-1">
-                <span className="text-[11px] text-muted-foreground mr-1">{marks.length}/{MAX_MARKS}</span>
+          {/* 우측 패널: 카테고리 박스 2(도구 모음) → 박스 3(안내 문구·전송) → 박스 4(저장·복귀 하단 바) */}
+          <aside className="flex flex-col min-h-0 gap-2.5 lg:overflow-y-auto pr-0.5" data-testid="comparison-message-panel">
+            {/* 카테고리 박스 2: [도구 모음 박스 — 기본 문구 위 상단 배치] */}
+            <div className="shrink-0 rounded-xl border-2 border-blue-200 bg-blue-50/40 p-2.5 space-y-2" data-testid="comparison-mark-toolbar">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[12.5px] font-bold text-blue-950">도구 모음</span>
+                <span className="text-[11.5px] font-semibold text-blue-900 num">{marks.length}/{MAX_MARKS}</span>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="label text-[11.5px]">색</span>
+                {[RED, BLUE, BLACK].map(c => <button key={c} type="button" aria-label={c === RED ? "빨강" : c === BLUE ? "파랑" : "검은색"} aria-pressed={(sel?.color ?? color) === c} onClick={() => { setColor(c); if (sel) patchSel({ color: c }, true); }} className="w-6 h-6 rounded-full border-[3px] bg-transparent" style={{ background: c === BLACK ? BLACK : undefined, borderColor: c === BLACK ? "#ffffff" : c, boxShadow: c === BLACK ? (sel?.color ?? color) === c ? "0 0 0 2px #111111, 0 0 0 4px #f59e0b" : "0 0 0 1px #64748b" : (sel?.color ?? color) === c ? "0 0 0 2px hsl(var(--ring))" : undefined }} data-testid={`button-color-${c === RED ? "red" : c === BLUE ? "blue" : "black"}`} />)}
+                <button type="button" className="chip !min-h-8 !px-2 !text-[12px] inline-flex items-center gap-1" onClick={() => add("ellipse")} data-testid="button-add-ellipse"><Circle className="w-3.5 h-3.5 text-red-600" />원·타원</button>
+                <button type="button" className="chip !min-h-8 !px-2 !text-[12px] inline-flex items-center gap-1" onClick={() => add("rectangle")} data-testid="button-add-rectangle"><Square className="w-3.5 h-3.5 text-blue-600" />사각형</button>
+                <button type="button" className="chip !min-h-8 !px-2 !text-[12px] inline-flex items-center gap-1" onClick={() => add("text", "top")} data-testid="button-add-text-top"><Type className="w-3.5 h-3.5 text-indigo-600" />상단 글자</button>
+                <button type="button" className="chip !min-h-8 !px-2 !text-[12px] inline-flex items-center gap-1" onClick={() => add("text", "bottom")} data-testid="button-add-text-bottom"><Type className="w-3.5 h-3.5 text-teal-600" />하단 글자</button>
+                <button type="button" className="chip !min-h-8 !px-2 !text-[12px] inline-flex items-center gap-1" onClick={() => add("text", "photo")} data-testid="button-add-text-photo"><Type className="w-3.5 h-3.5 text-amber-700" />사진 글자</button>
                 <button type="button" className="chip !min-h-8 !px-2 !text-[12px] inline-flex items-center gap-1" disabled={!history.length} onClick={undo} data-testid="button-comparison-undo"><Undo2 className="w-3.5 h-3.5" />되돌리기</button>
                 <button type="button" className="chip !min-h-8 !px-2 !text-[12px] inline-flex items-center gap-1 text-destructive" disabled={!sel} onClick={remove} data-testid="button-comparison-delete"><Trash2 className="w-3.5 h-3.5" />삭제</button>
               </div>
+              {sel?.kind === "text" && (
+                <div className="rounded-lg border-2 border-primary/35 bg-card p-2 space-y-1.5" data-testid="panel-selected-mark">
+                  <span className="label text-[11.5px]">선택된 사진 위 글자 수정</span>
+                  <textarea className="field !text-[13px]" rows={2} maxLength={300} data-korean-text="true" lang="ko" inputMode="text" value={sel.text} onFocus={pushHist} onChange={e => patchSel({ text: e.target.value })} aria-label="표시 글자" data-testid="input-mark-text" />
+                  <Slider label="글자 크기" v={sel.fontSize} min={8} max={96} on={v => patchSel({ fontSize: v })} start={pushHist} tid="font-size" />
+                  {overflow.includes(sel.id) && <p className="text-[11px] text-destructive">글자가 상자를 넘습니다.</p>}
+                </div>
+              )}
             </div>
-          </section>
 
-          {/* 우측: 글자 편집 + 고객 안내 문구 + 저장 상태/고객창 출력 + 발송 */}
-          <aside className="flex flex-col min-h-0 gap-2 lg:overflow-y-auto pr-0.5" data-testid="comparison-message-panel">
-            {sel?.kind === "text" && (
-              <div className="rounded-lg border-2 border-primary/35 bg-card p-2.5 space-y-1.5" data-testid="panel-selected-mark">
-                <span className="label text-[11.5px]">선택된 사진 위 글자 수정</span>
-                <textarea className="field !text-[13px]" rows={2} maxLength={300} data-korean-text="true" lang="ko" inputMode="text" value={sel.text} onFocus={pushHist} onChange={e => patchSel({ text: e.target.value })} aria-label="표시 글자" data-testid="input-mark-text" />
-                <Slider label="글자 크기" v={sel.fontSize} min={8} max={96} on={v => patchSel({ fontSize: v })} start={pushHist} tid="font-size" />
-                {overflow.includes(sel.id) && <p className="text-[11px] text-destructive">글자가 상자를 넘습니다.</p>}
+            {/* 카테고리 박스 3: [안내 문구 · 전송 박스] */}
+            <div className="rounded-xl border-2 border-emerald-200 bg-emerald-50/35 p-2.5 space-y-2.5" data-testid="box-comparison-message-send">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[12.5px] font-bold text-emerald-950">안내 문구 · 전송</span>
+                <button type="button" className="chip !min-h-7 !px-2.5 !text-[11.5px]" onClick={() => setMessage(defaultMessage(order, itemName, store).replace("왼쪽은 세탁 전, 오른쪽은 세탁 후 사진입니다. 표시한 부분을 중심으로 확인해 주세요.", photoCaption))} data-testid="button-message-default">기본 문구</button>
               </div>
-            )}
+              <textarea className="field text-[13px] leading-relaxed bg-card" rows={4} maxLength={3000} data-korean-text="true" lang="ko" inputMode="text" value={message} onChange={e => setMessage(e.target.value)} aria-label="고객 안내 문구" data-testid="input-comparison-message" />
+              <div className="rounded-lg border bg-card p-2 space-y-1.5">
+                <div className="flex items-center justify-between gap-2 text-[11.5px]">
+                  <span className="font-semibold text-foreground">저장 위치: 02_세탁전후사진 (원본 보존)</span>
+                  {saved && <span className={`rounded px-1.5 py-0.5 font-bold ${savedFresh ? "bg-emerald-100 text-emerald-900" : "bg-amber-100 text-amber-900"}`}>{savedFresh ? "저장 완료" : "수정됨·재저장 필요"}</span>}
+                </div>
+                {saved && <p className="text-[11px] text-muted-foreground break-all" data-testid="text-saved-path">{saved.photo.archivePath}</p>}
+                <button
+                  type="button"
+                  disabled={!hasAnySavedComparison || saving}
+                  onClick={openOnCustomerScreen}
+                  className="w-full min-h-10 rounded-md border-2 border-blue-700 bg-blue-50 text-blue-950 text-[13.5px] font-bold inline-flex items-center justify-center gap-1.5 hover:bg-blue-100 disabled:opacity-45"
+                  data-testid="button-comparison-customer-display"
+                >
+                  <Images className="w-4 h-4 shrink-0" />고객 전용 창 큰 화면으로 보기
+                </button>
+              </div>
+              <MessageActions recipient={order.customerPhone} text={saved?.photo.comparisonDraft?.message ?? message} image={savedImage} disabled={!savedFresh || saving} />
+              {reopenable.length > 0 && (
+                <div className="rounded-lg border bg-card/80 p-2">
+                  <div className="label mb-1 text-[11.5px]">저장된 비교 결과 다시 열기 ({reopenable.length}건)</div>
+                  <div className="flex flex-wrap gap-1">{reopenable.map((p, index) => <button type="button" key={p.id} onClick={() => reopen(p)} disabled={saving} className="chip !min-h-7 !px-2 !text-[11.5px]" aria-label={`저장된 비교 결과 ${index + 1} 열기`} data-testid={`button-reopen-${p.id}`}>저장본 {index + 1}</button>)}</div>
+                </div>
+              )}
+            </div>
 
-            <label className="block">
-              <div className="flex items-center justify-between mb-1">
-                <span className="label">고객 안내 문구 (문자·카카오톡)</span>
-                <button type="button" className="chip !min-h-6 !px-2 !text-[11px]" onClick={() => setMessage(defaultMessage(order, itemName, store).replace("왼쪽은 세탁 전, 오른쪽은 세탁 후 사진입니다. 표시한 부분을 중심으로 확인해 주세요.", photoCaption))} data-testid="button-message-default">기본 문구</button>
-              </div>
-              <textarea className="field text-[13px] leading-relaxed" rows={4} maxLength={3000} data-korean-text="true" lang="ko" inputMode="text" value={message} onChange={e => setMessage(e.target.value)} data-testid="input-comparison-message" />
-            </label>
-
-            {/* 저장 결과 + 고객창 큰 화면 출력 */}
-            <div className="rounded-lg border bg-card p-2.5 space-y-2">
-              <div className="flex items-center justify-between gap-2 text-[11.5px]">
-                <span className="font-semibold text-foreground">저장 위치: 02_세탁전후사진 (원본 보존)</span>
-                {saved && <span className={`rounded px-1.5 py-0.5 font-bold ${savedFresh ? "bg-emerald-100 text-emerald-900" : "bg-amber-100 text-amber-900"}`}>{savedFresh ? "저장 완료" : "수정됨·재저장 필요"}</span>}
-              </div>
-              {saved && <p className="text-[11px] text-muted-foreground break-all" data-testid="text-saved-path">{saved.photo.archivePath}</p>}
+            {/* 카테고리 박스 4: [저장 · 복귀 하단 바] */}
+            <div className="mt-auto shrink-0 rounded-xl border-2 border-slate-300 bg-card p-2.5 flex items-center gap-2.5" data-testid="comparison-bottom-actions">
+              <button type="button" className="chip flex-1 !min-h-12 !px-3 !text-[14px] font-bold" onClick={tryClose} disabled={saving} data-testid="button-comparison-close">고객 카드로 돌아가기</button>
               <button
                 type="button"
-                disabled={!hasAnySavedComparison || saving}
-                onClick={openOnCustomerScreen}
-                className="w-full h-9 rounded-md border-2 border-blue-700 bg-blue-50 text-blue-950 text-[13px] font-bold inline-flex items-center justify-center gap-1.5 hover:bg-blue-100 disabled:opacity-45"
-                data-testid="button-comparison-customer-display"
+                disabled={!!lock || saving}
+                onClick={() => void save()}
+                className="flex-[2] min-h-12 px-6 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[16px] font-extrabold shadow-md ring-2 ring-emerald-600/30 inline-flex items-center justify-center gap-2 disabled:opacity-45 active:scale-[.98] transition-transform"
+                data-testid="button-comparison-save"
               >
-                <Images className="w-4 h-4" />고객 전용 창 큰 화면으로 보기
+                <Save className="w-5 h-5 shrink-0" />
+                <span>{saving ? "저장 중..." : "전후 사진 저장"}</span>
               </button>
             </div>
-
-            <MessageActions recipient={order.customerPhone} text={saved?.photo.comparisonDraft?.message ?? message} image={savedImage} disabled={!savedFresh || saving} />
-
-            {reopenable.length > 0 && (
-              <div className="rounded-lg border bg-card/70 p-2">
-                <div className="label mb-1 text-[11.5px]">저장된 비교 결과 다시 열기 ({reopenable.length}건)</div>
-                <div className="flex flex-wrap gap-1">{reopenable.map((p, index) => <button type="button" key={p.id} onClick={() => reopen(p)} disabled={saving} className="chip !min-h-7 !px-2 !text-[11.5px]" aria-label={`저장된 비교 결과 ${index + 1} 열기`} data-testid={`button-reopen-${p.id}`}>저장본 {index + 1}</button>)}</div>
-              </div>
-            )}
-
-            <button type="button" className="chip w-full mt-auto" onClick={tryClose} disabled={saving} data-testid="button-comparison-close">고객 카드로 돌아가기</button>
           </aside>
         </div>
       </DialogContent>

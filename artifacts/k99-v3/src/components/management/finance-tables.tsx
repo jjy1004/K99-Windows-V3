@@ -63,7 +63,7 @@ function ChangeRow({ ch }: { ch: FinanceMetricChange }) {
 }
 
 export function FinanceComparisonTable({ a, mode }: { a: FinanceAnalysis; mode: FinanceFilterInputMode }) {
-  return <Shell step="2" title="기간 비교 · 단가 · 신규와 재방문" desc={mode === "year" ? "연간은 전년 같은 기간과 비교합니다." : "전월과 전년 같은 기간을 비교합니다. 일별은 같은 날짜를 비교하며 없는 날짜는 월말로 맞춥니다."} testId="table-finance-compare">
+  return <Shell step="2" title="기간 비교 · 단가 · 신규와 재방문" desc={mode === "year" ? "연간은 전년 같은 기간과 비교합니다." : mode === "week" ? "전주 및 전년 동주(월~일 7일)와 비교합니다." : "전월과 전년 같은 기간을 비교합니다. 일별은 같은 날짜를 비교하며 없는 날짜는 월말로 맞춥니다."} testId="table-finance-compare">
     <p className="text-sm rounded border p-2" style={{ background: "hsl(var(--accent))" }}>증감률은 이전 값이 0이면 나눌 수 없어 <b>계산 불가</b>로 표시합니다. 단위 <b>%p(퍼센트포인트)</b>는 비율끼리의 차이입니다. 예: 재방문율 30%에서 35%로 오르면 +5%p입니다.</p>
     {!a.comparisons.length && <p className="text-sm p-3 rounded border border-dashed">비교할 이전 기간 자료가 서버에서 오지 않았습니다.</p>}
     {a.comparisons.map((cmp, i) => <div key={`${cmp.label}-${i}`} className="overflow-x-auto"><table className="w-full text-base min-w-[640px]">

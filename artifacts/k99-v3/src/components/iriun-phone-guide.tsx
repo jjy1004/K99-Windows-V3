@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import QRCode from "qrcode";
 import { Smartphone, Cable, Wifi, Settings2 } from "lucide-react";
-import type { IriunLaunchStatus } from "@workspace/api-client-react";
+import { getIriunWebcamStatus, type IriunLaunchStatus } from "@workspace/api-client-react";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { IRIUN_ANDROID_URL, IRIUN_OFFICIAL_URL, requestIriun } from "@/lib/iriun";
 
@@ -14,6 +14,13 @@ export function IriunPhoneGuide() {
   const [qrError, setQrError] = useState(false);
   const [checking, setChecking] = useState(false);
   const [result, setResult] = useState<IriunLaunchStatus | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    void getIriunWebcamStatus()
+      .then(status => { if (!cancelled) setResult(status); })
+      .catch(() => undefined);
+    return () => { cancelled = true; };
+  }, []);
   useEffect(() => {
     if (!open) return;
     let cancelled = false;
@@ -34,7 +41,20 @@ export function IriunPhoneGuide() {
       <button type="button" className="chip inline-flex items-center gap-2 !h-10" onClick={() => { setGuide(null); setOpen(true); }} data-testid="button-phone-guide"><Smartphone className="w-4 h-4" />촬영용 휴대폰 · 1인용 웹캠 설치</button>
       <button type="button" className="chip inline-flex items-center gap-2 !h-10" aria-haspopup="dialog" onClick={() => { setGuide("developer"); setOpen(true); }} data-testid="button-phone-developer-guide"><Settings2 className="w-4 h-4 shrink-0" />개발자 옵션 안내</button>
       <button type="button" className="chip inline-flex items-center gap-2 !h-10" aria-haspopup="dialog" onClick={() => { setGuide("connection"); setOpen(true); }} data-testid="button-phone-connection-guide"><Cable className="w-4 h-4 shrink-0" />USB / Wi-Fi 연결 안내</button>
+      <button type="button" className="chip inline-flex items-center gap-2 !h-10 font-semibold" disabled={checking} onClick={() => void check()} data-testid="button-iriun-verify-now">{checking ? "Iriun 실행 상태 검증 중..." : "Iriun 실행·상태 검증"}</button>
     </div>
+    {result && (
+      <div role="status" className="mb-4 rounded-lg border bg-card p-3 text-[12px] space-y-1" data-testid="iriun-startup-status-box">
+        <p className="font-semibold">{result.message}</p>
+        <p className="text-muted-foreground num">
+          상태: {result.state}
+          {result.pid ? ` · PID ${result.pid}` : ""}
+          {result.alreadyRunning ? " · 기존 실행 유지(중복 방지)" : ""}
+          {result.reason ? ` · 사유: ${result.reason}` : ""}
+          {result.executablePath ? ` · 경로: ${result.executablePath}` : ""}
+        </p>
+      </div>
+    )}
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogContent className="max-w-3xl max-h-[92dvh] overflow-y-auto bg-card" onOpenAutoFocus={e => {
         const target = guide === "developer" ? developerGuide.current : guide === "connection" ? connectionGuide.current : null;

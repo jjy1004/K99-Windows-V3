@@ -18,7 +18,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useRefresh, useWorkspace } from "@/hooks/use-k99";
 import { LoadState, PageTitle } from "@/components/shell";
 import { errMsg, fmtDate, safeHttps } from "@/lib/k99";
-import { VIDEO_LIST, displayUrl, placeCustomerWindowNow, setCustomerMonitorMode, primeCustomerScreen, type VideoKey, type CustomerMonitorMode } from "@/lib/customer-display";
+import { VIDEO_LIST, displayUrl, placeCustomerWindowNow, saveCustomerMonitorPreference, primeCustomerScreen, type VideoKey, type CustomerMonitorMode } from "@/lib/customer-display";
 import { IriunPhoneGuide } from "@/components/iriun-phone-guide";
 import { ShopPhoneGuide } from "@/components/shop-phone-guide";
 import { ContactVcfButton, VCF_GUIDE } from "@/components/contact-vcf-button";
@@ -43,9 +43,9 @@ type TabId = "hw" | "printer" | "camera" | "shopPhone" | "photos" | "messages" |
 const TABS: { id: TabId; l: string; I: typeof Store; fields: K[] }[] = [
   { id: "hw", l: "풋 스위치", I: Keyboard, fields: ["footswitchKey", "captureZoomKey", "captureNextKey", "captureZoomStep"] },
   { id: "printer", l: "라벨프린터", I: Printer, fields: ["labelPrinter", "tagMode", "tagEnabled", "laundryTagMode", "manualTagNextNumber", "numberTagNextNumber", "xprinter424bTransport", "xprinter424bAutoFallback", "xprinter424bDpi", "xprinter424bScalePercent", "xprinter424bQueueName"] },
-  { id: "camera", l: "촬영용 휴대폰", I: Smartphone, fields: [] },
+  { id: "camera", l: "촬영용 휴대폰", I: Smartphone, fields: ["iriunAutoStart"] },
   { id: "shopPhone", l: "매장 전용 휴대폰", I: PhoneCall, fields: [] },
-  { id: "photos", l: "영상관리", I: Film, fields: ["customerMonitorMode", "intakePhotoPath", "comparisonPhotoPath", "archiveRoot", "photoRetentionDays"] },
+  { id: "photos", l: "영상관리", I: Film, fields: ["customerMonitorMode", "customerMonitorDisplayId", "intakePhotoPath", "comparisonPhotoPath", "archiveRoot", "photoRetentionDays"] },
   { id: "messages", l: "기본 메시지", I: MessagesSquare, fields: ["messages", "messageTitles", "messageOperatingHours"] },
   { id: "store", l: "매장정보", I: Store, fields: ["storeName", "phone", "introduction", "storeDiscountNotice", "bankName", "bankAccount", "bankHolder", "prescriptionUrl", "pricingUrl", "diaryUrl", "videoUrl", "bandUrl", "kakaoExecutablePath", "videos"] },
   { id: "price", l: "가격정책", I: Percent, fields: ["discountEnabled", "discountMinTotal", "discountPercent", "discountTiers"] },
@@ -256,7 +256,43 @@ function Settings({ ws }: { ws: Workspace }) {
         <div className="min-w-0" key={tab}>
           {tab === "hw" && <Hardware f={f} set={set} busy={busy} />}
           {tab === "printer" && <PrinterSec f={f} set={set} busy={busy} onPrinter={v => saveSection("printer", v)} onSave424bTransport={save424bTransport} savedTransport={ws.settings.xprinter424bTransport ?? "windows-spooler"} exhausted={ws.settings.manualTagNumbersExhausted} />}
-          {tab === "camera" && <Block n={1} title="촬영용 휴대폰 · 1인용 웹캠 설치"><Hint>구형 스마트폰을 매장 촬영 카메라로 씁니다. 아래 버튼으로 설치 QR과 유선·무선 연결 방법을 확인하세요.</Hint><IriunPhoneGuide /></Block>}
+          {tab === "camera" && (
+            <Block n={1} title="촬영용 휴대폰 · 1인용 웹캠 설치 및 자동 실행">
+              <div className="rounded-lg border bg-muted/20 p-3.5 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="text-[14px] font-semibold">K99 시작 시 Iriun Webcam 자동 실행</p>
+                    <p className="text-[12px] text-muted-foreground">프로그램을 켤 때 이미 실행 중이면 중복 실행하지 않고, 꺼져 있으면 자동으로 실행·최소화합니다.</p>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      className="chip !h-9 !px-3.5 font-semibold"
+                      disabled={busy}
+                      data-on={f.iriunAutoStart !== false}
+                      onClick={() => set("iriunAutoStart", true)}
+                      data-testid="button-iriun-autostart-on"
+                    >
+                      켜짐 (권장)
+                    </button>
+                    <button
+                      type="button"
+                      className="chip !h-9 !px-3.5 font-semibold"
+                      disabled={busy}
+                      data-on={f.iriunAutoStart === false}
+                      onClick={() => set("iriunAutoStart", false)}
+                      data-testid="button-iriun-autostart-off"
+                    >
+                      꺼짐
+                    </button>
+                  </div>
+                </div>
+                <Hint>변경 후 아래 「설정 저장」을 누르면 다음 K99 재시작부터 자동 반영됩니다.</Hint>
+              </div>
+              <Hint>구형 스마트폰을 매장 촬영 카메라로 씁니다. 아래 버튼으로 설치 QR과 유선·무선 연결 방법, 실시간 PC 실행 상태를 확인하세요.</Hint>
+              <IriunPhoneGuide />
+            </Block>
+          )}
           {tab === "shopPhone" && <Block n={2} title="매장 전용 휴대폰 · 휴대폰과 연결"><ContactVcfButton /><p className="text-base leading-relaxed">{VCF_GUIDE}</p><ShopPhoneGuide /></Block>}
           {tab === "photos" && <PhotosSec f={f} set={set} busy={busy} />}
           {tab === "messages" && <MessagesSec f={f} setF={setF} busy={busy} />}
@@ -508,16 +544,25 @@ function PrinterSec({
 
 function PhotosSec({ f, set, busy }: SecP) {
   const { toast } = useToast();
+  const refresh = useRefresh();
   const [placing, setPlacing] = useState(false);
   const moveToMonitor2 = async () => {
     if (placing) return;
     setPlacing(true);
     try {
       const targetMode = (f.customerMonitorMode ?? "auto") === "monitor-1" ? "monitor-2" : (f.customerMonitorMode ?? "auto");
-      const result = await placeCustomerWindowNow(targetMode === "auto" ? "monitor-2" : targetMode, window, displayUrl());
+      const effectiveMode: CustomerMonitorMode = targetMode === "auto" ? "monitor-2" : targetMode;
+      const result = await placeCustomerWindowNow(effectiveMode, window, displayUrl(), { persist: true });
+      if (result.placed && result.verified) {
+        set("customerMonitorMode", effectiveMode);
+        if (result.actualDisplayId) set("customerMonitorDisplayId", result.actualDisplayId);
+        await refresh();
+      }
       toast({
-        variant: result.placed ? "default" : "destructive",
-        title: result.placed ? "고객 화면을 2번 모니터로 이동·재정렬했습니다" : "보조 모니터 이동을 확인해 주세요",
+        variant: result.placed && result.verified ? "default" : "destructive",
+        title: result.placed && result.verified
+          ? `고객 화면을 보조 모니터(${result.actualDisplayId ?? "2번"})로 이동·저장했습니다`
+          : "보조 모니터 이동·검증을 확인해 주세요",
         description: result.message,
       });
     } finally {
@@ -537,7 +582,7 @@ function PhotosSec({ f, set, busy }: SecP) {
               onChange={(e) => {
                 const mode = e.target.value as CustomerMonitorMode;
                 set("customerMonitorMode", mode);
-                setCustomerMonitorMode(mode);
+                void saveCustomerMonitorPreference(mode).then(() => refresh());
                 void primeCustomerScreen(window, mode);
               }}
               data-testid="select-video-customer-monitor-mode"
@@ -555,10 +600,14 @@ function PhotosSec({ f, set, busy }: SecP) {
             data-testid="button-move-customer-monitor-2"
           >
             <Monitor className="w-4 h-4 shrink-0" />
-            {placing ? "2번 모니터로 이동 중..." : "고객 화면 2번 모니터로 이동 / 재정렬"}
+            {placing ? "2번 모니터로 이동·검증 중..." : "고객 화면 2번 모니터로 이동 / 재정렬"}
           </button>
         </div>
-        <Hint>Windows 확장 모드에서 고객 영상·가격 안내 창이 보조 모니터(2번, 왼쪽 음수 X 좌표 포함)에 고정 표시됩니다. 영상이 주 모니터에 열렸을 때는 위 버튼을 눌러 즉시 2번 모니터로 이동·재정렬할 수 있습니다. 변경 후 아래 「설정 저장」을 눌러 주세요.</Hint>
+        <Hint>
+          Windows 확장 모드에서 고객 영상·가격 안내 창이 보조 모니터(2번, 왼쪽 음수 X 좌표·다른 DPI 배율 포함)에 고정 배치됩니다.
+          {f.customerMonitorDisplayId ? ` 현재 저장된 선호 보조 모니터: ${f.customerMonitorDisplayId}.` : ""}
+          {" "}이동 버튼 또는 모니터 선택 변경 시 서버 설정에 즉시 저장되어 재시작·업데이트 후에도 그대로 복원됩니다.
+        </Hint>
       </Block>
       <Block n={2} title="영상관리 · 저장 위치와 보관 기간">
         <div className="grid gap-3 sm:grid-cols-2">

@@ -73,14 +73,31 @@ export function financeAnalysis(state: PreviewState, filter: FinanceFilterInput,
     ["averageCustomerSpend", "고객 1인당 평균 세탁비", "원"], ["newCustomerCount", "신규 고객", "명"],
     ["returningCustomerCount", "재방문 고객", "명"], ["revisitRate", "재방문율", "%p"], ["averageRevisitDays", "평균 재방문 간격", "일"],
   ] as const;
-  const periods = filter.mode === "year" ? [{ label: "전년", period: comparisonPeriod(filter.period, -12) }]
-    : [{ label: filter.mode === "day" ? "전월 같은 날" : "전월", period: comparisonPeriod(filter.period, -1) },
-      { label: filter.mode === "day" ? "전년 같은 날" : "전년 동월", period: comparisonPeriod(filter.period, -12) }];
+  const shiftWeekRange = (day: string, deltaDays: number) => {
+    const baseDate = new Date(`${day}T00:00:00Z`);
+    const dow = baseDate.getUTCDay();
+    const diffToMon = dow === 0 ? -6 : 1 - dow;
+    const start = new Date(baseDate.getTime() + (diffToMon + deltaDays) * 86400000);
+    const end = new Date(start.getTime() + 6 * 86400000);
+    const s = start.toISOString().slice(0, 10), e = end.toISOString().slice(0, 10);
+    return { period: `${s} ~ ${e}`, matches: (d: string) => d >= s && d <= e };
+  };
+  const periods: { label: string; period: string; matches: (d: string) => boolean }[] = filter.mode === "year"
+    ? (() => { const p = comparisonPeriod(filter.period, -12); return [{ label: "전년", period: p, matches: (d: string) => d.startsWith(p) }]; })()
+    : filter.mode === "week"
+      ? [
+          { label: "전주", ...shiftWeekRange(filter.period, -7) },
+          { label: "전년 동주", ...shiftWeekRange(filter.period, -364) },
+        ]
+      : [
+          (() => { const p = comparisonPeriod(filter.period, -1); return { label: filter.mode === "day" ? "전월 같은 날" : "전월", period: p, matches: (d: string) => d.startsWith(p) }; })(),
+          (() => { const p = comparisonPeriod(filter.period, -12); return { label: filter.mode === "day" ? "전년 같은 날" : "전년 동월", period: p, matches: (d: string) => d.startsWith(p) }; })(),
+        ];
   return { current: now,
-    details: financeDetails(current, periods.map(p => ({ ...p, orders: base.filter(o => salesDay(o).startsWith(p.period)) })),
+    details: financeDetails(current, periods.map(p => ({ label: p.label, period: p.period, orders: base.filter(o => p.matches(salesDay(o))) })),
       orders => customerRows(orders).map(({ gaps: _gaps, ...row }) => row)),
-    comparisons: periods.map(({ label, period }) => {
-    const previous = metrics(base.filter(o => salesDay(o).startsWith(period)));
+    comparisons: periods.map(({ label, period, matches }) => {
+    const previous = metrics(base.filter(o => matches(salesDay(o))));
     return { label, period, metrics: previous, changes: definitions.map(([key, title, unit]) => {
       const a = now[key], b = previous[key], amount = a === null || b === null ? null : round(a - b);
       return { key, label: title, unit, current: a, previous: b, amount,

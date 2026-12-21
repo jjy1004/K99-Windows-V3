@@ -22,6 +22,6 @@ router.get("/videos/files/:slot/:version.mp4", (req, res) => {
   const file = resolveMonitorVideoFile(params.data.slot, params.data.version);
   res.setHeader("Content-Type", "video/mp4");
   res.setHeader("Cache-Control", "no-store");
-  res.sendFile(file);
+  res.sendFile(file, { headers: { "Content-Type": "video/mp4", "Cache-Control": "no-store" } });
 });
 export default router;

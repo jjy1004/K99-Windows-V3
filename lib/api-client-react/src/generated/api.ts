@@ -5041,6 +5041,101 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       return useMutation(getVerifyBackupMutationOptions(options), queryClient);
     }
 
+export const getGetIriunWebcamStatusUrl = () => {
+
+
+
+
+  return `/api/camera/iriun/status`
+}
+
+export const getIriunWebcamStatus = async ( options?: Parameters<typeof customFetch>[1]): Promise<IriunLaunchStatus> => {
+
+  return customFetch<IriunLaunchStatus>(getGetIriunWebcamStatusUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetIriunWebcamStatusQueryKey = () => {
+    return [
+    `/api/camera/iriun/status`
+    ] as const;
+    }
+
+
+export const getGetIriunWebcamStatusQueryOptions = <TData = Awaited<ReturnType<typeof getIriunWebcamStatus>>, TError = ErrorType<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getIriunWebcamStatus>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetIriunWebcamStatusQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getIriunWebcamStatus>>> = ({ signal }) => getIriunWebcamStatus({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getIriunWebcamStatus>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetIriunWebcamStatusQueryResult = NonNullable<Awaited<ReturnType<typeof getIriunWebcamStatus>>>
+export type GetIriunWebcamStatusQueryError = ErrorType<unknown>
+
+
+export function useGetIriunWebcamStatus<TData = Awaited<ReturnType<typeof getIriunWebcamStatus>>, TError = ErrorType<unknown>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getIriunWebcamStatus>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getIriunWebcamStatus>>,
+          TError,
+          Awaited<ReturnType<typeof getIriunWebcamStatus>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetIriunWebcamStatus<TData = Awaited<ReturnType<typeof getIriunWebcamStatus>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getIriunWebcamStatus>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getIriunWebcamStatus>>,
+          TError,
+          Awaited<ReturnType<typeof getIriunWebcamStatus>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetIriunWebcamStatus<TData = Awaited<ReturnType<typeof getIriunWebcamStatus>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getIriunWebcamStatus>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetIriunWebcamStatus<TData = Awaited<ReturnType<typeof getIriunWebcamStatus>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getIriunWebcamStatus>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetIriunWebcamStatusQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
 export const getEnsureIriunWebcamUrl = () => {
 
 

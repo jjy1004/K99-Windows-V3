@@ -4,14 +4,29 @@ const { randomUUID } = require("node:crypto");
 const p = require("./auto-paths.cjs");
 const FALLBACK_ROOT = "C:\\K99스마트접수_데이터";
 const FALLBACK_FOLDER_NAME = "K99스마트접수_데이터";
+const FORBIDDEN_FOLDER_VARIANTS = ["K99 과천점", "1 접수 사진"];
+
+function assertNoForbiddenFolderVariant(targetPath) {
+  const normalized = String(targetPath || "");
+  for (const variant of FORBIDDEN_FOLDER_VARIANTS) {
+    if (normalized.includes(variant)) {
+      throw new Error(`허용되지 않는 폴더 변형 경로("${variant}")는 생성할 수 없습니다: ${normalized}`);
+    }
+  }
+}
 
 function buildStoragePaths(root, exists) {
-  const intake = path.win32.join(root, "01_고객세탁사진"), legacyIntake = path.win32.join(root, "01_접수사진");
+  assertNoForbiddenFolderVariant(root);
+  const intake = path.win32.join(root, "01_고객세탁사진");
+  const legacyIntake = path.win32.join(root, "01_접수사진");
+  const legacyBackup = path.win32.join(root, "03_데이터백업");
+  const standardBackup = path.win32.join(root, "04_백업");
+  const backupBase = exists(legacyBackup) && !exists(standardBackup) ? legacyBackup : standardBackup;
   return {
     archiveRoot: root,
     intakePhotoPath: exists(intake) || !exists(legacyIntake) ? intake : legacyIntake,
     comparisonPhotoPath: path.win32.join(root, "02_세탁전후사진"),
-    backupPath: path.win32.join(root, "04_백업", "V3_검증용"),
+    backupPath: path.win32.join(backupBase, "V3_검증용"),
   };
 }
 
@@ -24,7 +39,10 @@ function defaultWritableCheck(folder) {
 function prepareFallbackRoot(root, { exists, mkdir, validate, checkWritable }) {
   const result = buildStoragePaths(root, exists);
   const folders = [root, result.intakePhotoPath, result.comparisonPhotoPath, result.backupPath];
-  for (const folder of folders) validate(folder);
+  for (const folder of folders) {
+    assertNoForbiddenFolderVariant(folder);
+    validate(folder);
+  }
   for (const folder of folders) if (!exists(folder)) mkdir(folder, { recursive: true });
   if (checkWritable) checkWritable(root);
   return result;
@@ -41,6 +59,11 @@ function firstRunStorage({ firstLaunch, platform = process.platform, exists = fs
     const root = exists("D:\\K99과천매장") ? "D:\\K99과천매장" : exists("D:\\K99") ? "D:\\K99" : "D:\\K99과천매장";
     return buildStoragePaths(root, exists);
   }
+  // C:\K99과천매장 또는 C:\K99 기존 운영 루트가 이미 있으면 우선 보존한다.
+  const existingCRoot = exists("C:\\K99과천매장") ? "C:\\K99과천매장" : exists("C:\\K99") ? "C:\\K99" : null;
+  if (existingCRoot) {
+    return buildStoragePaths(existingCRoot, exists);
+  }
   // 새 C 드라이브 폴더를 우선 준비하고, 권한·쓰기 실패 시 %LOCALAPPDATA% 하위 안전 경로로 폴백한다.
   try {
     return prepareFallbackRoot(FALLBACK_ROOT, { exists, mkdir, validate, checkWritable });
@@ -55,4 +78,4 @@ function firstRunStorage({ firstLaunch, platform = process.platform, exists = fs
     throw Error("신규 매장 자료 폴더 C:\\K99스마트접수_데이터 및 사용자 폴더(%LOCALAPPDATA%\\K99스마트접수_데이터)를 준비하지 못했습니다. 디스크 쓰기 권한과 연결 폴더 여부를 확인해 주세요. 기존 매장 DB와 사진은 이동하거나 초기화하지 않았습니다.", { cause: primaryError });
   }
 }
-module.exports = { firstRunStorage, FALLBACK_ROOT, FALLBACK_FOLDER_NAME };
+module.exports = { firstRunStorage, FALLBACK_ROOT, FALLBACK_FOLDER_NAME, FORBIDDEN_FOLDER_VARIANTS, assertNoForbiddenFolderVariant };

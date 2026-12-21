@@ -103,21 +103,37 @@ export function CustomerOrderDialog({ orderId, onClose, inspection = false, allo
                   <td className="text-right num">{won(item.price)}</td><td className="text-right num">{item.quantity}</td><td className="text-right num font-semibold">{won(item.price * item.quantity)}</td>
                 </tr>; })}</tbody></table>
               <p className="text-right text-[16px] font-semibold num">{won(order.total)}</p>
-              <OrderPaymentBadge order={order} />
-              {allowPaymentChange && <OrderPaymentEditor key={order.id} order={order} />}
-              {order.historyImport && <p className="text-sm" data-testid="imported-history-details">엑셀 원본 방문수: {order.historyImport.visits ?? "미기재"} · 과거 품목·금액 조회용이며 새 수납·정액권 차감은 하지 않습니다.{!order.historyImport.receiptDateKnown && " 원접수일은 미기재로, 원본에 있는 완성일/출고일을 정렬 기준으로 사용했습니다."}<span className="block">{order.note}</span></p>}
-              <div className="flex items-center gap-2 text-sm"><label className="flex items-center gap-2"><input type="checkbox" checked={delivery ?? order.delivery ?? false} onChange={e => setDelivery(e.target.checked)} disabled={update.isPending} />배달 여부</label><button className="chip" disabled={update.isPending || delivery === null || delivery === !!order.delivery} onClick={() => {
-                update.mutate({ id: order.id, data: { delivery: delivery ?? false } }, {
-                  onSuccess: async () => { await refresh(); setDelivery(null); toast({title:"배달 여부를 저장했습니다"}); },
-                  onError: e => toast({ variant: "destructive", title: "배달 여부 저장 실패", description: errMsg(e) }),
-                });
-              }}>배달 구분 저장</button></div>
-              <div className="flex flex-wrap gap-2">
-                <button type="button" className="chip inline-flex items-center gap-1.5" disabled={folderBusy} onClick={openPhotoFolder} data-testid="button-order-photo-folder"><FolderOpen className="h-4 w-4 text-amber-900" />{folderBusy ? "여는 중" : "사진 열기"}</button>
-                {!workflowMessage && <button className="chip" onClick={() => setMessage(true)}>안내 문구</button>}
-                <button className="chip" onClick={() => setSetup(true)} data-testid="button-order-comparison-capture">완성·추가 촬영</button>
+              <div className="space-y-2 rounded-lg border border-slate-300 bg-slate-50/70 p-2.5" data-testid="box-order-payment-category">
+                <p className="text-[12px] font-bold text-slate-900">결제 구분</p>
+                <OrderPaymentBadge order={order} />
+                {allowPaymentChange && <OrderPaymentEditor key={order.id} order={order} />}
+                <div className="flex flex-wrap items-center gap-2 text-sm"><label className="flex items-center gap-2"><input type="checkbox" checked={delivery ?? order.delivery ?? false} onChange={e => setDelivery(e.target.checked)} disabled={update.isPending} />배달 여부</label><button className="chip" disabled={update.isPending || delivery === null || delivery === !!order.delivery} onClick={() => {
+                  update.mutate({ id: order.id, data: { delivery: delivery ?? false } }, {
+                    onSuccess: async () => { await refresh(); setDelivery(null); toast({title:"배달 여부를 저장했습니다"}); },
+                    onError: e => toast({ variant: "destructive", title: "배달 여부 저장 실패", description: errMsg(e) }),
+                  });
+                }}>배달 구분 저장</button></div>
               </div>
-              {!inspection && (order.status === "ready" || order.status === "delivered") && <button type="button" className="chip inline-flex items-center justify-center gap-2 !min-h-10 w-full" onClick={() => setComparison(true)} data-testid="button-open-before-after"><Camera className="h-4 w-4" />세탁 전후 촬영</button>}
+              {order.historyImport && <p className="text-sm" data-testid="imported-history-details">엑셀 원본 방문수: {order.historyImport.visits ?? "미기재"} · 과거 품목·금액 조회용이며 새 수납·정액권 차감은 하지 않습니다.{!order.historyImport.receiptDateKnown && " 원접수일은 미기재로, 원본에 있는 완성일/출고일을 정렬 기준으로 사용했습니다."}<span className="block">{order.note}</span></p>}
+              <div className="space-y-2.5 rounded-lg border border-amber-200 bg-amber-50/35 p-2.5" data-testid="box-order-photo-capture">
+                <p className="text-[12px] font-bold text-amber-950">사진·촬영</p>
+                <div className="flex flex-wrap gap-2">
+                  <button type="button" className="chip !min-h-11 !h-auto !py-2 inline-flex items-center justify-center gap-1.5 whitespace-normal leading-tight" disabled={folderBusy} onClick={openPhotoFolder} data-testid="button-order-photo-folder"><FolderOpen className="h-5 w-5 shrink-0 text-amber-600" /><span>{folderBusy ? "여는 중" : "사진 열기"}</span></button>
+                  {!workflowMessage && <button className="chip !min-h-11 !h-auto !py-2" onClick={() => setMessage(true)}>안내 문구</button>}
+                  <button type="button" className="chip !min-h-11 !h-auto !py-2 inline-flex items-center justify-center gap-1.5 whitespace-normal leading-tight" onClick={() => setSetup(true)} data-testid="button-order-comparison-capture"><Camera className="h-5 w-5 shrink-0 text-sky-600" /><span>완성·추가 촬영</span></button>
+                </div>
+                {!inspection && (order.status === "ready" || order.status === "delivered") && (
+                  <button
+                    type="button"
+                    className="chip inline-flex items-center justify-center gap-2.5 !min-h-12 !h-auto !py-2.5 w-full !border-2 !border-red-800 !bg-red-600 hover:!bg-red-700 !text-white !font-extrabold !text-[16px] shadow-sm whitespace-normal leading-tight"
+                    onClick={() => setComparison(true)}
+                    data-testid="button-open-before-after"
+                  >
+                    <Camera className="h-6 w-6 shrink-0 text-white" />
+                    <span>세탁 전후 촬영</span>
+                  </button>
+                )}
+              </div>
               {order.note && <div className="rounded-md border p-3 text-[12px]"><p className="mb-1 text-muted-foreground">접수 당시 메모</p><p className="whitespace-pre-wrap break-words">{order.note}</p></div>}
             </section>
           </div>}

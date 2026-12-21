@@ -750,6 +750,15 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/BackupRecord" }
+  /camera/iriun/status:
+    get:
+      operationId: getIriunWebcamStatus
+      responses:
+        "200":
+          description: K99 시작 시 Iriun 자동 실행 설정 및 마지막 실행 검증 상태
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IriunLaunchStatus" }
   /camera/iriun/ensure:
     post:
       operationId: ensureIriunWebcam
@@ -1169,7 +1178,7 @@ components:
       type: object
       required: [mode, period, customer, number, status, payment]
       properties:
-        mode: { type: string, enum: [day, month, year] }
+        mode: { type: string, enum: [day, week, month, year] }
         period: { type: string, minLength: 4, maxLength: 10 }
         customer: { type: string, maxLength: 100 }
         number: { type: string, maxLength: 100 }
@@ -1513,9 +1522,15 @@ components:
       type: object
       required: [state, positioned, message]
       properties:
-        state: { type: string, enum: [running, started, not-installed, local-required, failed] }
+        state: { type: string, enum: [running, started, not-installed, local-required, failed, disabled] }
         positioned: { type: boolean }
         message: { type: string }
+        alreadyRunning: { type: boolean }
+        autoStartEnabled: { type: boolean }
+        executablePath: { type: string }
+        pid: { type: integer }
+        reason: { type: string }
+        checkedAt: { type: string }
     CaptureStorageStatus:
       type: object
       required: [ready, state, message, intakePath, comparisonPath]
@@ -2000,6 +2015,8 @@ components:
         xprinter424bScalePercent: { type: integer, minimum: 70, maximum: 130, description: "Xprinter XP-424B 전용 배율 보정(%)" }
         xprinter424bQueueName: { type: string, maxLength: 120, description: "Xprinter XP-424B 전용 Windows 프린터 큐 이름(선택)" }
         customerMonitorMode: { type: string, enum: [auto, monitor-1, monitor-2], description: "고객 화면 출력 모니터 선택(auto: 보조 모니터 자동 선택, monitor-1: 1번 모니터 고정, monitor-2: 2번 모니터 고정)" }
+        customerMonitorDisplayId: { type: string, maxLength: 120, description: "고객 화면 선호 모니터 식별자(Windows deviceName, 재시작·업데이트 후 동일 보조 모니터 복원용)" }
+        iriunAutoStart: { type: boolean, description: "K99 스마트 접수 시작 시 Iriun Webcam 자동 실행 여부(기본 true)" }
         tagMode: { type: string, enum: [document, print-dialog] }
         captureZoomStep: { type: number, enum: [0.25, 0.5, 1] }
         captureZoomKey: { type: string, enum: [F6, F11] }

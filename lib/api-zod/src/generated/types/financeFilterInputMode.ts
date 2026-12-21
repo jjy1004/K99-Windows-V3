@@ -11,6 +11,7 @@ export type FinanceFilterInputMode = typeof FinanceFilterInputMode[keyof typeof 
 
 export const FinanceFilterInputMode = {
   day: 'day',
+  week: 'week',
   month: 'month',
   year: 'year',
 } as const;

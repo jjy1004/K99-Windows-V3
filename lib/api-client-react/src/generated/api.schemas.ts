@@ -469,6 +469,7 @@ export type FinanceFilterInputMode = typeof FinanceFilterInputMode[keyof typeof 
 
 export const FinanceFilterInputMode = {
   day: 'day',
+  week: 'week',
   month: 'month',
   year: 'year',
 } as const;
@@ -1229,12 +1230,19 @@ export const IriunLaunchStatusState = {
   'not-installed': 'not-installed',
   'local-required': 'local-required',
   failed: 'failed',
+  disabled: 'disabled',
 } as const;
 
 export interface IriunLaunchStatus {
   state: IriunLaunchStatusState;
   positioned: boolean;
   message: string;
+  alreadyRunning?: boolean;
+  autoStartEnabled?: boolean;
+  executablePath?: string;
+  pid?: number;
+  reason?: string;
+  checkedAt?: string;
 }
 
 export type CaptureStorageStatusState = typeof CaptureStorageStatusState[keyof typeof CaptureStorageStatusState];
@@ -2129,6 +2137,13 @@ export interface StoreSettings {
   xprinter424bQueueName?: string;
   /** 고객 화면 출력 모니터 선택(auto: 보조 모니터 자동 선택, monitor-1: 1번 모니터 고정, monitor-2: 2번 모니터 고정) */
   customerMonitorMode?: StoreSettingsCustomerMonitorMode;
+  /**
+     * 고객 화면 선호 모니터 식별자(Windows deviceName, 재시작·업데이트 후 동일 보조 모니터 복원용)
+     * @maxLength 120
+     */
+  customerMonitorDisplayId?: string;
+  /** K99 스마트 접수 시작 시 Iriun Webcam 자동 실행 여부(기본 true) */
+  iriunAutoStart?: boolean;
   tagMode?: StoreSettingsTagMode;
   captureZoomStep?: StoreSettingsCaptureZoomStep;
   captureZoomKey?: StoreSettingsCaptureZoomKey;

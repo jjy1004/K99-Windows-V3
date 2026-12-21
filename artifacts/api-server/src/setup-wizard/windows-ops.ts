@@ -5,7 +5,13 @@ import { promisify } from "node:util";
 import { dataRoot, readState } from "../lib/k99-store";
 import { ensureIriun } from "../lib/k99-iriun";
 import { contactsVcf, exportContactVcf, readVcfContacts } from "../lib/k99-contact-vcf";
-import { inspectStoreFolderHealth, reconcileStoreFolders } from "./folder-reconcile";
+import {
+  BACKUP_LEGACY_HEALTHY_ALIASES,
+  inspectStoreFolderHealth,
+  INTAKE_LEGACY_HEALTHY_ALIASES,
+  MONITOR_VIDEO_LEGACY_HEALTHY_ALIASES,
+  reconcileStoreFolders,
+} from "./folder-reconcile";
 import {
   STANDARD_FOLDER_SPECS,
   type LocalExecutionContext,
@@ -182,22 +188,41 @@ export function ensureStandardFolders(options: {
   const checkDrive = options.driveExists ?? ((drive: string) => fs.existsSync(drive));
   const fsApi = options.fsApi ?? fs;
 
-  let resolvedRoot = configured || "D:\\K99과천매장";
+  let resolvedRoot = configured;
   let driveFallbackUsed = false;
 
-  const driveMatch = /^([A-Za-z]):[\\/]/.exec(resolvedRoot);
-  if (driveMatch) {
-    const driveLetter = driveMatch[1]!.toUpperCase();
-    const driveRoot = `${driveLetter}:\\`;
-    if (driveLetter !== "C" && !checkDrive(driveRoot)) {
-      resolvedRoot = `C:${resolvedRoot.slice(2)}`;
-      driveFallbackUsed = true;
+  if (!resolvedRoot) {
+    const existingRoot = ["D:\\K99과천매장", "D:\\K99", "C:\\K99과천매장", "C:\\K99"].find((candidate) =>
+      fsApi.existsSync(candidate),
+    );
+    if (existingRoot) {
+      resolvedRoot = existingRoot;
+    } else {
+      const hasD = checkDrive("D:\\");
+      resolvedRoot = hasD ? "D:\\K99과천매장" : "C:\\K99과천매장";
+      driveFallbackUsed = !hasD;
     }
   } else {
-    const hasD = checkDrive("D:\\");
-    resolvedRoot = hasD ? "D:\\K99과천매장" : "C:\\K99과천매장";
-    driveFallbackUsed = !hasD;
+    const driveMatch = /^([A-Za-z]):[\\/]/.exec(resolvedRoot);
+    if (driveMatch) {
+      const driveLetter = driveMatch[1]!.toUpperCase();
+      const driveRoot = `${driveLetter}:\\`;
+      if (driveLetter !== "C" && !checkDrive(driveRoot)) {
+        resolvedRoot = `C:${resolvedRoot.slice(2)}`;
+        driveFallbackUsed = true;
+      }
+    } else {
+      const hasD = checkDrive("D:\\");
+      resolvedRoot = hasD ? "D:\\K99과천매장" : "C:\\K99과천매장";
+      driveFallbackUsed = !hasD;
+    }
   }
+
+  const healthyAliasesForKey: Partial<Record<(typeof STANDARD_FOLDER_SPECS)[number]["key"], readonly string[]>> = {
+    intakePhotos: INTAKE_LEGACY_HEALTHY_ALIASES,
+    storeVideos: MONITOR_VIDEO_LEGACY_HEALTHY_ALIASES,
+    dataBackups: BACKUP_LEGACY_HEALTHY_ALIASES,
+  };
 
   const createInRoot = (root: string) => {
     // 실제 디스크(기본 fs) 실행 시 중복/구버전 폴더가 감지된 꼬임 매장에 한해 안전 백업 후 표준 복구(정상 매장은 0건 무수정)
@@ -211,9 +236,22 @@ export function ensureStandardFolders(options: {
     let failed = 0;
     for (const spec of STANDARD_FOLDER_SPECS) {
       const fullPath = path.win32.join(root, spec.folderName);
+      const aliases = healthyAliasesForKey[spec.key] ?? [];
+      const existingAlias = !fsApi.existsSync(fullPath)
+        ? aliases.find((alt) => fsApi.existsSync(path.win32.join(root, alt)))
+        : undefined;
       try {
         if (fsApi.existsSync(fullPath)) {
           list.push({ ...spec, fullPath, status: "existed" });
+        } else if (existingAlias) {
+          // 기존 운영 폴더(01_고객세탁사진, 03_데이터백업, 03_고객모니터영상 등)가 이미 존재하면 중복 생성·리네임 없이 그대로 보존한다.
+          list.push({
+            ...spec,
+            folderName: existingAlias,
+            label: existingAlias,
+            fullPath: path.win32.join(root, existingAlias),
+            status: "existed",
+          });
         } else {
           fsApi.mkdirSync(fullPath, { recursive: true });
           list.push({ ...spec, fullPath, status: "created" });

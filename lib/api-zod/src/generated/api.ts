@@ -798,7 +798,7 @@ export const queryFinanceBodyNumberMax = 100;
 
 
 export const QueryFinanceBody = zod.object({
-  "mode": zod.enum(['day', 'month', 'year']),
+  "mode": zod.enum(['day', 'week', 'month', 'year']),
   "period": zod.string().min(queryFinanceBodyPeriodMin).max(queryFinanceBodyPeriodMax),
   "customer": zod.string().max(queryFinanceBodyCustomerMax),
   "number": zod.string().max(queryFinanceBodyNumberMax),
@@ -1595,6 +1595,8 @@ export const getWorkspaceResponseSettingsXprinter424bScalePercentMax = 130;
 
 export const getWorkspaceResponseSettingsXprinter424bQueueNameMax = 120;
 
+export const getWorkspaceResponseSettingsCustomerMonitorDisplayIdMax = 120;
+
 export const getWorkspaceResponseSettingsIntakePhotoPathMax = 250;
 
 export const getWorkspaceResponseSettingsComparisonPhotoPathMax = 250;
@@ -1833,6 +1835,8 @@ export const GetWorkspaceResponse = zod.object({
   "xprinter424bScalePercent": zod.int().min(getWorkspaceResponseSettingsXprinter424bScalePercentMin).max(getWorkspaceResponseSettingsXprinter424bScalePercentMax).optional().describe('Xprinter XP-424B 전용 배율 보정(%)'),
   "xprinter424bQueueName": zod.string().max(getWorkspaceResponseSettingsXprinter424bQueueNameMax).optional().describe('Xprinter XP-424B 전용 Windows 프린터 큐 이름(선택)'),
   "customerMonitorMode": zod.enum(['auto', 'monitor-1', 'monitor-2']).optional().describe('고객 화면 출력 모니터 선택(auto: 보조 모니터 자동 선택, monitor-1: 1번 모니터 고정, monitor-2: 2번 모니터 고정)'),
+  "customerMonitorDisplayId": zod.string().max(getWorkspaceResponseSettingsCustomerMonitorDisplayIdMax).optional().describe('고객 화면 선호 모니터 식별자(Windows deviceName, 재시작·업데이트 후 동일 보조 모니터 복원용)'),
+  "iriunAutoStart": zod.boolean().optional().describe('K99 스마트 접수 시작 시 Iriun Webcam 자동 실행 여부(기본 true)'),
   "tagMode": zod.enum(['document', 'print-dialog']).optional(),
   "captureZoomStep": zod.union([zod.literal(0.25),zod.literal(0.5),zod.literal(1)]).optional(),
   "captureZoomKey": zod.enum(['F6', 'F11']).optional(),
@@ -3425,6 +3429,8 @@ export const saveSettingsBodyXprinter424bScalePercentMax = 130;
 
 export const saveSettingsBodyXprinter424bQueueNameMax = 120;
 
+export const saveSettingsBodyCustomerMonitorDisplayIdMax = 120;
+
 export const saveSettingsBodyIntakePhotoPathMax = 250;
 
 export const saveSettingsBodyComparisonPhotoPathMax = 250;
@@ -3527,6 +3533,8 @@ export const SaveSettingsBody = zod.object({
   "xprinter424bScalePercent": zod.int().min(saveSettingsBodyXprinter424bScalePercentMin).max(saveSettingsBodyXprinter424bScalePercentMax).optional().describe('Xprinter XP-424B 전용 배율 보정(%)'),
   "xprinter424bQueueName": zod.string().max(saveSettingsBodyXprinter424bQueueNameMax).optional().describe('Xprinter XP-424B 전용 Windows 프린터 큐 이름(선택)'),
   "customerMonitorMode": zod.enum(['auto', 'monitor-1', 'monitor-2']).optional().describe('고객 화면 출력 모니터 선택(auto: 보조 모니터 자동 선택, monitor-1: 1번 모니터 고정, monitor-2: 2번 모니터 고정)'),
+  "customerMonitorDisplayId": zod.string().max(saveSettingsBodyCustomerMonitorDisplayIdMax).optional().describe('고객 화면 선호 모니터 식별자(Windows deviceName, 재시작·업데이트 후 동일 보조 모니터 복원용)'),
+  "iriunAutoStart": zod.boolean().optional().describe('K99 스마트 접수 시작 시 Iriun Webcam 자동 실행 여부(기본 true)'),
   "tagMode": zod.enum(['document', 'print-dialog']).optional(),
   "captureZoomStep": zod.union([zod.literal(0.25),zod.literal(0.5),zod.literal(1)]).optional(),
   "captureZoomKey": zod.enum(['F6', 'F11']).optional(),
@@ -3612,6 +3620,8 @@ export const saveSettingsResponseXprinter424bScalePercentMin = 70;
 export const saveSettingsResponseXprinter424bScalePercentMax = 130;
 
 export const saveSettingsResponseXprinter424bQueueNameMax = 120;
+
+export const saveSettingsResponseCustomerMonitorDisplayIdMax = 120;
 
 export const saveSettingsResponseIntakePhotoPathMax = 250;
 
@@ -3716,6 +3726,8 @@ export const SaveSettingsResponse = zod.object({
   "xprinter424bScalePercent": zod.int().min(saveSettingsResponseXprinter424bScalePercentMin).max(saveSettingsResponseXprinter424bScalePercentMax).optional().describe('Xprinter XP-424B 전용 배율 보정(%)'),
   "xprinter424bQueueName": zod.string().max(saveSettingsResponseXprinter424bQueueNameMax).optional().describe('Xprinter XP-424B 전용 Windows 프린터 큐 이름(선택)'),
   "customerMonitorMode": zod.enum(['auto', 'monitor-1', 'monitor-2']).optional().describe('고객 화면 출력 모니터 선택(auto: 보조 모니터 자동 선택, monitor-1: 1번 모니터 고정, monitor-2: 2번 모니터 고정)'),
+  "customerMonitorDisplayId": zod.string().max(saveSettingsResponseCustomerMonitorDisplayIdMax).optional().describe('고객 화면 선호 모니터 식별자(Windows deviceName, 재시작·업데이트 후 동일 보조 모니터 복원용)'),
+  "iriunAutoStart": zod.boolean().optional().describe('K99 스마트 접수 시작 시 Iriun Webcam 자동 실행 여부(기본 true)'),
   "tagMode": zod.enum(['document', 'print-dialog']).optional(),
   "captureZoomStep": zod.union([zod.literal(0.25),zod.literal(0.5),zod.literal(1)]).optional(),
   "captureZoomKey": zod.enum(['F6', 'F11']).optional(),
@@ -4296,10 +4308,29 @@ export const VerifyBackupResponse = zod.object({
 })
 
 
-export const EnsureIriunWebcamResponse = zod.object({
-  "state": zod.enum(['running', 'started', 'not-installed', 'local-required', 'failed']),
+export const GetIriunWebcamStatusResponse = zod.object({
+  "state": zod.enum(['running', 'started', 'not-installed', 'local-required', 'failed', 'disabled']),
   "positioned": zod.boolean(),
-  "message": zod.string()
+  "message": zod.string(),
+  "alreadyRunning": zod.boolean().optional(),
+  "autoStartEnabled": zod.boolean().optional(),
+  "executablePath": zod.string().optional(),
+  "pid": zod.int().optional(),
+  "reason": zod.string().optional(),
+  "checkedAt": zod.string().optional()
+})
+
+
+export const EnsureIriunWebcamResponse = zod.object({
+  "state": zod.enum(['running', 'started', 'not-installed', 'local-required', 'failed', 'disabled']),
+  "positioned": zod.boolean(),
+  "message": zod.string(),
+  "alreadyRunning": zod.boolean().optional(),
+  "autoStartEnabled": zod.boolean().optional(),
+  "executablePath": zod.string().optional(),
+  "pid": zod.int().optional(),
+  "reason": zod.string().optional(),
+  "checkedAt": zod.string().optional()
 })
 
 

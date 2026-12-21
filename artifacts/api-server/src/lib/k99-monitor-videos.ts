@@ -30,6 +30,17 @@ export type VideoFile = { folder: Folder; name: string; path: string; size: numb
 
 const IGNORE_TEMP_FILE_RE = /^(?:\.|~\$)|(?:\.(?:tmp|part|crdownload|download|partial))$/i;
 
+/** 실제 MP4(ISO BMFF) 파일 헤더(offset 4~7 === "ftyp") 여부를 읽기 전용으로 확인한다. */
+export function hasMp4FtypHeader(fd: number, readFn: typeof fs.readSync = fs.readSync): boolean {
+  try {
+    const header = Buffer.alloc(12);
+    const bytesRead = readFn(fd, header, 0, 12, 0);
+    return bytesRead >= 8 && header.toString("ascii", 4, 8) === "ftyp";
+  } catch {
+    return false;
+  }
+}
+
 export const videoBaseName = (name: string) => name.normalize("NFC").trim().replace(/(?:\.mp4)+$/i, "").trim();
 /**
  * 1~4번 자유제목 파싱:
@@ -97,6 +108,7 @@ export function scanVideoDirectory(
     readdirSync?: typeof fs.readdirSync;
     statSync?: typeof fs.statSync;
     openSync?: typeof fs.openSync;
+    readSync?: typeof fs.readSync;
     closeSync?: typeof fs.closeSync;
     realpathSync?: typeof fs.realpathSync;
   } = {},
@@ -105,6 +117,7 @@ export function scanVideoDirectory(
   const readdir = io.readdirSync ?? fs.readdirSync;
   const statFn = io.statSync ?? fs.statSync;
   const openFn = io.openSync ?? fs.openSync;
+  const readFn = io.readSync ?? fs.readSync;
   const closeFn = io.closeSync ?? fs.closeSync;
   const realpathFn = io.realpathSync ?? fs.realpathSync;
 
@@ -128,25 +141,38 @@ export function scanVideoDirectory(
   for (const entry of dirEntries) {
     if (!entry.isFile()) continue;
     if (IGNORE_TEMP_FILE_RE.test(entry.name)) continue;
-    // .mp4 확장자 미부여 규칙 유지: 확장자 없음 또는 .mp4 허용
-    if (path.extname(entry.name) && !/\.mp4$/i.test(entry.name)) continue;
+    // 기존 확장자 없음 또는 .mp4(대소문자 무관) 허용 경로 유지 + 그 외 확장자 형태도 실제 MP4(ftyp) 헤더면 추가 허용
+    const nameMatchesDefault = !path.extname(entry.name) || /\.mp4$/i.test(entry.name);
 
     const file = path.join(dir, entry.name);
     try {
       const stat = statFn(file);
       if (!stat.size) {
-        warnings.push(`${entry.name}: 빈 파일(또는 복사 준비 중)이므로 제외했습니다. 복사 완료 후 새로고침하세요.`);
+        if (nameMatchesDefault) {
+          warnings.push(`${entry.name}: 빈 파일(또는 복사 준비 중)이므로 제외했습니다. 복사 완료 후 새로고침하세요.`);
+        }
         continue;
       }
       if (!isPathInsideRoot(file, root, realpathFn)) {
-        warnings.push(`${entry.name}: 영상 폴더 밖으로 연결된 파일은 읽지 않습니다.`);
+        if (nameMatchesDefault) {
+          warnings.push(`${entry.name}: 영상 폴더 밖으로 연결된 파일은 읽지 않습니다.`);
+        }
         continue;
       }
-      // USB 복사 중 배타적 잠금 여부를 읽기 핸들로 경량 점검
+      // USB 복사 중 배타적 잠금 여부를 읽기 핸들로 경량 점검 + 필요 시 실제 MP4(ftyp) 헤더 확인
       const fd = openFn(file, "r");
-      try { /* 읽기 가능 확인 */ } finally { closeFn(fd); }
+      let isMp4ByHeader = false;
+      try {
+        if (!nameMatchesDefault) {
+          isMp4ByHeader = hasMp4FtypHeader(fd, readFn);
+        }
+      } finally {
+        closeFn(fd);
+      }
+      if (!nameMatchesDefault && !isMp4ByHeader) continue;
       folderFiles.push({ folder, name: entry.name, path: file, size: stat.size, mtime: stat.mtimeMs });
     } catch (error) {
+      if (!nameMatchesDefault) continue;
       const code = (error as NodeJS.ErrnoException)?.code ?? "";
       if (["EBUSY", "EACCES", "EPERM", "ENOENT"].includes(code)) {
         warnings.push(`${entry.name}: USB 복사 중이거나 다른 프로그램에서 사용 중입니다. 복사가 끝난 뒤 [영상 목록 새로고침]을 누르세요.`);

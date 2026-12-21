@@ -13,6 +13,7 @@ import { CaptureInputSignal } from "./capture-input-signal";
 import { CaptureTroubleshooting } from "@/components/capture-troubleshooting";
 import { AutoTagHistory } from "@/components/auto-tag-delivery";
 import { CaptureCompletionControl } from "@/components/capture-completion-control";
+import { MobileQrDoctorSidecar } from "@/components/mobile-qr-doctor-sidecar";
 import { finishCaptureIntake } from "@/lib/capture-completion";
 import { openPreferredCamera, requestIriun } from "@/lib/iriun";
 import type { IriunLaunchStatus } from "@workspace/api-client-react";
@@ -125,6 +126,7 @@ export function CaptureStudio({ order, initial, footKey, open, onClose, onComple
   const [flash, setFlash] = useState(0);
   const [retry, setRetry] = useState(0);
   const [qr, setQr] = useState<{ img: string; url: string; expiresAt: string; label: string } | null>(null);
+  const [qrFailedSeq, setQrFailedSeq] = useState(0);
 
   useEffect(() => {
     if (!open) return;
@@ -352,9 +354,10 @@ export function CaptureStudio({ order, initial, footKey, open, onClose, onComple
             const url = mobileCaptureUrl(s.path, location.origin);
             const img = await QRCode.toDataURL(url, { margin: 1, width: 220, color: { dark: "#1c2a4a", light: "#fcfbf7" } });
             setQr({ img, url, expiresAt: s.expiresAt, label: [snap.name, snap.material, snap.color].filter(Boolean).join(" · ") });
-          } catch (e) { notify({ variant: "destructive", title: "휴대폰 연결 주소를 확인해 주세요", description: errMsg(e) }); }
+            setQrFailedSeq(0);
+          } catch (e) { setQrFailedSeq((n) => n + 1); notify({ variant: "destructive", title: "휴대폰 연결 주소를 확인해 주세요", description: errMsg(e) }); }
         },
-        onError: (e) => notify({ variant: "destructive", title: "휴대폰 연결 실패", description: errMsg(e) }),
+        onError: (e) => { setQrFailedSeq((n) => n + 1); notify({ variant: "destructive", title: "휴대폰 연결 실패", description: errMsg(e) }); },
       },
     );
   };
@@ -501,6 +504,7 @@ export function CaptureStudio({ order, initial, footKey, open, onClose, onComple
                 </details>
               </div>
             )}
+            <MobileQrDoctorSidecar failureSeq={qrFailedSeq} orderId={order.id} kind={target.kind ?? "intake"} onRecovered={connectPhone} />
             <p className="text-[10.5px] opacity-50 mt-auto leading-relaxed">{storage.data?.ready && !storage.isError
               ? "촬영 사진은 설정 경로에 자동 저장됩니다."
               : "로컬 저장 미연결 · 매장 PC의 저장 경로를 확인하세요. 대체 저장은 하지 않습니다."}</p>
