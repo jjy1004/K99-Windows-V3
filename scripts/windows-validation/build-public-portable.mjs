@@ -87,7 +87,7 @@ for (const name of fs.readdirSync(store).sort()) {
 fs.writeFileSync(path.join(payload, "NOTICE.txt"), notices.join("\n\n"));
 const files = walk(payload).map(p => { const bytes = fs.readFileSync(path.join(payload, p)); return { path: p, bytes: bytes.length, sha256: sha(bytes) }; });
 assert.ok(files.some(f => f.path === "server/windows-validation.mjs"));
-assert.ok(files.reduce((n, f) => n + f.bytes, 0) < 64 * 1024 * 1024);
+assert.ok(files.reduce((n, f) => n + f.bytes, 0) < 128 * 1024 * 1024);
 const manual = JSON.parse(fs.readFileSync("docs/manuals/pages.json"));
 const helpFiles = files.filter(f => /^public\/help\/.*\.png$/i.test(f.path));
 assert.equal(helpFiles.length, manual.pageCount);

@@ -43,7 +43,7 @@ function assetPath(root, relative) {
 function extract(root, manifest, getAsset) {
   if (manifest.format !== 1 || !/^[a-f0-9]{64}$/.test(manifest.payloadId)
     || !Array.isArray(manifest.files) || manifest.files.length < 2 || manifest.files.length > 10000
-    || manifest.files.reduce((sum, f) => sum + f.bytes, 0) > 64 * 1024 * 1024)
+    || manifest.files.reduce((sum, f) => sum + f.bytes, 0) > 128 * 1024 * 1024)
     throw new Error("검증 실행 파일의 목록 또는 크기가 올바르지 않습니다.");
   const description = { sourceCommit: manifest.sourceCommit, nodeVersion: manifest.nodeVersion, files: manifest.files };
   if (sha(JSON.stringify(description)) !== manifest.payloadId) throw new Error("실행 파일 목록 지문이 일치하지 않습니다.");
