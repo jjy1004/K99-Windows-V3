@@ -69,7 +69,8 @@ try {
     & powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path $newFolder 'create-desktop-shortcut.ps1') -NonInteractive -DesktopDirectory $desktop
     Verify ($LASTEXITCODE -eq 0) '새 폴더의 도우미가 기존 검정판 링크를 갱신함'
     $links = @(Get-ChildItem -LiteralPath $desktop -Filter '*.lnk')
-    Verify ($links.Count -eq 1) '이전 버전 링크가 중복 생성되지 않음'
+    $appLinks = @($links | Where-Object { $_.Name -ne '세탁박사 설치도우미.lnk' })
+    Verify ($appLinks.Count -eq 1) '이전 버전 링크가 중복 생성되지 않음'
     $helperSource = Get-Content -LiteralPath (Join-Path $newFolder 'create-desktop-shortcut.ps1') -Raw
     $nativeMatch = [regex]::Match($helperSource, "(?s)\`$nativeSource = @'\r?\n(.*?)\r?\n'@")
     Verify $nativeMatch.Success '실제 패키지의 Windows 기본 바로가기 API를 읽음'
@@ -84,17 +85,17 @@ try {
     & powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path $newFolder 'create-desktop-shortcut.ps1') -NonInteractive -DesktopDirectory $desktop
     $legacyLink=$shell.CreateShortcut($legacyPath)
     Verify ($LASTEXITCODE -eq 0 -and $legacyLink.TargetPath -ieq (Join-Path $newFolder 'K99-V3-Verification.exe') -and $legacyLink.WorkingDirectory -ieq $newFolder) '이전 이름의 V3 검정판 링크도 현재 실행 폴더로 갱신함'
-    $link = $shell.CreateShortcut($links[0].FullName)
+    $link = $shell.CreateShortcut($appLinks[0].FullName)
     Verify ($link.TargetPath -ieq (Join-Path $newFolder 'K99-V3-Verification.exe') -and $link.WorkingDirectory -ieq $newFolder -and $link.Arguments -eq '') '저장된 바로가기의 대상·작업 폴더·빈 인수가 정확함'
     $env:K99_VERIFY_LAUNCHER_WITHOUT_DB = '1'
-    [void](Start-Process -FilePath $links[0].FullName -WorkingDirectory $testRoot -PassThru)
+    [void](Start-Process -FilePath $appLinks[0].FullName -WorkingDirectory $testRoot -PassThru)
     [void](Wait-LauncherReport $newFolder)
     $link.TargetPath = Join-Path $env:SystemRoot 'System32\notepad.exe'
     $link.Description = '다른 프로그램 보존 검사'
     $link.Save()
-    $preserved = (Get-FileHash -LiteralPath $links[0].FullName).Hash
+    $preserved = (Get-FileHash -LiteralPath $appLinks[0].FullName).Hash
     & powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path $newFolder 'create-desktop-shortcut.ps1') -NonInteractive -DesktopDirectory $desktop
-    Verify ($LASTEXITCODE -eq 0 -and (Get-FileHash -LiteralPath $links[0].FullName).Hash -eq $preserved) '다른 프로그램 바로가기는 덮어쓰지 않음'
+    Verify ($LASTEXITCODE -eq 0 -and (Get-FileHash -LiteralPath $appLinks[0].FullName).Hash -eq $preserved) '다른 프로그램 바로가기는 덮어쓰지 않음'
     Verify (-not (Get-ChildItem -LiteralPath $testRoot -Recurse -File | Where-Object Extension -in '.db','.sqlite','.sqlite3')) '격리 검사 중 DB 파일이 생성되지 않음'
     $result = @{ passed = $true; checks = @($checks); windowsLauncherVerified = $true; windowsShortcutVerified = $true; realDatabaseAccess = $false; sourceCommit = $info.sourceCommit }
     $result | ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8 -LiteralPath (Join-Path $release 'Windows-launcher-check.json')
