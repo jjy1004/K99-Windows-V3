@@ -259,6 +259,9 @@ export const setupWizardApi = {
       fullPath: string;
       skipped: boolean;
       sizeBytes: number;
+      savedCount?: number;
+      retryable?: boolean;
+      failureCode?: string;
       message: string;
     }>("/actions/wait-videos/download-one", {
       method: "POST",

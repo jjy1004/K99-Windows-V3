@@ -1,0 +1,714 @@
+/* 기존 K99 품격세탁 명품 세탁비 자동 산정(atelier-shell) 그래픽 톤·항목·팝업 보존 */
+.k99-luxury-atelier {
+  position: relative;
+  height: 100%;
+  width: 100%;
+  overflow-y: auto;
+  overflow-x: hidden;
+  container-type: inline-size;
+  background: #ede9df;
+  color: #172642;
+  font-family: var(--font-sans, "Noto Sans KR", sans-serif);
+}
+
+.k99-luxury-atelier .la-topbar {
+  min-height: 62px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 10px 20px;
+  background: #172642;
+  color: #f7f2e5;
+  border-bottom: 1px solid rgba(200, 169, 105, 0.5);
+}
+
+.k99-luxury-atelier .la-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  font-size: 17px;
+}
+
+.k99-luxury-atelier .la-brand-mark {
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  color: #d7b46b;
+  border: 1px solid #a88749;
+  font-weight: 700;
+  font-size: 16px;
+  transform: rotate(45deg);
+  flex: none;
+}
+
+.k99-luxury-atelier .la-brand-mark span {
+  transform: rotate(-45deg);
+}
+
+.k99-luxury-atelier .la-brand-sub {
+  display: block;
+  margin-top: 2px;
+  color: #c8b989;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+}
+
+.k99-luxury-atelier .la-top-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: #e4c57d;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.k99-luxury-atelier .la-live-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 9999px;
+  background: #34d399;
+  box-shadow: 0 0 0 3px rgba(52, 211, 153, 0.2);
+}
+
+.k99-luxury-atelier .la-page-wrap {
+  max-width: 1520px;
+  margin: 0 auto;
+  padding: 18px 20px 28px;
+}
+
+.k99-luxury-atelier--customer .la-page-wrap {
+  padding: 22px 28px 30px;
+}
+
+.k99-luxury-atelier .la-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 16px;
+  margin-bottom: 16px;
+  flex-wrap: wrap;
+}
+
+.k99-luxury-atelier .la-eyebrow {
+  color: #997638;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+}
+
+.k99-luxury-atelier .la-heading h1 {
+  margin: 4px 0 0;
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  color: #172642;
+  line-height: 1.2;
+}
+
+.k99-luxury-atelier--customer .la-heading h1 {
+  font-size: 32px;
+}
+
+.k99-luxury-atelier .la-subtitle {
+  margin: 5px 0 0;
+  color: #646a71;
+  font-size: 13.5px;
+}
+
+.k99-luxury-atelier--customer .la-subtitle {
+  font-size: 15.5px;
+}
+
+.k99-luxury-atelier .la-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1.18fr) minmax(320px, 0.82fr);
+  align-items: start;
+  gap: 16px;
+}
+
+@container (max-width: 720px) {
+  .k99-luxury-atelier .la-workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .k99-luxury-atelier .la-page-wrap {
+    padding: 12px 14px 20px;
+  }
+  .k99-luxury-atelier .la-panel-head {
+    padding: 12px 14px 10px;
+  }
+  .k99-luxury-atelier .la-panel-body {
+    padding: 12px 14px;
+  }
+}
+
+@container (max-width: 460px) {
+  .k99-luxury-atelier .la-catalog-grid,
+  .k99-luxury-atelier .la-field-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.k99-luxury-atelier .la-panel {
+  background: #fbf9f3;
+  border: 1px solid #d9d2c2;
+  border-radius: 4px;
+  box-shadow: 0 10px 24px rgba(27, 39, 59, 0.06);
+}
+
+.k99-luxury-atelier .la-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 15px 18px 13px;
+  border-bottom: 1px solid #e2dccf;
+}
+
+.k99-luxury-atelier .la-panel-head h2 {
+  margin: 2px 0 0;
+  font-size: 19px;
+  font-weight: 700;
+  color: #1b2b47;
+}
+
+.k99-luxury-atelier--customer .la-panel-head h2 {
+  font-size: 23px;
+}
+
+.k99-luxury-atelier .la-panel-head p {
+  margin: 3px 0 0;
+  color: #747a7f;
+  font-size: 12.5px;
+}
+
+.k99-luxury-atelier .la-panel-body {
+  padding: 16px 18px;
+}
+
+.k99-luxury-atelier .la-category-tabs {
+  display: flex;
+  gap: 7px;
+  margin-bottom: 12px;
+}
+
+.k99-luxury-atelier .la-category-tab {
+  border: 1px solid #d6cfbf;
+  padding: 9px 15px;
+  background: #f4f0e6;
+  color: #555e68;
+  font-size: 14px;
+  font-weight: 700;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+
+.k99-luxury-atelier--customer .la-category-tab {
+  font-size: 16px;
+  padding: 10px 18px;
+}
+
+.k99-luxury-atelier .la-category-tab.selected {
+  color: #f6f1e4;
+  background: #1b2d4c;
+  border-color: #1b2d4c;
+}
+
+.k99-luxury-atelier .la-catalog-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.k99-luxury-atelier .la-product-choice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 46px;
+  padding: 9px 12px;
+  text-align: left;
+  border: 1px solid #ded8ca;
+  background: #f7f4ec;
+  color: #24334d;
+  word-break: keep-all;
+  overflow-wrap: break-word;
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.k99-luxury-atelier .la-product-choice:hover:not(:disabled) {
+  background: #f0ebdc;
+  border-color: #af935b;
+}
+
+.k99-luxury-atelier .la-product-choice.selected {
+  background: #efe6d1;
+  border: 2px solid #a88749;
+  color: #172642;
+}
+
+.k99-luxury-atelier .la-product-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 4px;
+  row-gap: 1px;
+  min-width: 0;
+  font-size: 13.5px;
+  font-weight: 700;
+  line-height: 1.3;
+  word-break: keep-all;
+  overflow-wrap: break-word;
+}
+
+.k99-luxury-atelier .la-product-phrase {
+  white-space: nowrap;
+}
+
+.k99-luxury-atelier--customer .la-product-name {
+  font-size: 15.5px;
+}
+
+.k99-luxury-atelier .la-product-price {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  white-space: nowrap;
+  color: #967537;
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
+.k99-luxury-atelier--customer .la-product-price {
+  font-size: 15.5px;
+}
+
+.k99-luxury-atelier .la-field-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 14px;
+  margin-top: 15px;
+  padding-top: 14px;
+  border-top: 1px solid #e9e4d9;
+}
+
+.k99-luxury-atelier .la-field-label {
+  display: block;
+  color: #59616b;
+  font-size: 13px;
+  font-weight: 700;
+  margin-bottom: 5px;
+}
+
+.k99-luxury-atelier .la-input,
+.k99-luxury-atelier .la-select {
+  width: 100%;
+  min-height: 40px;
+  border: 1px solid #d6d0c3;
+  background: #fffdf8;
+  padding: 7px 10px;
+  color: #1d2e4a;
+  border-radius: 2px;
+  font-size: 15px;
+  font-weight: 600;
+  outline: none;
+}
+
+.k99-luxury-atelier .la-input:focus,
+.k99-luxury-atelier .la-select:focus {
+  border-color: #ae8d4e;
+  box-shadow: 0 0 0 3px rgba(174, 141, 78, 0.16);
+}
+
+.k99-luxury-atelier .la-mirror-value {
+  min-height: 40px;
+  display: flex;
+  align-items: center;
+  border: 1px solid #e2dccf;
+  background: #fffdf8;
+  padding: 7px 12px;
+  color: #172642;
+  border-radius: 2px;
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.k99-luxury-atelier .la-helper {
+  display: block;
+  margin-top: 4px;
+  color: #777d82;
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+.k99-luxury-atelier .la-disclaimer {
+  margin-top: 14px;
+  padding: 11px 13px;
+  background: #f0ecdf;
+  border-left: 3px solid #b49252;
+  color: #5f655f;
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
+.k99-luxury-atelier .la-estimate-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 10px 0 12px;
+  border-bottom: 1px solid #e9e4d9;
+  color: #243550;
+  font-size: 15px;
+  font-weight: 700;
+  word-break: keep-all;
+  overflow-wrap: break-word;
+}
+
+.k99-luxury-atelier--customer .la-estimate-item {
+  font-size: 18px;
+}
+
+.k99-luxury-atelier .la-estimate-item small {
+  display: block;
+  margin-top: 3px;
+  color: #737b80;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.k99-luxury-atelier .la-summary {
+  margin-top: 10px;
+  padding-top: 8px;
+}
+
+.k99-luxury-atelier .la-summary-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  color: #646c73;
+  font-size: 15px;
+  margin: 9px 0;
+}
+
+.k99-luxury-atelier--customer .la-summary-row {
+  font-size: 18px;
+}
+
+.k99-luxury-atelier .la-summary-row strong {
+  color: #243550;
+  font-weight: 700;
+}
+
+/* ★ 신고가격 관리비 진한 빨간색 강조 표시 유지 */
+.k99-luxury-atelier .la-summary-row-risk {
+  margin: 10px -8px;
+  padding: 9px 10px;
+  border-radius: 4px;
+  border: 1.5px solid #fecaca;
+  background: #fef2f2;
+  color: #dc2626;
+}
+
+.k99-luxury-atelier .la-summary-row-risk.is-active {
+  border: 2px solid #dc2626;
+  background: #fef2f2;
+}
+
+.k99-luxury-atelier .la-summary-row-risk .la-risk-label {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  color: #dc2626;
+  font-weight: 800;
+}
+
+.k99-luxury-atelier .la-risk-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 3px;
+  background: #dc2626;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.k99-luxury-atelier .la-summary-row-risk strong {
+  color: #dc2626;
+  font-weight: 900;
+  font-size: 18px;
+}
+
+.k99-luxury-atelier--customer .la-summary-row-risk strong {
+  font-size: 24px;
+}
+
+.k99-luxury-atelier .la-summary-total {
+  border-top: 1px solid #ded7c8;
+  margin-top: 12px;
+  padding-top: 14px;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  color: #1b2d4b;
+}
+
+.k99-luxury-atelier .la-summary-total span {
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.k99-luxury-atelier--customer .la-summary-total span {
+  font-size: 21px;
+}
+
+.k99-luxury-atelier .la-summary-total strong {
+  color: #162746;
+  font-size: 34px;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  white-space: nowrap;
+}
+
+.k99-luxury-atelier--customer .la-summary-total strong {
+  font-size: 46px;
+}
+
+.k99-luxury-atelier .la-btn-row {
+  display: flex;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.k99-luxury-atelier .la-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 42px;
+  border: 1px solid transparent;
+  padding: 8px 14px;
+  font-size: 14px;
+  font-weight: 700;
+  border-radius: 2px;
+}
+
+.k99-luxury-atelier .la-btn-primary {
+  background: #1b2d4c;
+  color: #f7f2e5;
+}
+
+.k99-luxury-atelier .la-btn-primary:hover:not(:disabled) {
+  background: #293f63;
+}
+
+.k99-luxury-atelier .la-btn-secondary {
+  color: #33425b;
+  background: transparent;
+  border-color: #cfc7b7;
+}
+
+.k99-luxury-atelier .la-btn-secondary:hover:not(:disabled) {
+  background: #f0ece2;
+}
+
+/* ★ 기존 '신고가격 관리비 면제 안내' 카드 보존 */
+.k99-luxury-atelier .la-waiver-card {
+  margin-top: 16px;
+  padding: 15px 16px;
+  border: 1px solid #cbbb96;
+  border-left: 4px solid #a88749;
+  background: #f5f0e2;
+  color: #1d2e4a;
+}
+
+.k99-luxury-atelier .la-waiver-card h3 {
+  margin: 0;
+  color: #172642;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.k99-luxury-atelier--customer .la-waiver-card h3 {
+  font-size: 21px;
+}
+
+.k99-luxury-atelier .la-waiver-card > p {
+  margin: 6px 0 0;
+  color: #34435a;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.k99-luxury-atelier--customer .la-waiver-card > p {
+  font-size: 16px;
+}
+
+.k99-luxury-atelier .la-waiver-line {
+  margin-top: 11px;
+  padding-top: 11px;
+  border-top: 1px solid #dfd4bc;
+}
+
+.k99-luxury-atelier .la-waiver-line-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.k99-luxury-atelier .la-waiver-terms-btn {
+  border: 1px solid #a88749;
+  padding: 5px 11px;
+  border-radius: 3px;
+  background: #fbf9f3;
+  color: #705421;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  font-size: 13.5px;
+  font-weight: 800;
+}
+
+.k99-luxury-atelier .la-waiver-terms-btn:hover:not(:disabled) {
+  background: #efe6d1;
+}
+
+.k99-luxury-atelier .la-waiver-check {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-top: 10px;
+  color: #283750;
+  font-size: 14.5px;
+  font-weight: 700;
+}
+
+.k99-luxury-atelier .la-waiver-check input {
+  width: 19px;
+  height: 19px;
+  accent-color: #1b2d4c;
+}
+
+.k99-luxury-atelier .la-waiver-help {
+  display: block;
+  margin: 4px 0 0 28px;
+  color: #737981;
+  font-size: 12px;
+}
+
+.k99-luxury-atelier .la-footer {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid #d9d2c2;
+  color: #6b7178;
+  font-size: 12.5px;
+  text-align: center;
+}
+
+/* ★ '신고가격 관리비 면제 안내' 팝업 모달 (접수창·고객창 실시간 동기화) */
+.k99-luxury-atelier .la-terms-backdrop {
+  position: absolute;
+  z-index: 60;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 18px;
+  background: rgba(17, 28, 46, 0.68);
+}
+
+.k99-luxury-atelier--customer .la-terms-backdrop {
+  position: fixed;
+  z-index: 100;
+}
+
+.k99-luxury-atelier .la-terms-dialog {
+  width: min(700px, 100%);
+  max-height: min(86%, 760px);
+  overflow-y: auto;
+  border: 2px solid #c8b989;
+  border-radius: 5px;
+  background: #fbf9f3;
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.35);
+}
+
+.k99-luxury-atelier .la-terms-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 18px 22px 15px;
+  border-bottom: 1px solid #e2dccf;
+  background: #172642;
+  color: #f7f2e5;
+}
+
+.k99-luxury-atelier .la-terms-head h2 {
+  margin: 4px 0 0;
+  color: #f7f2e5;
+  font-size: 21px;
+  font-weight: 700;
+}
+
+.k99-luxury-atelier--customer .la-terms-head h2 {
+  font-size: 26px;
+}
+
+.k99-luxury-atelier .la-terms-head p {
+  margin: 4px 0 0;
+  color: #d7c79c;
+  font-size: 13.5px;
+}
+
+.k99-luxury-atelier .la-terms-body {
+  padding: 18px 22px;
+  color: #37445a;
+  font-size: 15px;
+  line-height: 1.7;
+}
+
+.k99-luxury-atelier--customer .la-terms-body {
+  font-size: 18px;
+  line-height: 1.8;
+}
+
+.k99-luxury-atelier .la-terms-section + .la-terms-section {
+  margin-top: 15px;
+  padding-top: 14px;
+  border-top: 1px solid #e2dccf;
+}
+
+.k99-luxury-atelier .la-terms-section h3 {
+  margin: 0 0 6px;
+  color: #1b2d4c;
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.k99-luxury-atelier--customer .la-terms-section h3 {
+  font-size: 21px;
+}
+
+.k99-luxury-atelier .la-terms-note {
+  margin-top: 16px;
+  padding: 12px 14px;
+  border-left: 3px solid #a88749;
+  background: #f2eddf;
+  color: #5c5f5d;
+  font-size: 13.5px;
+}
+
+.k99-luxury-atelier .la-terms-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 0 22px 18px;
+}

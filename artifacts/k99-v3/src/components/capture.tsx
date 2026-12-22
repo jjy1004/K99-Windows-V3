@@ -14,6 +14,7 @@ import { CaptureTroubleshooting } from "@/components/capture-troubleshooting";
 import { AutoTagHistory } from "@/components/auto-tag-delivery";
 import { CaptureCompletionControl } from "@/components/capture-completion-control";
 import { MobileQrDoctorSidecar } from "@/components/mobile-qr-doctor-sidecar";
+import { photoSrc } from "@/components/photo-manager";
 import { finishCaptureIntake } from "@/lib/capture-completion";
 import { openPreferredCamera, requestIriun } from "@/lib/iriun";
 import type { IriunLaunchStatus } from "@workspace/api-client-react";
@@ -172,6 +173,7 @@ export function CaptureStudio({ order, initial, footKey, open, onClose, onComple
       cancelled = true;
       streamRef.current?.getTracks().forEach((t) => t.stop());
       streamRef.current = null;
+      if (videoRef.current) videoRef.current.srcObject = null;
     };
   }, [open, retry]);
 
@@ -182,7 +184,10 @@ export function CaptureStudio({ order, initial, footKey, open, onClose, onComple
     [...order.photos, ...saved].forEach((p) => map.set(p.id, p));
     return [...map.values()];
   }, [order.photos, saved]);
-  const photos = allPhotos.filter((p) => p.itemId === target.itemId);
+  const photos = allPhotos.filter((p) => {
+    if (p.itemId !== target.itemId || p.comparisonDraft) return false;
+    return target.kind === "comparison" ? p.kind === "comparison" : p.kind !== "comparison";
+  });
   const targetReady = !!(target.material && target.color);
   // 대상이 바뀌면 이전 QR은 폐기
   useEffect(() => { setQr(null); }, [target.itemId, target.material, target.color, target.kind]);
@@ -422,7 +427,7 @@ export function CaptureStudio({ order, initial, footKey, open, onClose, onComple
         <div className="k99-studio-main flex-1 min-h-0">
           <div className="k99-studio-work" data-testid="studio-work">
           <div className="k99-studio-preview relative overflow-hidden bg-black/60 flex items-center justify-center" data-testid="studio-preview">
-            <video ref={videoRef} onLoadedData={() => setFrameReady(true)} playsInline muted className="w-full h-full object-contain max-w-full max-h-full transition-transform duration-200" style={{ transform: `scale(${zoom})`, display: camState === "live" ? "block" : "none" }} />
+            <video ref={videoRef} onLoadedData={() => setFrameReady(true)} playsInline muted className={`w-full h-full object-contain max-w-full max-h-full transition-transform duration-200 ${camState === "live" ? "opacity-100" : "opacity-0 pointer-events-none absolute inset-0"}`} style={{ transform: `scale(${zoom})` }} />
             {camState === "starting" && <div className="flex items-center gap-2 opacity-70 text-[13px]"><Loader2 className="w-4 h-4 animate-spin" />카메라 연결 중</div>}
             {camState === "unavailable" && (
               <div className="max-w-md text-center px-6">
@@ -449,7 +454,7 @@ export function CaptureStudio({ order, initial, footKey, open, onClose, onComple
                 ))}
               </div>
             </section>
-            <div className="k99-studio-controls flex items-center gap-2" data-testid="studio-controls">
+            <div className="k99-studio-controls flex items-center gap-2" data-kind={target.kind ?? "intake"} data-testid="studio-controls">
               <button className="p-2 rounded-full hover:bg-white/10 disabled:opacity-30" disabled={zoom <= 1} onClick={() => setZoom((z) => Math.max(1, +(z - zoomStep).toFixed(2)))} data-testid="button-zoom-out"><ZoomOut className="w-[18px] h-[18px]" /></button>
               <span className="num text-[12px] w-12 text-center">{zoom.toFixed(2)}x</span>
               <button className="p-2 rounded-full hover:bg-white/10 disabled:opacity-30" disabled={zoom >= 4} onClick={zoomIn} data-testid="button-zoom-in"><ZoomIn className="w-[18px] h-[18px]" /></button>
@@ -467,7 +472,7 @@ export function CaptureStudio({ order, initial, footKey, open, onClose, onComple
                 <div className="flex flex-wrap gap-2">
                   <button disabled={!storage.data?.ready || storage.isError || save.isPending} onClick={() => fileRef.current?.click()} className="rounded-md border border-white/15 hover:bg-white/5 text-[11.5px] inline-flex items-center justify-center gap-1 disabled:opacity-40" data-testid="button-upload"><Upload className="w-[18px] h-[18px]" />사진 업로드</button>
                   <button onClick={connectPhone} disabled={mobile.isPending || !storage.data?.ready || storage.isError} className="rounded-md border border-white/15 hover:bg-white/5 text-[11.5px] inline-flex items-center justify-center gap-1 disabled:opacity-40" data-testid="button-qr"><QrCode className="w-[18px] h-[18px]" />휴대폰 QR</button>
-                  {camState === "unavailable" && <button onClick={() => setRetry((r) => r + 1)} className="rounded-md border border-white/15 hover:bg-white/5 text-[12px]" data-testid="button-camera-on">카메라 다시 켜기</button>}
+                  <button onClick={() => setRetry((r) => r + 1)} disabled={camState === "starting"} className="rounded-md border border-white/15 hover:bg-white/5 text-[12px] disabled:opacity-40" data-testid="button-camera-on">{camState === "live" ? "카메라 재연결" : "카메라 다시 켜기"}</button>
                 </div>
               </div>
               {photos.length === 0 ? (
@@ -475,8 +480,8 @@ export function CaptureStudio({ order, initial, footKey, open, onClose, onComple
               ) : (
                 <div className="k99-studio-photo-list">
                   {photos.map((p) => (
-                    <a key={p.id} href={p.url} target="_blank" rel="noreferrer" className="relative aspect-square rounded overflow-hidden border border-white/10 group" title={`${p.archivePath} · ${fmtDate(p.createdAt)}`}>
-                      <img src={p.url} alt="" className="w-full h-full object-cover group-hover:scale-105 transition-transform" />
+                    <a key={p.id} href={photoSrc(p.url)} target="_blank" rel="noreferrer" className="relative aspect-square rounded overflow-hidden border border-white/10 group" title={`${p.archivePath} · ${fmtDate(p.createdAt)}`}>
+                      <img src={photoSrc(p.url)} alt="" className="w-full h-full object-cover group-hover:scale-105 transition-transform" />
                       <Check className="absolute right-1 bottom-1 w-3.5 h-3.5 text-[hsl(160_50%_60%)]" />
                     </a>
                   ))}

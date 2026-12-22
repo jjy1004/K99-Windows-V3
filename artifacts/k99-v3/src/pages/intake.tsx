@@ -32,7 +32,8 @@ import { VoucherCertificateDialog } from "@/components/voucher-certificate-dialo
 import { catalogGroups } from "@/lib/catalog-groups";
 import { CaptureSetupDialog, CaptureStudio, type CaptureTarget } from "@/components/capture";
 import { PAY_LABEL, STATUS_LABEL, STATUS_TONE, errMsg, fmtDate, fmtPhone, last4, receiptHtml, uid, won, download } from "@/lib/k99";
-import { DISPLAY_CHANNEL, VIDEO_LIST, CUSTOMER_VIDEO_REQUEST, CUSTOMER_PROGRAM_REQUEST, CUSTOMER_PROGRAM_CLOSE_REQUEST, CUSTOMER_WINDOW_NOTICE, adoptCustomerVideoWindow, enlargeCustomerWindow, openCustomerDisplayWindow, primeCustomerScreen, setCustomerMonitorMode, displayUrl, videoSource, useMonitorVideos, monitorVideoTitle, type CustomerProgramRequest, type CustomerVideoRequest, type DisplayMsg, type DisplayPayload, type VideoKey } from "@/lib/customer-display";
+import { DISPLAY_CHANNEL, VIDEO_LIST, CUSTOMER_VIDEO_REQUEST, CUSTOMER_PROGRAM_REQUEST, CUSTOMER_PROGRAM_UPDATE_REQUEST, CUSTOMER_PROGRAM_CLOSE_REQUEST, CUSTOMER_WINDOW_NOTICE, adoptCustomerVideoWindow, enlargeCustomerWindow, openCustomerDisplayWindow, primeCustomerScreen, setCustomerMonitorMode, displayUrl, videoSource, useMonitorVideos, monitorVideoTitle, type CustomerProgramRequest, type CustomerProgramUpdateRequest, type CustomerVideoRequest, type DisplayMsg, type DisplayPayload, type VideoKey } from "@/lib/customer-display";
+import type { LuxuryPricingState } from "@/lib/luxury-pricing";
 import { QR_FOCUS_READY_CUSTOMER_EVENT, QR_READY_FOCUS_STORAGE_KEY } from "@/lib/qr-scanner";
 import { CustomerCommonNote, type CommonNoteState } from "@/components/customer-common-note";
 import { CustomerIntakeLookupDialog } from "@/components/customer-intake-lookup-dialog";
@@ -211,7 +212,13 @@ function Intake({ ws, unavailable = false }: { ws: Workspace; unavailable?: bool
   const [displayVideo, setDisplayVideo] = useState<DisplayPayload["video"] | null>(null);
   const [displayPricing, setDisplayPricing] = useState(false);
   const [displayProgram, setDisplayProgram] = useState<DisplayPayload["program"] | null>(null);
-  useEffect(() => { setDisplayPricing(items.length > 0); setDisplayProgram(null); setDisplayVideo(null); }, [items]);
+  const [displayLuxuryPricing, setDisplayLuxuryPricing] = useState<LuxuryPricingState | null>(null);
+  const displayProgramRef = useRef<DisplayPayload["program"] | null>(null);
+  displayProgramRef.current = displayProgram;
+  useEffect(() => {
+    setDisplayPricing(items.length > 0);
+    if (!displayProgramRef.current) setDisplayVideo(null);
+  }, [items]);
   const monitorVideos = useMonitorVideos();
   const videoList = (["pricing", "laundry", "dry", "sneakers", "waiting"] as const).map(key => ({ key, label: monitorVideoTitle(key, monitorVideos.data) }));
   useEffect(() => {
@@ -270,7 +277,7 @@ function Intake({ ws, unavailable = false }: { ws: Workspace; unavailable?: bool
     const waitingVideo = waitingSource.url ? { key: "waiting" as const, label: monitorVideoTitle("waiting", monitorVideos.data), url: waitingSource.url } : undefined;
     const publicItems = quoteItems.map(i => customerPriceItem(i, ws.catalog));
     const publicPricing = customerPriceSummary(publicItems, ws.settings, pay);
-    if (displayProgram) publishRef.current({ mode: "program", items: [], general: 0, premium: 0, total: 0, program: displayProgram, waitingVideo });
+    if (displayProgram) publishRef.current({ mode: "program", items: [], general: 0, premium: 0, total: 0, program: displayProgram, luxuryPricing: displayLuxuryPricing ?? undefined, waitingVideo });
     else if (displayVideo) publishRef.current({ mode: "video", items: [], general: 0, premium: 0, total: 0, video: displayVideo, waitingVideo });
     else if (settledDisplay && !items.length && !customer) publishRef.current({ ...settledDisplay, waitingVideo });
     else publishRef.current({
@@ -283,10 +290,11 @@ function Intake({ ws, unavailable = false }: { ws: Workspace; unavailable?: bool
             before: editing.voucherBalanceBefore, used: editing.voucherTransactionAmount, after: editing.voucherBalanceAfter,
           } : {}) } : undefined,
     });
-  }, [items, quoteItems, general, premium, total, displayVideo, displayPricing, displayProgram, ws.catalog, ws.settings, monitorVideos.data, pay, customer, editing, resetVersion, settledDisplay]);
+  }, [items, quoteItems, general, premium, total, displayVideo, displayPricing, displayProgram, displayLuxuryPricing, ws.catalog, ws.settings, monitorVideos.data, pay, customer, editing, resetVersion, settledDisplay]);
 
-  // 고객 모니터 표시만 전환한다. 기존 입력·추가·촬영·저장 핸들러는 그대로 둔다.
+  // 고객 모니터 표시만 전환한다. 명품 계산창 활성 중에는 접수 화면 클릭/입력으로 조기 전환하지 않고 미러를 유지한다.
   const showPriceGuide = () => {
+    if (displayProgramRef.current) return;
     if (lastPayload.current) lastPayload.current = { ...lastPayload.current, mode: "order", video: undefined, program: undefined };
     setDisplayProgram(null); setDisplayVideo(null); setDisplayPricing(true);
     const wasClosed = !winRef.current || winRef.current.closed;
@@ -295,24 +303,24 @@ function Intake({ ws, unavailable = false }: { ws: Workspace; unavailable?: bool
     if (wasClosed && target) window.focus();
   };
   const showPriceInput = (event: FormEvent<HTMLDivElement>) => {
+    if (displayProgramRef.current) return;
     const source = event.target;
     // 텍스트 입력창에서 입력 중일 때는 팝업 오픈·window.focus()·input.focus()로 한글 IME 조합과 포커스를 방해하지 않는다.
     if (source instanceof HTMLInputElement || source instanceof HTMLTextAreaElement) {
       if (lastPayload.current) lastPayload.current = { ...lastPayload.current, mode: "order", video: undefined, program: undefined };
       if (!displayPricing) setDisplayPricing(true);
-      if (displayProgram) setDisplayProgram(null);
       if (displayVideo) setDisplayVideo(null);
       return;
     }
     showPriceGuide();
   };
   const showPriceClick = (event: React.MouseEvent<HTMLDivElement>) => {
+    if (displayProgramRef.current) return;
     const target = event.target as HTMLElement | null;
     // 입력창 클릭 시 새 창 오픈·포커스 이동으로 한글 IME가 끊기지 않도록 데이터 표시 상태만 맞춘다.
     if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.closest("input,textarea"))) {
       if (lastPayload.current) lastPayload.current = { ...lastPayload.current, mode: "order", video: undefined, program: undefined };
       if (!displayPricing) setDisplayPricing(true);
-      if (displayProgram) setDisplayProgram(null);
       if (displayVideo) setDisplayVideo(null);
       return;
     }
@@ -361,22 +369,32 @@ function Intake({ ws, unavailable = false }: { ws: Workspace; unavailable?: bool
       setDisplayVideo(null);
       setDisplayPricing(false);
       setDisplayProgram(detail.program);
+      if (detail.luxuryPricing) setDisplayLuxuryPricing(detail.luxuryPricing);
       // 고객창을 보조 모니터에 연 직후 점주 측 조작 포커스가 유지되도록 주 창 포커스 복원
       try { window.focus(); } catch { /* ignore */ }
     };
+    const programUpdateRequest = (event: Event) => {
+      const detail = (event as CustomEvent<CustomerProgramUpdateRequest>).detail;
+      if (!detail?.luxuryPricing) return;
+      detail.handled = true;
+      setDisplayLuxuryPricing(detail.luxuryPricing);
+    };
     const programCloseRequest = () => {
       setDisplayProgram(null);
+      setDisplayLuxuryPricing(null);
     };
     const placementNotice = (event: Event) => toastRef.current({ title: "고객 모니터 배치 안내", description: String((event as CustomEvent).detail) });
     void primeCustomerScreen();
     window.addEventListener(CUSTOMER_WINDOW_NOTICE, placementNotice);
     window.addEventListener(CUSTOMER_VIDEO_REQUEST, request);
     window.addEventListener(CUSTOMER_PROGRAM_REQUEST, programRequest);
+    window.addEventListener(CUSTOMER_PROGRAM_UPDATE_REQUEST, programUpdateRequest);
     window.addEventListener(CUSTOMER_PROGRAM_CLOSE_REQUEST, programCloseRequest);
     return () => {
       window.removeEventListener(CUSTOMER_WINDOW_NOTICE, placementNotice);
       window.removeEventListener(CUSTOMER_VIDEO_REQUEST, request);
       window.removeEventListener(CUSTOMER_PROGRAM_REQUEST, programRequest);
+      window.removeEventListener(CUSTOMER_PROGRAM_UPDATE_REQUEST, programUpdateRequest);
       window.removeEventListener(CUSTOMER_PROGRAM_CLOSE_REQUEST, programCloseRequest);
     };
   }, []);
@@ -940,9 +958,10 @@ function Intake({ ws, unavailable = false }: { ws: Workspace; unavailable?: bool
     e.preventDefault();
     const v = e.currentTarget.value;
     setTerm(v); setFocus(true);
-    // 조합 확정 또는 단순 조회 엔터는 선택하지 않는다. 방향키로 지정한 고객만 확정한다.
-    const selected = matches.find(c => c.id === activeCustomer);
-    if (focus && selected && v === term) choose(selected);
+    // 방향키로 지정한 고객이 있으면 우선 선택하고, 검색 결과가 정확히 1명일 때도 Enter로 즉시 선택해 특이사항을 선노출한다.
+    const nextMatches = ws.customers.filter((c) => matchIntakeCustomer(c, v, lookupField));
+    const selected = nextMatches.find(c => c.id === activeCustomer) ?? (nextMatches.length === 1 ? nextMatches[0] : undefined);
+    if (selected) choose(selected);
   };
 
   const custLocked = busy;
@@ -950,8 +969,33 @@ function Intake({ ws, unavailable = false }: { ws: Workspace; unavailable?: bool
   const prepaid = pay !== "unpaid";
   const payLabel = (p: OrderInputPaymentMethod) => PAY_LABEL[p];
 
+  const priorityNote = customer?.note?.trim() ?? "";
+
   return (
     <div className="k99-intake flex flex-col gap-4">
+      {customer && priorityNote && (
+        <section
+          role="status"
+          aria-label="고객 특이사항 최우선 안내"
+          className="k99-customer-note-priority rounded-lg px-4 py-3 flex items-start gap-3 rise"
+          data-testid="banner-customer-note-priority"
+        >
+          <TriangleAlert className="w-7 h-7 shrink-0 text-red-700 mt-0.5" aria-hidden="true" />
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center rounded bg-red-700 px-2 py-0.5 text-sm font-extrabold text-white">
+                고객 특이사항
+              </span>
+              <span className="text-[19px] font-extrabold text-red-950">
+                {customer.name} ({fmtPhone(customer.phone)})
+              </span>
+            </div>
+            <p className="mt-1 text-[20px] font-extrabold leading-snug text-red-950 whitespace-pre-wrap break-words" data-testid="text-customer-note-priority">
+              {priorityNote}
+            </p>
+          </div>
+        </section>
+      )}
       <fieldset disabled={busy} className="ki-grid grid min-w-0 gap-4 items-start">
         {/* 왼쪽: 고객 정보 + 가접수 보관함 */}
         <div className="ki-left flex flex-col gap-4 min-w-0">
@@ -1012,6 +1056,20 @@ function Intake({ ws, unavailable = false }: { ws: Workspace; unavailable?: bool
                 <span className="text-[18px] font-semibold" data-testid="text-customer-name">{customer.name}</span>
                 <span className="num text-[13px] text-muted-foreground" data-testid="text-customer-phone">{fmtPhone(customer.phone)}</span>
               </div>
+              {priorityNote && (
+                <div
+                  className="k99-customer-note-priority rounded-md px-3 py-2.5 space-y-1"
+                  data-testid="card-customer-note-priority"
+                >
+                  <div className="flex items-center gap-1.5 text-sm font-extrabold text-red-800">
+                    <TriangleAlert className="w-4 h-4 shrink-0 text-red-700" aria-hidden="true" />
+                    <span>특이사항 먼저 확인</span>
+                  </div>
+                  <p className="text-[18px] font-extrabold leading-snug text-red-950 whitespace-pre-wrap break-words">
+                    {priorityNote}
+                  </p>
+                </div>
+              )}
               <label className="label block">주소</label>
               <div className="flex gap-1.5">
                 <div className="relative flex-1">
@@ -1169,7 +1227,7 @@ function Intake({ ws, unavailable = false }: { ws: Workspace; unavailable?: bool
             <button type="button" className="ki-add ki-add-wide" onClick={addFree} data-testid="button-add-free"><PenLine aria-hidden="true" className="w-4 h-4 shrink-0 text-violet-900" />자유 품목 추가</button>
           </div>
           <button type="button" className="ki-tool ki-tool-ok" disabled={busy} onClick={() => capture()} data-testid="button-capture"><Camera className="w-[18px] h-[18px]" />사진 촬영</button>
-          <div className="ki-panel" data-on={mode === "sneakers"} onClickCapture={showPriceClick} onInputCapture={showPriceInput} onFocusCapture={() => { setMode("sneakers"); setDisplayProgram(null); setDisplayVideo(null); setDisplayPricing(true); }} data-testid="panel-sneakers">
+          <div className="ki-panel" data-on={mode === "sneakers"} onClickCapture={showPriceClick} onInputCapture={showPriceInput} onFocusCapture={() => { setMode("sneakers"); if (!displayProgramRef.current) { setDisplayVideo(null); setDisplayPricing(true); } }} data-testid="panel-sneakers">
             <div className="flex items-center gap-2">
               <Footprints className="w-5 h-5 text-[hsl(var(--sector-1))]" />
               <h3 className="text-[16px] font-semibold">운동화 세탁</h3>

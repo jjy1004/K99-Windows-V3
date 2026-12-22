@@ -3,11 +3,11 @@ import { CheckCircle2, Download, FolderCheck, FolderOpen } from "lucide-react";
 import { setupWizardApi } from "./api";
 
 const VIDEO_TARGETS = [
-  { index: 0, fileName: "05_대기 영상", folderLabel: "02_모니터 영상" },
-  { index: 1, fileName: "01_가격 정책", folderLabel: "02_모니터 영상\\개별안내영상" },
-  { index: 2, fileName: "02_세탁 방법", folderLabel: "02_모니터 영상\\개별안내영상" },
-  { index: 3, fileName: "03_드라이세탁", folderLabel: "02_모니터 영상\\개별안내영상" },
-  { index: 4, fileName: "04_운동화세탁", folderLabel: "02_모니터 영상\\개별안내영상" },
+  { index: 0, fileName: "05_대기영상2.mp4", folderLabel: "03_모니터영상" },
+  { index: 1, fileName: "01_가격정책.mp4", folderLabel: "03_모니터영상\\개별안내영상" },
+  { index: 2, fileName: "02_세탁방법1.mp4", folderLabel: "03_모니터영상\\개별안내영상" },
+  { index: 3, fileName: "03_드라이세탁.mp4", folderLabel: "03_모니터영상\\개별안내영상" },
+  { index: 4, fileName: "04_운동화세탁.mp4", folderLabel: "03_모니터영상\\개별안내영상" },
 ] as const;
 
 interface WaitVideosStepProps {
@@ -23,6 +23,7 @@ export function WaitVideosStep({ onCompleted }: WaitVideosStepProps) {
   const [downloading, setDownloading] = useState(false);
   const [progressText, setProgressText] = useState<string>("");
   const [allDone, setAllDone] = useState(false);
+  const [hasFailed, setHasFailed] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -79,6 +80,7 @@ export function WaitVideosStep({ onCompleted }: WaitVideosStepProps) {
   /** 2. 영상 5개 자동 배치 */
   const handleAutoDeploy = async () => {
     setDownloading(true);
+    setHasFailed(false);
     setErrorMessage(null);
     setStatusMessage(null);
     try {
@@ -97,20 +99,31 @@ export function WaitVideosStep({ onCompleted }: WaitVideosStepProps) {
       }
 
       for (const item of VIDEO_TARGETS) {
-        setProgressText(`(${item.index + 1}/5) ${item.fileName} 저장 중...`);
+        setProgressText(`(${item.index + 1}/5) ${item.fileName} 검증·저장 중...`);
         const res = await setupWizardApi.downloadOneWaitVideo(item.index);
         if (!res.ok) {
-          setErrorMessage(res.message || `${item.fileName} 저장에 실패했습니다.`);
+          setHasFailed(true);
+          setProgressText(`(${item.index + 1}/5) ${item.fileName} 저장 취소됨 (잘못된 파일 0건)`);
+          setErrorMessage(
+            res.message ||
+              `${item.fileName} 저장이 취소되었습니다(잘못된 파일 0건). 인터넷 연결을 확인한 뒤 [다시 시도]를 눌러 주세요.`,
+          );
           return;
         }
       }
 
       setAllDone(true);
-      setProgressText("(5/5) 5개 영상 자동 배치 완료");
-      setStatusMessage("완료됨 · 5개 영상 저장이 완료되었습니다. '기기 연결' 창을 자동으로 엽니다.");
+      setProgressText("(5/5) 5개 영상(.mp4) 검증·자동 배치 완료");
+      setStatusMessage("완료됨 · 5개 영상(.mp4) 저장이 완료되었습니다. '기기 연결' 창을 자동으로 엽니다.");
       triggerAutoMoveToDevice();
     } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : "영상 자동 배치 중 오류가 발생했습니다.");
+      setHasFailed(true);
+      setProgressText("영상 저장이 취소되었습니다 (잘못된 파일 0건)");
+      setErrorMessage(
+        error instanceof Error
+          ? `${error.message} 인터넷 연결을 확인한 뒤 [다시 시도]를 눌러 주세요.`
+          : "영상 자동 배치가 취소되었습니다(잘못된 파일 0건). 인터넷 연결을 확인한 뒤 [다시 시도]를 눌러 주세요.",
+      );
     } finally {
       setDownloading(false);
     }
@@ -225,7 +238,13 @@ export function WaitVideosStep({ onCompleted }: WaitVideosStepProps) {
           ) : (
             <Download className={`w-6 h-6 ${folderReady ? "wizard-active-icon-glow" : ""}`} aria-hidden />
           )}
-          {downloading ? progressText || "영상 5개 자동 배치 중..." : allDone ? "완료됨 · 영상 5개 자동 배치 완료" : "영상 5개 자동 배치"}
+          {downloading
+            ? progressText || "영상 5개 자동 배치 중..."
+            : allDone
+              ? "완료됨 · 영상 5개 자동 배치 완료"
+              : hasFailed
+                ? "다시 시도 · 영상 5개 자동 배치"
+                : "영상 5개 자동 배치"}
         </button>
 
         {progressText && (
@@ -254,7 +273,7 @@ export function WaitVideosStep({ onCompleted }: WaitVideosStepProps) {
             }`}
           >
             <FolderOpen className="w-6 h-6" aria-hidden />
-            {openingKind === "promo" ? "여는 중..." : "폴더 확인 (02_모니터 영상)"}
+            {openingKind === "promo" ? "여는 중..." : "폴더 확인 (03_모니터영상)"}
           </button>
           <button
             type="button"

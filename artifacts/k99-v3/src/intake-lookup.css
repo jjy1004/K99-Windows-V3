@@ -11,6 +11,76 @@
   .k99-intake [data-testid="sector-1"] .ki-customer-identity:focus {
     border-color:#1d4ed8 !important; box-shadow:0 0 0 3px #60a5fa55 !important;
   }
+
+  /* [고객 접수 조회] 버튼 및 조회 모달: 모든 상태에서 밝은 배경 + 진한 검정 글씨 완전 고정 */
+  .k99-intake .sector button.chip[data-testid="button-customer-intake-lookup"],
+  .k99-intake .sector button.chip[data-testid="button-customer-intake-lookup"]:hover,
+  .k99-intake .sector button.chip[data-testid="button-customer-intake-lookup"]:focus,
+  .k99-intake .sector button.chip[data-testid="button-customer-intake-lookup"]:focus-visible,
+  .k99-intake .sector button.chip[data-testid="button-customer-intake-lookup"]:active,
+  [data-testid="button-customer-intake-lookup"],
+  [data-testid="button-customer-intake-lookup"]:hover,
+  [data-testid="button-customer-intake-lookup"]:focus,
+  [data-testid="button-customer-intake-lookup"]:focus-visible,
+  [data-testid="button-customer-intake-lookup"]:active {
+    background:#ffffff !important;
+    background-color:#ffffff !important;
+    color:#0f172a !important;
+    border:2px solid #1e40af !important;
+    filter:none !important;
+    opacity:1 !important;
+    box-shadow:none !important;
+  }
+  .k99-intake .sector button.chip[data-testid="button-customer-intake-lookup"]:focus-visible,
+  [data-testid="button-customer-intake-lookup"]:focus-visible {
+    outline:3px solid #1d4ed8 !important;
+    outline-offset:2px !important;
+  }
+  .k99-intake .sector button.chip[data-testid="button-customer-intake-lookup"] :is(svg,.lucide,span),
+  [data-testid="button-customer-intake-lookup"] :is(svg,.lucide,span) {
+    color:#0f172a !important;
+    stroke:currentColor !important;
+  }
+
+  [data-testid="dialog-customer-intake-lookup"],
+  [data-testid="dialog-customer-intake-lookup"]:hover {
+    background:#ffffff !important;
+    color:#0f172a !important;
+  }
+  [data-testid="dialog-customer-intake-lookup"] .chip {
+    background:#f8fafc !important;
+    color:#0f172a !important;
+    border:2px solid #334155 !important;
+    filter:none !important;
+  }
+  [data-testid="dialog-customer-intake-lookup"] .chip:hover:not(:disabled) {
+    background:#e2e8f0 !important;
+    color:#0f172a !important;
+    border-color:#1e40af !important;
+    filter:none !important;
+  }
+  [data-testid="dialog-customer-intake-lookup"] .chip.ki-chip-ok {
+    background:#dbeafe !important;
+    color:#1e3a8a !important;
+    border-color:#1d4ed8 !important;
+  }
+  [data-testid="dialog-customer-intake-lookup"] .chip.ki-chip-ok:hover:not(:disabled) {
+    background:#bfdbfe !important;
+    color:#172554 !important;
+    border-color:#1e40af !important;
+  }
+  [data-testid="dialog-customer-intake-lookup"] article:hover {
+    background:#f8fafc !important;
+    color:#0f172a !important;
+  }
+
+  /* 새 접수 검색 시 특이사항 최우선 고대비 강조 배너 */
+  .k99-customer-note-priority {
+    border:3px solid #b91c1c !important;
+    background:#fef3c7 !important;
+    color:#450a0a !important;
+    box-shadow:0 4px 14px rgba(185, 28, 28, 0.16) !important;
+  }
   .k99-intake .ki-video-compact { padding:10px 12px !important; gap:6px !important; }
   .k99-intake .ki-video-compact .ki-video-grid { grid-template-columns:repeat(3,minmax(0,1fr)) !important; gap:4px !important; }
   .k99-intake .ki-video-compact .ki-video-grid>button.chip {

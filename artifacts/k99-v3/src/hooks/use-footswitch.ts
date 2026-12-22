@@ -1,14 +1,23 @@
 import { useEffect, useRef } from "react";
 
-export function isFootswitchKey(event: Pick<KeyboardEvent, "key" | "code">, shortcut: string) {
-  if (shortcut === "Space" || shortcut === " ") return event.code === "Space" || event.key === " ";
-  return event.key.toLowerCase() === shortcut.toLowerCase() || event.code.toLowerCase() === shortcut.toLowerCase();
+export function isFootswitchKey(
+  event: Partial<Pick<KeyboardEvent, "key" | "code">> | null | undefined,
+  shortcut: string | null | undefined,
+) {
+  if (typeof shortcut !== "string" || !shortcut) return false;
+  const key = typeof event?.key === "string" ? event.key.toLowerCase() : "";
+  const code = typeof event?.code === "string" ? event.code.toLowerCase() : "";
+  if (!key && !code) return false;
+  if (shortcut === "Space" || shortcut === " ") return code === "space" || event?.key === " ";
+  const target = shortcut.trim().toLowerCase();
+  if (!target) return false;
+  return key === target || code === target;
 }
 
 export function bindFootswitch(target: EventTarget, shortcut: string, shoot: () => void) {
   const onKey = (event: Event) => {
     const key = event as KeyboardEvent;
-    const functionKey = /^F\d{1,2}$/i.test(shortcut);
+    const functionKey = typeof shortcut === "string" && /^F\d{1,2}$/i.test(shortcut);
     if ((!functionKey && (key.isComposing || key.keyCode === 229)) || key.ctrlKey || key.altKey || key.metaKey
       || !isFootswitchKey(key, shortcut)) return;
     key.preventDefault();

@@ -1,0 +1,282 @@
+/* 세탁 전후 비교 편집 창 전용 레이아웃 (legibility.css 뒤에 로드되는 @layer k99-legibility 내부 선언) */
+@layer k99-legibility {
+  @media screen {
+    /* ─── 외곽 껍데기 고정 (100vw × 100dvh, 여백 0, Tailwind v4 translate 해제) ─── */
+    .k99-comparison-dialog[role="dialog"] {
+      position: fixed !important;
+      inset: 0 !important;
+      left: 0 !important;
+      top: 0 !important;
+      right: 0 !important;
+      bottom: 0 !important;
+      --tw-translate-x: 0px !important;
+      --tw-translate-y: 0px !important;
+      translate: 0px 0px !important;
+      transform: none !important;
+      width: 100vw !important;
+      max-width: 100vw !important;
+      height: 100dvh !important;
+      max-height: 100dvh !important;
+      margin: 0 !important;
+      padding: 4px !important;
+      border-radius: 0 !important;
+      border: 0 !important;
+      overflow: hidden !important;
+      display: flex !important;
+      flex-direction: column !important;
+      gap: 4px !important;
+    }
+
+    .k99-comparison-dialog > .k99-dialog-scroll {
+      flex: 1 1 0% !important;
+      display: flex !important;
+      flex-direction: column !important;
+      height: 100% !important;
+      min-height: 0 !important;
+      max-height: none !important;
+      overflow: hidden !important;
+      scrollbar-gutter: auto !important;
+      gap: 4px !important;
+      padding: 0 !important;
+    }
+
+    .k99-comparison-dialog > .k99-dialog-close {
+      top: 4px !important;
+      right: 4px !important;
+      width: 32px !important;
+      height: 32px !important;
+      min-width: 32px !important;
+      min-height: 32px !important;
+      border-width: 2px !important;
+    }
+    .k99-comparison-dialog > .k99-dialog-close svg {
+      width: 18px !important;
+      height: 18px !important;
+    }
+
+    /* ─── 공통 입력 필드 최소 규칙 (영역별 버튼 일괄 확대는 사용하지 않음) ─── */
+    .k99-comparison-dialog :where([class*="text-[10"], [class*="text-[11"], [class*="text-[12"]) {
+      font-size: 12px !important;
+      line-height: 1.3 !important;
+    }
+    .k99-comparison-dialog :where(.field) {
+      min-height: 30px !important;
+      font-size: 13px !important;
+    }
+
+    /* ─── 1단계: 기본 문구 입력창 4~5줄 가시 높이(약 144px) 고정 ─── */
+    .k99-comparison-dialog textarea[data-testid="input-comparison-message"] {
+      height: 144px !important;
+      min-height: 132px !important;
+      max-height: 156px !important;
+      padding: 8px 10px !important;
+      font-size: 13.5px !important;
+      line-height: 1.45 !important;
+    }
+    .k99-comparison-dialog textarea[data-testid="input-mark-text"] {
+      height: auto !important;
+      min-height: 54px !important;
+      padding: 6px 10px !important;
+      font-size: 14.5px !important;
+      line-height: 1.35 !important;
+    }
+
+    /* ─── 2단계: 영역별 선택자 분리 및 안전 배율 확대 ─── */
+
+    /* (A) 상단 사진 조작 바 ('크게 보기', '세탁 후 촬영' 등 1.5~1.7배 확대) */
+    .k99-comparison-dialog [data-testid="box-comparison-photo-controls"] .chip {
+      min-height: 44px !important;
+      padding: 6px 11px !important;
+      font-size: 14.5px !important;
+      line-height: 1.2 !important;
+      white-space: nowrap !important;
+    }
+    .k99-comparison-dialog [data-testid="box-comparison-photo-controls"] .chip > .lucide {
+      width: 21px !important;
+      height: 21px !important;
+    }
+    .k99-comparison-dialog [data-testid="button-photo-view-toggle"],
+    .k99-comparison-dialog [data-testid="button-comparison-capture"] {
+      min-height: 48px !important;
+      padding: 6px 14px !important;
+      font-size: 16px !important;
+      font-weight: 800 !important;
+    }
+    .k99-comparison-dialog [data-testid="button-comparison-capture"] > .lucide {
+      width: 24px !important;
+      height: 24px !important;
+    }
+
+    /* (B) 하단 도구 모음 ('원·타원'~'삭제' + 카드 컬럼 폭에 맞춘 진한 빨강 [전후 사진 저장], 1280px 1줄 유지) */
+    .k99-comparison-dialog [data-testid="comparison-mark-toolbar"] .chip:not([data-testid="button-font-decrease"]):not([data-testid="button-font-increase"]) {
+      min-height: 46px !important;
+      padding: 6px 8px !important;
+      font-size: 14px !important;
+      line-height: 1.2 !important;
+      white-space: nowrap !important;
+    }
+    .k99-comparison-dialog [data-testid="comparison-mark-toolbar"] .chip:not([data-testid="button-font-decrease"]):not([data-testid="button-font-increase"]) > .lucide {
+      width: 19px !important;
+      height: 19px !important;
+    }
+    .k99-comparison-dialog [data-testid="button-comparison-save"] {
+      min-height: 46px !important;
+      min-width: 188px !important;
+      width: 196px !important;
+      padding: 6px 14px !important;
+      font-size: 15.5px !important;
+      line-height: 1.2 !important;
+      white-space: nowrap !important;
+      background: #dc2626 !important;
+      border-color: #7f1d1d !important;
+      color: #ffffff !important;
+    }
+    .k99-comparison-dialog [data-testid="button-comparison-save"]:hover:not(:disabled) {
+      background: #b91c1c !important;
+    }
+    .k99-comparison-dialog [data-testid="button-comparison-save"] > .lucide {
+      width: 21px !important;
+      height: 21px !important;
+    }
+    .k99-comparison-dialog [data-testid^="button-color-"] {
+      min-width: 26px !important;
+      width: 26px !important;
+      min-height: 26px !important;
+      height: 26px !important;
+      padding: 0 !important;
+    }
+    /* 글자 크기 －/＋ 별도 선택자 보호 */
+    .k99-comparison-dialog [data-testid="button-font-decrease"],
+    .k99-comparison-dialog [data-testid="button-font-increase"] {
+      min-width: 42px !important;
+      width: 42px !important;
+      min-height: 42px !important;
+      height: 42px !important;
+      padding: 0 !important;
+    }
+    .k99-comparison-dialog [data-testid="button-font-decrease"] > .lucide,
+    .k99-comparison-dialog [data-testid="button-font-increase"] > .lucide {
+      width: 20px !important;
+      height: 20px !important;
+    }
+
+    /* (C) 우측 1/5 썸네일 기둥: 0장 제거 후 배지·해제·전체 체크박스 1줄 정렬 + 시인성 확대 */
+    .k99-comparison-dialog [data-testid="comparison-thumb-column"] .k99-thumb-badge {
+      font-size: 15px !important;
+      line-height: 1.2 !important;
+      padding: 4px 7px !important;
+    }
+    .k99-comparison-dialog [data-testid="comparison-thumb-column"] [data-testid^="button-before-"]:not([data-testid="button-before-clear"]),
+    .k99-comparison-dialog [data-testid="comparison-thumb-column"] [data-testid^="button-after-"]:not([data-testid="button-after-clear"]) {
+      min-height: 0 !important;
+      padding: 0 !important;
+      border-width: 1px !important;
+    }
+    .k99-comparison-dialog [data-testid="button-before-clear"],
+    .k99-comparison-dialog [data-testid="button-after-clear"] {
+      min-height: 34px !important;
+      padding: 4px 8px !important;
+      font-size: 14.5px !important;
+      line-height: 1.2 !important;
+      white-space: nowrap !important;
+    }
+    .k99-comparison-dialog [data-testid="comparison-thumb-column"] .k99-thumb-all {
+      font-size: 14.5px !important;
+      line-height: 1.2 !important;
+    }
+    .k99-comparison-dialog [data-testid="comparison-thumb-column"] .k99-thumb-all input[type="checkbox"] {
+      width: 20px !important;
+      height: 20px !important;
+      min-width: 20px !important;
+      min-height: 20px !important;
+      accent-color: #1e293b;
+      cursor: pointer;
+    }
+    .k99-comparison-dialog [data-testid^="button-reopen-"] {
+      min-height: 24px !important;
+      padding: 2px 6px !important;
+      font-size: 11px !important;
+    }
+
+    /* (D) 우측 1/3 안내 문구 · 전송 버튼 별도 선택자 보호 */
+    .k99-comparison-dialog [data-testid="box-comparison-message-send"] .chip:not([data-testid="button-message-default"]) {
+      min-height: 38px !important;
+      padding: 5px 8px !important;
+      font-size: 12.5px !important;
+      line-height: 1.2 !important;
+    }
+    .k99-comparison-dialog [data-testid="box-comparison-message-send"] .chip > .lucide {
+      width: 18px !important;
+      height: 18px !important;
+    }
+    .k99-comparison-dialog [data-testid="button-message-default"],
+    .k99-comparison-dialog [data-testid="button-comparison-customer-display"] {
+      min-height: 28px !important;
+      padding: 3px 8px !important;
+      font-size: 12px !important;
+      line-height: 1.2 !important;
+    }
+    .k99-comparison-dialog [data-testid="button-comparison-customer-display"] > .lucide {
+      width: 15px !important;
+      height: 15px !important;
+    }
+
+    /* (E) 우측 1/3 하단 [고객 카드로 돌아가기] · [전후 사진 저장] */
+    .k99-comparison-dialog [data-testid="comparison-bottom-actions"] button {
+      min-height: 54px !important;
+      padding: 8px 12px !important;
+      font-size: 15.5px !important;
+      line-height: 1.2 !important;
+      white-space: nowrap !important;
+    }
+    .k99-comparison-dialog [data-testid="comparison-bottom-actions"] button > .lucide {
+      width: 22px !important;
+      height: 22px !important;
+    }
+
+    /* ─── 2:1 본문 및 4:1 동일 높이 체인 (우측 썸네일 minmax(170px, 1fr)) ─── */
+    .k99-comparison-dialog .k99-comparison-body {
+      flex: 1 1 0%;
+      min-height: 0;
+      height: 100%;
+      display: grid;
+      grid-template-columns: minmax(0, 2fr) minmax(290px, 1fr);
+      gap: 6px;
+      overflow: hidden;
+    }
+
+    .k99-comparison-dialog .k99-comparison-editor-4-1 {
+      flex: 1 1 0%;
+      min-height: 0;
+      height: 100%;
+      display: grid;
+      grid-template-columns: minmax(0, 4fr) minmax(188px, 1fr);
+      gap: 6px;
+      overflow: hidden;
+    }
+
+    .k99-comparison-dialog .k99-comparison-thumb-col {
+      min-height: 0;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      overflow: hidden;
+    }
+
+    .k99-comparison-dialog .k99-comparison-thumb-slot {
+      flex: 1 1 0% !important;
+      min-height: 0 !important;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    @media (max-width: 960px) {
+      .k99-comparison-dialog .k99-comparison-body {
+        grid-template-columns: minmax(0, 1fr);
+      }
+    }
+  }
+}

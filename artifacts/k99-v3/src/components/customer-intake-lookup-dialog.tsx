@@ -5,49 +5,75 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { customerReceptionLookup } from "@/lib/intake-lookup";
 import { STATUS_LABEL, fmtDate, fmtPhone, won } from "@/lib/k99";
 import { CustomerPendingDetails } from "@/components/customer-pending-details";
+import { CustomerCommonNote, type CommonNoteState } from "@/components/customer-common-note";
 import { manualTagHeaderLabel } from "@/components/manual-tag-numbers";
 import { useQrScanner } from "@/components/qr-scanner-provider";
 import { ZONE_STYLE } from "@/lib/qr-scanner";
 import { isKoreanComposition } from "@/lib/korean-input-policy";
 
-/** 읽기 전용 조회. 고객 공통 특이사항 편집은 접수 화면 고객 정보 한 곳에서 한다. */
+/** 고객 접수 조회 + 고객 공통 특이사항(DB 동일 소스) 직접 입력·저장 */
 export function CustomerIntakeLookupDialog({ customers, orders, unavailable, onClose }: {
   customers: Customer[]; orders: Order[]; unavailable: boolean; onClose: () => void;
 }) {
   const { registerLookupDialog } = useQrScanner();
-  useEffect(() => registerLookupDialog(onClose), [registerLookupDialog, onClose]);
   const [input, setInput] = useState(""), [query, setQuery] = useState(""), [searched, setSearched] = useState(false);
   const [target, setTarget] = useState<{ id: string; number?: string } | null>(null);
   const [limit, setLimit] = useState(40);
-  const composing = useRef(false), composedAt = useRef(0);
+  const [noteState, setNoteState] = useState<CommonNoteState>({ dirty: false, saving: false });
+  const composing = useRef(false);
+  const inputRef = useRef<HTMLInputElement>(null);
   const result = useMemo(() => customerReceptionLookup(customers, orders, query), [customers, orders, query]);
-  const active = target ? customers.find(c => c.id === target.id) : undefined;
-  const history = target ? result.orders.filter(o => o.customerId === target.id) : result.orders;
-  const requestClose = onClose;
+  const active = target ? customers.find(c => c.id === target.id) : (result.customers.length === 1 ? result.customers[0] : undefined);
+  const history = active ? result.orders.filter(o => o.customerId === active.id) : result.orders;
+  const requestClose = () => {
+    if (noteState.saving) return;
+    if (noteState.dirty && !window.confirm("저장하지 않은 특이사항이 있습니다. 닫을까요?")) return;
+    onClose();
+  };
+  const requestCloseRef = useRef(requestClose);
+  requestCloseRef.current = requestClose;
+  useEffect(() => registerLookupDialog(() => requestCloseRef.current()), [registerLookupDialog]);
   const select = (id: string, number?: string) => {
     if (target?.id === id && target.number === number) return;
+    if (noteState.dirty && !window.confirm("저장하지 않은 특이사항이 있습니다. 다른 고객으로 이동할까요?")) return;
     setTarget({ id, number });
   };
+  const runSearch = (raw: string) => {
+    if (unavailable) return;
+    const next = raw.trim();
+    setQuery(next);
+    setSearched(true);
+    setLimit(40);
+    if (!next) {
+      setTarget(null);
+      return;
+    }
+    const found = customerReceptionLookup(customers, orders, next);
+    const receipt = found.orders.find(order => order.number.toLocaleLowerCase() === next.toLocaleLowerCase()
+      || (order.manualTag && (String(order.manualTag.customerNumber) === next || order.manualTag.items.some(i => i.numbers.includes(next)))));
+    setTarget(found.customers.length === 1 ? { id: found.customers[0].id,
+      number: receipt ? String(receipt.manualTag?.customerNumber ?? receipt.number) : undefined } : null);
+  };
   return <Dialog open onOpenChange={open => { if (!open) requestClose(); }}>
-    <DialogContent className="max-w-4xl bg-card max-h-[92dvh] overflow-y-auto">
+    <DialogContent className="max-w-4xl bg-white text-slate-950 max-h-[92dvh] overflow-y-auto" data-testid="dialog-customer-intake-lookup">
       <DialogTitle>고객 접수 조회</DialogTitle>
       <DialogDescription>이름 전체·앞 두 글자, 전화번호 뒤 네 자리 또는 접수번호로 조회하세요. 조회는 현재 접수를 바꾸지 않습니다.</DialogDescription>
       <form className="flex flex-wrap gap-2" onSubmit={e => {
         e.preventDefault();
-        if (composing.current || Date.now() - composedAt.current < 80) return;
-        const next = input.trim();
-        setQuery(next); setSearched(true); setLimit(40);
-        const found = customerReceptionLookup(customers, orders, next);
-        const receipt = found.orders.find(order => order.number.toLocaleLowerCase() === next.toLocaleLowerCase()
-          || (order.manualTag && (String(order.manualTag.customerNumber) === next || order.manualTag.items.some(i => i.numbers.includes(next)))));
-        setTarget(found.customers.length === 1 ? { id: found.customers[0].id,
-          number: receipt ? String(receipt.manualTag?.customerNumber ?? receipt.number) : undefined } : null);
+        if (composing.current) return;
+        runSearch(inputRef.current?.value ?? input);
       }}>
         <label className="sr-only" htmlFor="customer-reception-query">고객명·전화 뒤 네 자리·접수번호</label>
-        <input id="customer-reception-query" className="field min-w-0 flex-1" autoFocus value={input} lang="ko" inputMode="text" disabled={unavailable}
-          onChange={e => setInput(e.target.value)} onCompositionStart={() => { composing.current = true; }}
-          onCompositionEnd={e => { composing.current = false; composedAt.current = Date.now(); setInput(e.currentTarget.value); }}
-          onKeyDown={e => { if (e.key === "Enter" && (composing.current || isKoreanComposition(e) || Date.now() - composedAt.current < 80)) e.stopPropagation(); }}
+        <input ref={inputRef} id="customer-reception-query" className="field min-w-0 flex-1" autoFocus value={input} lang="ko" inputMode="text" disabled={unavailable}
+          onChange={e => setInput(e.target.value)}
+          onCompositionStart={() => { composing.current = true; }}
+          onCompositionEnd={e => { composing.current = false; setInput(e.currentTarget.value); }}
+          onKeyDown={e => {
+            if (e.key !== "Enter") return;
+            if (e.nativeEvent.isComposing || composing.current || isKoreanComposition(e)) return;
+            e.preventDefault();
+            runSearch(inputRef.current?.value ?? e.currentTarget.value);
+          }}
           placeholder="고객 이름·전화 뒤 네 자리·접수번호" data-testid="input-customer-reception-query" />
         <button type="submit" className="chip ki-chip-ok inline-flex items-center gap-2" disabled={unavailable || !input.trim()} data-testid="button-search-customer-reception"><Search className="h-5 w-5" />조회</button>
       </form>
@@ -65,7 +91,19 @@ export function CustomerIntakeLookupDialog({ customers, orders, unavailable, onC
         <section className="space-y-3" aria-label="조회 고객 정보와 미출고 사진">
           {(active ? [active] : result.customers.slice(0, limit)).map(c => <CustomerPendingDetails key={c.id} customer={c} orders={orders} />)}
         </section>
-        <p className="font-semibold">고객 공통 특이사항은 접수 화면의 고객 정보에서 확인·수정·저장하세요.</p>
+        {active ? (
+          <CustomerCommonNote
+            key={active.id}
+            customer={active}
+            unavailable={unavailable}
+            onStateChange={setNoteState}
+            idPrefix="lookup-customer-common-note"
+          />
+        ) : result.customers.length > 1 ? (
+          <p className="rounded-md border border-amber-400 bg-amber-50 px-3 py-2 font-semibold text-amber-950">
+            위 목록에서 고객을 선택하면 특이사항을 바로 입력하고 저장할 수 있습니다.
+          </p>
+        ) : null}
         <section className="space-y-2" aria-label="고객 접수 내역">
           <h3 className="font-bold">접수 내역 · {history.length}건</h3>
           {target && !history.length && <p>등록된 접수 이력이 없습니다.</p>}

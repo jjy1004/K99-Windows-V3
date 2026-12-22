@@ -8,23 +8,38 @@ import {
   type OwnerWindowPresetKey,
   type OwnerWindowRect,
 } from "@/lib/owner-pricing-window";
+import { isCustomExternalPricingUrl, type LuxuryPricingState } from "@/lib/luxury-pricing";
+import { LuxuryPricingPanel } from "@/components/luxury-pricing-panel";
 
 type Props = {
   url: string;
   title: string;
+  storeName?: string;
   focusSeq: number;
   customerOpened: boolean;
+  pricingState: LuxuryPricingState;
+  onChangePricing: (next: LuxuryPricingState) => void;
   onReopenCustomer: () => void;
   onClose: () => void;
 };
 
 /**
  * 점주 측(주 모니터) 전용 명품 세탁비 계산 조작 창.
- * - 배경을 막지 않는 비차단 부유 창이므로 계산 결과를 보며 바로 접수 화면에 입력할 수 있다.
- * - 드래그 이동·크기 조절(모서리/프리셋)·접기/펼치기·독립 창 분리를 지원한다.
- * - 드래그/리사이즈 중에는 iframe 포인터 가로채기를 차단해 조작 끊김을 방지한다.
+ * - 기본 연결은 V3 내부 단일 공용 컴포넌트(LuxuryPricingPanel)를 렌더링해 고객창과 실시간 미러링한다.
+ * - 매장설정에 별도 커스텀 외부 HTTPS 주소가 지정된 경우에만 기존 <iframe> 폴백을 유지한다.
  */
-export function OwnerPricingWindow({ url, title, focusSeq, customerOpened, onReopenCustomer, onClose }: Props) {
+export function OwnerPricingWindow({
+  url,
+  title,
+  storeName,
+  focusSeq,
+  customerOpened,
+  pricingState,
+  onChangePricing,
+  onReopenCustomer,
+  onClose,
+}: Props) {
+  const useExternalIframe = isCustomExternalPricingUrl(url);
   const [rect, setRect] = useState<OwnerWindowRect>(() =>
     computeInitialOwnerWindowRect(window.innerWidth, window.innerHeight),
   );
@@ -164,15 +179,17 @@ export function OwnerPricingWindow({ url, title, focusSeq, customerOpened, onReo
           <span className="hidden md:inline">{customerOpened ? "고객창" : "고객창 열기"}</span>
         </button>
 
-        <button
-          type="button"
-          className="h-7 px-2 rounded bg-white/15 hover:bg-white/25 text-[11px] font-semibold inline-flex items-center gap-1"
-          onClick={() => openOwnerPricingPopup(url)}
-          title="별도 독립 창으로 열기"
-          data-testid="button-owner-pricing-popup"
-        >
-          <ExternalLink className="w-3.5 h-3.5" />
-        </button>
+        {useExternalIframe && (
+          <button
+            type="button"
+            className="h-7 px-2 rounded bg-white/15 hover:bg-white/25 text-[11px] font-semibold inline-flex items-center gap-1"
+            onClick={() => openOwnerPricingPopup(url)}
+            title="별도 독립 창으로 열기"
+            data-testid="button-owner-pricing-popup"
+          >
+            <ExternalLink className="w-3.5 h-3.5" />
+          </button>
+        )}
 
         <button
           type="button"
@@ -205,16 +222,25 @@ export function OwnerPricingWindow({ url, title, focusSeq, customerOpened, onReo
         </span>
       </div>
 
-      {/* 계산기 본문 (드래그·리사이즈 중에는 iframe 포인터 가로채기 차단) */}
+      {/* 계산기 본문: 기본은 V3 단일 공용 컴포넌트, 커스텀 외부 URL만 <iframe> 폴백 */}
       <div className="relative flex-1 min-h-0 bg-white">
-        <iframe
-          src={url}
-          title={`${title} 점주 조작창`}
-          className={`w-full h-full border-0 bg-white ${dragging ? "pointer-events-none" : ""}`}
-          sandbox="allow-scripts allow-forms allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads"
-          referrerPolicy="no-referrer"
-          data-testid="owner-pricing-frame"
-        />
+        {useExternalIframe ? (
+          <iframe
+            src={url}
+            title={`${title} 점주 조작창`}
+            className={`w-full h-full border-0 bg-white ${dragging ? "pointer-events-none" : ""}`}
+            sandbox="allow-scripts allow-forms allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads"
+            referrerPolicy="no-referrer"
+            data-testid="owner-pricing-frame"
+          />
+        ) : (
+          <LuxuryPricingPanel
+            mode="owner"
+            state={pricingState}
+            storeName={storeName}
+            onChange={onChangePricing}
+          />
+        )}
         {dragging && <div className="absolute inset-0 z-10 cursor-grabbing bg-transparent" />}
       </div>
 

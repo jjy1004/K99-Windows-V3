@@ -3,6 +3,7 @@
 @import 'tailwindcss';
 @import 'tw-animate-css';
 @import './legibility.css';
+@import './components/comparison-layout.css';
 @import './design-hierarchy.css';
 @plugin "@tailwindcss/typography";
 

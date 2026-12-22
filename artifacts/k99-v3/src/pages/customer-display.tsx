@@ -5,6 +5,8 @@ import { CUSTOMER_LIFECYCLE_CHANNEL, CUSTOMER_WINDOW_TITLE, placeCustomerWindowN
 import { monitorVideo } from "@/lib/customer-monitor";
 import { applyMonitorVideoAudio, monitorEmbedSource, monitorVideoAudio } from "@/lib/monitor-video-audio";
 import { CustomerPriceGuide } from "@/components/customer-price-guide";
+import { LuxuryPricingPanel } from "@/components/luxury-pricing-panel";
+import { isCustomExternalPricingUrl } from "@/lib/luxury-pricing";
 import { safeHttps } from "@/lib/k99";
 
 /** 고객 전용 창. 업무 API를 조회하지 않고 BroadcastChannel로 받은 공개용 데이터만 표시한다. */
@@ -253,12 +255,20 @@ export default function CustomerDisplay() {
         </section>
       ) : p?.mode === "program" ? (
         <section className="flex-1 min-h-0 flex flex-col p-2 gap-1.5" data-testid="customer-program">
-          <div className="flex items-center justify-between gap-2 px-1 shrink-0">
-            <h1 className="text-xl font-bold tracking-tight">{p.program?.title ?? "K99 명품 세탁비 프로그램"}</h1>
-            <span className="text-xs opacity-70">고객 안내용 큰 화면</span>
-          </div>
-          {programUrl ? <iframe src={programUrl} title={p.program?.title ?? "K99 명품 세탁비 프로그램"} className="flex-1 min-h-0 w-full h-full border-0 bg-white rounded-xl" sandbox="allow-scripts allow-forms allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads" referrerPolicy="no-referrer" data-testid="customer-program-frame" />
-            : <Center title="계산기 주소를 확인해 주세요" sub="기존 매장설정에 등록된 HTTPS 주소만 고객창에 표시합니다." />}
+          {!isCustomExternalPricingUrl(p.program?.url) && p.luxuryPricing ? (
+            <div className="flex-1 min-h-0 rounded-xl overflow-hidden bg-white shadow-inner">
+              <LuxuryPricingPanel mode="customer" state={p.luxuryPricing} storeName={p.storeName} />
+            </div>
+          ) : (
+            <>
+              <div className="flex items-center justify-between gap-2 px-1 shrink-0">
+                <h1 className="text-xl font-bold tracking-tight">{p.program?.title ?? "K99 명품 세탁비 프로그램"}</h1>
+                <span className="text-xs opacity-70">고객 안내용 큰 화면</span>
+              </div>
+              {programUrl ? <iframe src={programUrl} title={p.program?.title ?? "K99 명품 세탁비 프로그램"} className="flex-1 min-h-0 w-full h-full border-0 bg-white rounded-xl" sandbox="allow-scripts allow-forms allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads" referrerPolicy="no-referrer" data-testid="customer-program-frame" />
+                : <Center title="계산기 주소를 확인해 주세요" sub="기존 매장설정에 등록된 HTTPS 주소만 고객창에 표시합니다." />}
+            </>
+          )}
         </section>
       ) : video && kind ? (
         <div className="flex-1 min-h-0 flex flex-col p-3 gap-2">

@@ -13,21 +13,21 @@ export const OWNER_WINDOW_MARGIN = 16;
 export const OWNER_PRICING_POPUP_NAME = "k99-owner-pricing";
 
 export const OWNER_WINDOW_PRESETS: Record<OwnerWindowPresetKey, { label: string; width: number; height: number }> = {
-  compact: { label: "작게", width: 460, height: 640 },
-  medium: { label: "보통", width: 560, height: 760 },
-  large: { label: "크게", width: 720, height: 840 },
+  compact: { label: "작게", width: 540, height: 640 },
+  medium: { label: "보통", width: 820, height: 700 },
+  large: { label: "크게", width: 1020, height: 780 },
 };
 
 /**
  * 주 모니터(점주 화면) 뷰포트 크기에 맞춰 접수 입력란을 과도하게 가리지 않으면서
- * 클릭·선택·계산하기 편한 적정 크기와 초기 위치(오른쪽 여백 우선)를 계산한다.
+ * 자동 산정과 예상 견적을 한 창에 함께 보기 편한 적정 크기와 초기 위치(오른쪽 여백 우선)를 계산한다.
  */
 export function computeInitialOwnerWindowRect(viewportWidth: number, viewportHeight: number): OwnerWindowRect {
   const vw = Number.isFinite(viewportWidth) && viewportWidth > 0 ? viewportWidth : 1280;
   const vh = Number.isFinite(viewportHeight) && viewportHeight > 0 ? viewportHeight : 800;
 
-  const targetWidth = Math.round(Math.min(600, Math.max(440, vw * 0.38)));
-  const targetHeight = Math.round(Math.min(780, Math.max(520, vh * 0.82)));
+  const targetWidth = Math.round(Math.min(600, Math.max(480, vw * 0.42)));
+  const targetHeight = Math.round(Math.min(760, Math.max(540, vh * 0.82)));
 
   const width = Math.min(targetWidth, Math.max(OWNER_WINDOW_MIN_WIDTH, vw - OWNER_WINDOW_MARGIN * 2));
   const height = Math.min(targetHeight, Math.max(OWNER_WINDOW_MIN_HEIGHT, vh - OWNER_WINDOW_MARGIN * 2 - 48));

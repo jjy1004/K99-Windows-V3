@@ -125,7 +125,24 @@
       background:hsl(var(--sec, var(--dh-green))) !important; color:hsl(44 60% 97%) !important; border:2px solid hsl(var(--dh-ink)) !important;
     }
     .k99-intake .ki-big-primary { box-shadow:0 3px 0 hsl(var(--dh-ink)); font-size:21px !important; }
-    .k99-intake .sector .chip:hover:not(:disabled), .k99-intake .sector .act-btn:not(.primary):hover:not(:disabled) { background:hsl(var(--sec) / .1) !important; }
+    .k99-intake .sector .chip:hover:not(:disabled):not([data-testid="button-customer-intake-lookup"]), .k99-intake .sector .act-btn:not(.primary):hover:not(:disabled) { background:hsl(var(--sec) / .1) !important; }
+    /* [고객 접수 조회] 버튼: design-hierarchy.css 최우선 명시도로 기본·hover·focus·active 색상 무변경 고정 */
+    .k99-intake .sector button.chip[data-testid="button-customer-intake-lookup"],
+    .k99-intake .sector button.chip[data-testid="button-customer-intake-lookup"]:hover,
+    .k99-intake .sector button.chip[data-testid="button-customer-intake-lookup"]:focus,
+    .k99-intake .sector button.chip[data-testid="button-customer-intake-lookup"]:focus-visible,
+    .k99-intake .sector button.chip[data-testid="button-customer-intake-lookup"]:active {
+      background:#ffffff !important;
+      background-color:#ffffff !important;
+      color:#0f172a !important;
+      border:2px solid #1e40af !important;
+      filter:none !important;
+      opacity:1 !important;
+    }
+    .k99-intake .sector button.chip[data-testid="button-customer-intake-lookup"] :is(svg,.lucide,span) {
+      color:#0f172a !important;
+      stroke:currentColor !important;
+    }
     /* 촬영: 가운데 문서 흐름 그대로, 녹색 채움으로 주요 행동 표시 */
     .k99-intake [data-testid="button-capture"] {
       background:hsl(var(--dh-green)) !important; color:hsl(44 60% 97%) !important; border:3px solid hsl(var(--dh-ink)) !important;
@@ -162,13 +179,52 @@
     }
     .k99-intake .ki-btn-received-blue:hover:not(:disabled) { background:#1E40AF !important; }
     .k99-intake .ki-btn-received-blue:focus-visible { outline:3px solid #1E3A8A !important; outline-offset:2px; }
-    .k99-intake .ki-btn-tag-red {
+    .k99-intake .sector .ki-big.ki-btn-tag-red,
+    .k99-intake .ki-big.ki-btn-tag-red,
+    .k99-intake [data-testid="button-tag-preview"],
+    .k99-intake [data-testid="button-number-tag"],
+    [role="dialog"] [data-testid="button-print-single-tag"],
+    [role="dialog"] [data-testid="button-print-single-tag"]:disabled {
       background:#DC2626 !important; color:#FFFFFF !important; border:3px solid #7F1D1D !important;
+      opacity:1 !important; filter:none !important;
+    }
+    .k99-intake .sector .ki-big.ki-btn-tag-red,
+    .k99-intake .ki-big.ki-btn-tag-red {
       min-height:66px !important; font-size:21px !important; font-weight:900 !important;
       box-shadow:0 4px 0 #7F1D1D;
     }
-    .k99-intake .ki-btn-tag-red:hover:not(:disabled) { background:#B91C1C !important; }
-    .k99-intake .ki-btn-tag-red:focus-visible { outline:3px solid #7F1D1D !important; outline-offset:2px; }
+    .k99-intake .sector .ki-big.ki-btn-tag-red:hover,
+    .k99-intake .sector .ki-big.ki-btn-tag-red:active,
+    .k99-intake [data-testid="button-tag-preview"]:hover,
+    .k99-intake [data-testid="button-tag-preview"]:active,
+    .k99-intake [data-testid="button-number-tag"]:hover,
+    .k99-intake [data-testid="button-number-tag"]:active,
+    [role="dialog"] [data-testid="button-print-single-tag"]:hover,
+    [role="dialog"] [data-testid="button-print-single-tag"]:active {
+      background:#B91C1C !important; color:#FFFFFF !important; border-color:#7F1D1D !important;
+      opacity:1 !important; filter:none !important;
+    }
+    .k99-intake .sector .ki-big.ki-btn-tag-red:focus,
+    .k99-intake .sector .ki-big.ki-btn-tag-red:focus-visible,
+    .k99-intake .sector .ki-big.ki-btn-tag-red:disabled,
+    .k99-intake [data-testid="button-tag-preview"]:focus,
+    .k99-intake [data-testid="button-tag-preview"]:focus-visible,
+    .k99-intake [data-testid="button-tag-preview"]:disabled,
+    .k99-intake [data-testid="button-number-tag"]:focus,
+    .k99-intake [data-testid="button-number-tag"]:focus-visible,
+    .k99-intake [data-testid="button-number-tag"]:disabled,
+    [role="dialog"] [data-testid="button-print-single-tag"]:focus,
+    [role="dialog"] [data-testid="button-print-single-tag"]:focus-visible {
+      background:#DC2626 !important; color:#FFFFFF !important; border-color:#7F1D1D !important;
+      outline:3px solid #7F1D1D !important; outline-offset:2px;
+      opacity:1 !important; filter:none !important;
+    }
+    .k99-intake .sector .ki-big.ki-btn-tag-red :is(svg,.lucide,span),
+    .k99-intake [data-testid="button-tag-preview"] :is(svg,.lucide,span),
+    .k99-intake [data-testid="button-number-tag"] :is(svg,.lucide,span),
+    [role="dialog"] [data-testid="button-print-single-tag"] :is(svg,.lucide,span) {
+      color:#FFFFFF !important; stroke:currentColor !important;
+    }
 
     /* 공통 화면(접수 외) 버튼 위계 — 메인 영역·일반 모달만, 보호 창 제외 */
     main :is(.chip[data-on="true"], .kg-act-primary, .kg-act-blue) { border-color:hsl(var(--dh-ink)) !important; }

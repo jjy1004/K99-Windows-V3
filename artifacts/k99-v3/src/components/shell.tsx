@@ -12,7 +12,8 @@ import { AutoTagDelivery } from "@/components/auto-tag-delivery";
 import { VideoLibraryButton } from "@/components/video-library-button";
 import { LaundryDiaryButton } from "@/components/laundry-diary-button";
 import { DEFAULT_PRICING_URL, prescriptionLink, pricingLink } from "@/lib/ecosystem-links";
-import { closeCustomerProgram, openCustomerProgram } from "@/lib/customer-display";
+import { closeCustomerProgram, openCustomerProgram, syncCustomerProgramPricing } from "@/lib/customer-display";
+import { createInitialLuxuryPricingState, type LuxuryPricingState } from "@/lib/luxury-pricing";
 import { SocialShortcuts } from "@/components/social-shortcuts";
 import { ContactVcfButton } from "@/components/contact-vcf-button";
 import { LocalUpdateButton } from "@/components/local-update-button";
@@ -28,7 +29,13 @@ export function Shell({ children }: { children: ReactNode }) {
   const s = data?.settings;
   const saveSettings = useSaveSettings(), queryClient = useQueryClient();
   const pricingSaveLock = useRef(false);
-  const [ownerPricing, setOwnerPricing] = useState<{ url: string; title: string; focusSeq: number; customerOpened: boolean } | null>(null);
+  const [ownerPricing, setOwnerPricing] = useState<{
+    url: string;
+    title: string;
+    focusSeq: number;
+    customerOpened: boolean;
+    pricingState: LuxuryPricingState;
+  } | null>(null);
   const [wizardBannerSeq, setWizardBannerSeq] = useState(0);
   const openSetupWizardBanner = () => {
     if (loc === "/setup-wizard") setLoc("/");
@@ -82,8 +89,15 @@ export function Shell({ children }: { children: ReactNode }) {
     }
     if (customerDisplay) {
       // 1) 고객 측 보조 모니터에는 큰 화면으로 표시하고, 2) 점주 측(주 모니터)에는 직접 조작 가능한 적정 크기 창을 연다.
-      const customerOpened = openCustomerProgram(safe, label, s?.storeName ?? "K99");
-      setOwnerPricing((prev) => ({ url: safe, title: label, focusSeq: (prev?.focusSeq ?? 0) + 1, customerOpened }));
+      const nextPricingState = ownerPricing?.pricingState ?? createInitialLuxuryPricingState();
+      const customerOpened = openCustomerProgram(safe, label, s?.storeName ?? "K99", nextPricingState);
+      setOwnerPricing((prev) => ({
+        url: safe,
+        title: label,
+        focusSeq: (prev?.focusSeq ?? 0) + 1,
+        customerOpened,
+        pricingState: prev?.pricingState ?? nextPricingState,
+      }));
       if (!customerOpened) {
         toast({
           title: "점주 조작창을 열었습니다 (고객창 팝업 확인 필요)",
@@ -237,10 +251,16 @@ export function Shell({ children }: { children: ReactNode }) {
         <OwnerPricingWindow
           url={ownerPricing.url}
           title={ownerPricing.title}
+          storeName={s?.storeName ?? "K99"}
           focusSeq={ownerPricing.focusSeq}
           customerOpened={ownerPricing.customerOpened}
+          pricingState={ownerPricing.pricingState}
+          onChangePricing={(next) => {
+            setOwnerPricing((prev) => (prev ? { ...prev, pricingState: next } : prev));
+            syncCustomerProgramPricing(next);
+          }}
           onReopenCustomer={() => {
-            const ok = openCustomerProgram(ownerPricing.url, ownerPricing.title, s?.storeName ?? "K99");
+            const ok = openCustomerProgram(ownerPricing.url, ownerPricing.title, s?.storeName ?? "K99", ownerPricing.pricingState);
             setOwnerPricing((prev) => (prev ? { ...prev, customerOpened: ok } : prev));
             if (!ok) {
               toast({ variant: "destructive", title: "고객창을 열지 못했습니다", description: "브라우저의 팝업 허용 설정을 확인해 주세요." });

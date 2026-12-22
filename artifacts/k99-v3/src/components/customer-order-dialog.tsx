@@ -141,7 +141,7 @@ export function CustomerOrderDialog({ orderId, onClose, inspection = false, allo
     </DialogContent>
     {order && q.data && <>
       {!workflowMessage && <MessageDialog open={message} onOpenChange={setMessage} orderId={order.id} name={order.customerName} number={order.number} store={q.data.settings.storeName} phone={q.data.settings.phone} amount={order.total} recipient={order.customerPhone} />}
-      <CaptureSetupDialog order={order} open={setup} onOpenChange={setSetup} footKey={q.data.settings.footswitchKey} defaultKind="comparison" onStart={target => { setSetup(false); setStudio(target); }} />
+      <CaptureSetupDialog order={order} open={setup} onOpenChange={setSetup} footKey={q.data.settings.footswitchKey} selectedItemId={order.items[0]?.id ?? null} defaultKind="comparison" onStart={target => { setSetup(false); setStudio(target); }} />
       {studio && <CaptureStudio order={order} initial={studio} footKey={q.data.settings.footswitchKey} open onClose={() => setStudio(null)} />}
     </>}
   </Dialog>;

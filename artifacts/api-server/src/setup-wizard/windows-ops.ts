@@ -167,7 +167,7 @@ export function ensureStandardFolders(options: {
   const configured = (options.configuredArchiveRoot ?? readState().settings.archiveRoot ?? "").trim();
 
   if (!isLocalWindowsContext(options.ctx)) {
-    const previewRoot = configured || "D:\\K99과천매장";
+    const previewRoot = configured || "D:\\K99";
     return {
       state: "local_required",
       driveFallbackUsed: false,
@@ -192,28 +192,22 @@ export function ensureStandardFolders(options: {
   let driveFallbackUsed = false;
 
   if (!resolvedRoot) {
-    const existingRoot = ["D:\\K99과천매장", "D:\\K99", "C:\\K99과천매장", "C:\\K99"].find((candidate) =>
-      fsApi.existsSync(candidate),
-    );
-    if (existingRoot) {
-      resolvedRoot = existingRoot;
-    } else {
-      const hasD = checkDrive("D:\\");
-      resolvedRoot = hasD ? "D:\\K99과천매장" : "C:\\K99과천매장";
-      driveFallbackUsed = !hasD;
-    }
+    const hasD = checkDrive("D:\\");
+    resolvedRoot = hasD ? "D:\\K99" : "C:\\K99";
+    driveFallbackUsed = !hasD;
   } else {
     const driveMatch = /^([A-Za-z]):[\\/]/.exec(resolvedRoot);
     if (driveMatch) {
       const driveLetter = driveMatch[1]!.toUpperCase();
       const driveRoot = `${driveLetter}:\\`;
       if (driveLetter !== "C" && !checkDrive(driveRoot)) {
-        resolvedRoot = `C:${resolvedRoot.slice(2)}`;
+        // 선택 드라이브가 없으면 C:\K99로 안전 폴백(지점명·변형 폴더 신규 생성 금지)
+        resolvedRoot = "C:\\K99";
         driveFallbackUsed = true;
       }
     } else {
       const hasD = checkDrive("D:\\");
-      resolvedRoot = hasD ? "D:\\K99과천매장" : "C:\\K99과천매장";
+      resolvedRoot = hasD ? "D:\\K99" : "C:\\K99";
       driveFallbackUsed = !hasD;
     }
   }
@@ -225,13 +219,6 @@ export function ensureStandardFolders(options: {
   };
 
   const createInRoot = (root: string) => {
-    // 실제 디스크(기본 fs) 실행 시 중복/구버전 폴더가 감지된 꼬임 매장에 한해 안전 백업 후 표준 복구(정상 매장은 0건 무수정)
-    if (!options.fsApi && fs.existsSync(root)) {
-      const health = inspectStoreFolderHealth(root);
-      if (!health.isHealthy && (health.duplicateLegacyFolders.length > 0 || health.misplacedGuideVideosInPromo.length > 0)) {
-        reconcileStoreFolders(root, { dryRun: false });
-      }
-    }
     const list: StandardFolderItemResult[] = [];
     let failed = 0;
     for (const spec of STANDARD_FOLDER_SPECS) {
@@ -244,7 +231,7 @@ export function ensureStandardFolders(options: {
         if (fsApi.existsSync(fullPath)) {
           list.push({ ...spec, fullPath, status: "existed" });
         } else if (existingAlias) {
-          // 기존 운영 폴더(01_고객세탁사진, 03_데이터백업, 03_고객모니터영상 등)가 이미 존재하면 중복 생성·리네임 없이 그대로 보존한다.
+          // 기존 운영 폴더(01_고객세탁사진, 03_데이터백업, 03_고객모니터영상 등)가 이미 존재하면 리네임·이동·_정리백업_·중복 생성 0건으로 보존한다.
           list.push({
             ...spec,
             folderName: existingAlias,
@@ -267,11 +254,11 @@ export function ensureStandardFolders(options: {
   let attempt = createInRoot(resolvedRoot);
   let usedLocalAppDataFallback = false;
 
-  // C:\ 루트 쓰기 권한이 전부 또는 일부라도 제한된 PC에서는 %LOCALAPPDATA%\K99스마트접수로 2차 안전 폴백
+  // C:\ 루트 쓰기 권한이 제한된 PC에서는 %LOCALAPPDATA%\K99로 2차 안전 폴백
   if (attempt.failed > 0) {
     const localAppData = (options.localAppData ?? process.env.LOCALAPPDATA ?? "").trim();
     if (localAppData) {
-      const localRoot = path.win32.join(localAppData, "K99스마트접수");
+      const localRoot = path.win32.join(localAppData, "K99");
       const fallbackAttempt = createInRoot(localRoot);
       if (fallbackAttempt.failed < attempt.failed) {
         resolvedRoot = localRoot;

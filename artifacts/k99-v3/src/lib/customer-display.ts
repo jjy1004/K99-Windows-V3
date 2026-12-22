@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { getGetMonitorVideoLibraryQueryKey, useGetMonitorVideoLibrary, type StoreSettings, type MonitorVideoLibrary } from "@workspace/api-client-react";
 import { safeHttps, uid } from "@/lib/k99";
+import type { LuxuryPricingState } from "@/lib/luxury-pricing";
 export {
   enlargeCustomerWindow,
   openCustomerDisplayWindow,
@@ -51,6 +52,7 @@ export type DisplayPayload = {
   video?: DisplayVideo;
   waitingVideo?: DisplayVideo;
   program?: { url: string; title: string };
+  luxuryPricing?: LuxuryPricingState;
   comparison?: DisplayComparison;
 };
 export type VideoStatus = "playing" | "error" | "manual" | "embed" | "link";
@@ -63,9 +65,26 @@ export type DisplayMsg =
 export const CUSTOMER_VIDEO_REQUEST = "k99-customer-video-request";
 export type CustomerVideoRequest = { video: DisplayVideo; handled: boolean };
 export const CUSTOMER_PROGRAM_REQUEST = "k99-customer-program-request";
-export type CustomerProgramRequest = { program: { url: string; title: string }; handled: boolean; opened?: boolean };
+export type CustomerProgramRequest = {
+  program: { url: string; title: string };
+  luxuryPricing?: LuxuryPricingState;
+  handled: boolean;
+  opened?: boolean;
+};
+export const CUSTOMER_PROGRAM_UPDATE_REQUEST = "k99-customer-program-update-request";
+export type CustomerProgramUpdateRequest = {
+  luxuryPricing: LuxuryPricingState;
+  handled: boolean;
+};
 export const CUSTOMER_PROGRAM_CLOSE_REQUEST = "k99-customer-program-close-request";
-let standaloneDisplay: { window: Window; channel: BroadcastChannel; storeName?: string; mode?: DisplayPayload["mode"] } | null = null;
+let standaloneDisplay: {
+  window: Window;
+  channel: BroadcastChannel;
+  storeName?: string;
+  mode?: DisplayPayload["mode"];
+  program?: { url: string; title: string };
+  luxuryPricing?: LuxuryPricingState;
+} | null = null;
 let displaySeqCounter = 0;
 
 /** 고객 전용 창에 표시할 세탁 전후 비교 사진 경로를 로컬 /api/photos/:id 로만 제한한다. */
@@ -134,25 +153,73 @@ export function openCustomerComparison(
 }
 
 /** 등록된 명품 계산기만 고객창(보조 모니터 큰 화면)에 표시하며, 포커스는 점주 창에 유지한다. */
-export function openCustomerProgram(url: string, title: string, storeName: string): boolean {
+export function openCustomerProgram(
+  url: string,
+  title: string,
+  storeName: string,
+  luxuryPricing?: LuxuryPricingState,
+): boolean {
   const safe = safeHttps(url);
   if (!safe || typeof BroadcastChannel === "undefined") return false;
-  const request: CustomerProgramRequest = { program: { url: safe, title }, handled: false };
+  const request: CustomerProgramRequest = { program: { url: safe, title }, luxuryPricing, handled: false };
   window.dispatchEvent(new CustomEvent(CUSTOMER_PROGRAM_REQUEST, { detail: request }));
   if (request.handled) {
     try { window.focus(); } catch { /* ignore */ }
     return request.opened !== false;
   }
+
+  const buildPayload = (
+    targetStore: string,
+    targetProgram: { url: string; title: string },
+    targetPricing?: LuxuryPricingState,
+  ): DisplayPayload => ({
+    ts: Date.now(),
+    seq: ++displaySeqCounter,
+    storeName: targetStore,
+    mode: "program",
+    program: targetProgram,
+    luxuryPricing: targetPricing,
+    items: [],
+    general: 0,
+    premium: 0,
+    total: 0,
+  });
+
+  if (standaloneDisplay && !standaloneDisplay.window.closed) {
+    const existing = standaloneDisplay;
+    existing.storeName = storeName;
+    existing.mode = "program";
+    existing.program = request.program;
+    existing.luxuryPricing = luxuryPricing;
+    existing.channel.onmessage = (e: MessageEvent<DisplayMsg>) => {
+      if (e.data?.type === "hello" && existing.mode === "program" && existing.program) {
+        existing.channel.postMessage({
+          type: "state",
+          payload: buildPayload(existing.storeName ?? storeName, existing.program, existing.luxuryPricing),
+        } satisfies DisplayMsg);
+      }
+    };
+    existing.channel.postMessage({
+      type: "state",
+      payload: buildPayload(storeName, request.program, luxuryPricing),
+    } satisfies DisplayMsg);
+    try { window.focus(); } catch { /* ignore */ }
+    return true;
+  }
+
   const name = `${DISPLAY_CHANNEL}-${uid()}`, channel = new BroadcastChannel(name);
   const target = openCustomerDisplayWindow(displayUrl(name));
   if (!target) { channel.close(); return false; }
   standaloneDisplay?.channel.close();
-  standaloneDisplay = { window: target, channel, storeName, mode: "program" };
-  let seq = 0;
-  const send = () => channel.postMessage({ type: "state", payload: {
-    ts: Date.now(), seq: ++seq, storeName, mode: "program", program: request.program,
-    items: [], general: 0, premium: 0, total: 0,
-  } } satisfies DisplayMsg);
+  const entry = { window: target, channel, storeName, mode: "program" as const, program: request.program, luxuryPricing };
+  standaloneDisplay = entry;
+  const send = () => {
+    if (entry.mode !== "program" || !entry.program) return;
+    channel.postMessage({
+      type: "state",
+      payload: buildPayload(entry.storeName ?? storeName, entry.program, entry.luxuryPricing),
+    } satisfies DisplayMsg);
+  };
   channel.onmessage = (e: MessageEvent<DisplayMsg>) => { if (e.data?.type === "hello") send(); };
   send();
   // 고객창을 보조 모니터에 연 직후 점주 측 조작 포커스가 빼앗기지 않도록 주 창 포커스 복원
@@ -160,17 +227,46 @@ export function openCustomerProgram(url: string, title: string, storeName: strin
   return true;
 }
 
-/** 점주 조작창 닫기 시 고객창의 프로그램 표시도 안전하게 이전 화면(대기/가격 안내)으로 복귀한다. */
-export function closeCustomerProgram(): void {
-  window.dispatchEvent(new CustomEvent(CUSTOMER_PROGRAM_CLOSE_REQUEST));
-  if (standaloneDisplay && standaloneDisplay.mode === "program") {
-    standaloneDisplay.mode = "idle";
+/** 점주 조작창에서 명품 세탁비 품목·구입 가격 등이 바뀔 때마다 고객창으로 즉시 미러링 발행한다. */
+export function syncCustomerProgramPricing(luxuryPricing: LuxuryPricingState): void {
+  const request: CustomerProgramUpdateRequest = { luxuryPricing, handled: false };
+  window.dispatchEvent(new CustomEvent(CUSTOMER_PROGRAM_UPDATE_REQUEST, { detail: request }));
+  if (request.handled) return;
+  if (standaloneDisplay && !standaloneDisplay.window.closed && standaloneDisplay.mode === "program" && standaloneDisplay.program) {
+    standaloneDisplay.luxuryPricing = luxuryPricing;
     try {
       standaloneDisplay.channel.postMessage({
         type: "state",
         payload: {
           ts: Date.now(),
-          seq: Date.now(),
+          seq: ++displaySeqCounter,
+          storeName: standaloneDisplay.storeName ?? "K99",
+          mode: "program",
+          program: standaloneDisplay.program,
+          luxuryPricing,
+          items: [],
+          general: 0,
+          premium: 0,
+          total: 0,
+        },
+      } satisfies DisplayMsg);
+    } catch { /* ignore */ }
+  }
+}
+
+/** 점주 조작창 닫기 시 고객창의 프로그램 표시도 안전하게 이전 화면(대기/가격 안내)으로 복귀한다. */
+export function closeCustomerProgram(): void {
+  window.dispatchEvent(new CustomEvent(CUSTOMER_PROGRAM_CLOSE_REQUEST));
+  if (standaloneDisplay && standaloneDisplay.mode === "program") {
+    standaloneDisplay.mode = "idle";
+    standaloneDisplay.program = undefined;
+    standaloneDisplay.luxuryPricing = undefined;
+    try {
+      standaloneDisplay.channel.postMessage({
+        type: "state",
+        payload: {
+          ts: Date.now(),
+          seq: ++displaySeqCounter,
           storeName: standaloneDisplay.storeName ?? "K99",
           mode: "idle",
           items: [],
