@@ -64,21 +64,20 @@
       font-size: 13px !important;
     }
 
-    /* ─── 1단계: 기본 문구 입력창 4~5줄 가시 높이(약 144px) 고정 ─── */
+    /* ─── 1단계: 기본 문구 입력창 및 글자 편집 입력창 높이 ─── */
     .k99-comparison-dialog textarea[data-testid="input-comparison-message"] {
-      height: 144px !important;
-      min-height: 132px !important;
-      max-height: 156px !important;
-      padding: 8px 10px !important;
-      font-size: 13.5px !important;
-      line-height: 1.45 !important;
+      height: 112px !important;
+      min-height: 96px !important;
+      max-height: 132px !important;
+      padding: 6px 8px !important;
+      font-size: 13px !important;
+      line-height: 1.4 !important;
     }
     .k99-comparison-dialog textarea[data-testid="input-mark-text"] {
-      height: auto !important;
-      min-height: 54px !important;
-      padding: 6px 10px !important;
-      font-size: 14.5px !important;
-      line-height: 1.35 !important;
+      min-height: 72px !important;
+      padding: 6px 8px !important;
+      font-size: 14px !important;
+      line-height: 1.4 !important;
     }
 
     /* ─── 2단계: 영역별 선택자 분리 및 안전 배율 확대 ─── */
@@ -107,24 +106,24 @@
       height: 24px !important;
     }
 
-    /* (B) 하단 도구 모음 ('원·타원'~'삭제' + 카드 컬럼 폭에 맞춘 진한 빨강 [전후 사진 저장], 1280px 1줄 유지) */
-    .k99-comparison-dialog [data-testid="comparison-mark-toolbar"] .chip:not([data-testid="button-font-decrease"]):not([data-testid="button-font-increase"]) {
-      min-height: 46px !important;
-      padding: 6px 8px !important;
-      font-size: 14px !important;
+    /* (B) 우측 하단 [도구 모음 및 안내문 편집] 버튼 규격 */
+    .k99-comparison-dialog [data-testid="comparison-mark-toolbar"] .chip:not([data-testid="button-font-decrease"]):not([data-testid="button-font-increase"]):not([data-testid^="button-font-family-"]):not([data-testid="button-template-luxury-padding"]):not([data-testid="button-apply-default-message"]) {
+      min-height: 36px !important;
+      padding: 4px 8px !important;
+      font-size: 13px !important;
       line-height: 1.2 !important;
       white-space: nowrap !important;
     }
     .k99-comparison-dialog [data-testid="comparison-mark-toolbar"] .chip:not([data-testid="button-font-decrease"]):not([data-testid="button-font-increase"]) > .lucide {
-      width: 19px !important;
-      height: 19px !important;
+      width: 16px !important;
+      height: 16px !important;
     }
     .k99-comparison-dialog [data-testid="button-comparison-save"] {
-      min-height: 46px !important;
-      min-width: 188px !important;
-      width: 196px !important;
-      padding: 6px 14px !important;
-      font-size: 15.5px !important;
+      flex: 1 1 auto !important;
+      min-height: 54px !important;
+      padding: 8px 18px !important;
+      font-size: 18px !important;
+      font-weight: 900 !important;
       line-height: 1.2 !important;
       white-space: nowrap !important;
       background: #dc2626 !important;
@@ -133,10 +132,13 @@
     }
     .k99-comparison-dialog [data-testid="button-comparison-save"]:hover:not(:disabled) {
       background: #b91c1c !important;
+      color: #ffffff !important;
     }
     .k99-comparison-dialog [data-testid="button-comparison-save"] > .lucide {
-      width: 21px !important;
-      height: 21px !important;
+      width: 22px !important;
+      height: 22px !important;
+      color: #ffffff !important;
+      stroke: currentColor !important;
     }
     .k99-comparison-dialog [data-testid^="button-color-"] {
       min-width: 26px !important;
@@ -148,16 +150,16 @@
     /* 글자 크기 －/＋ 별도 선택자 보호 */
     .k99-comparison-dialog [data-testid="button-font-decrease"],
     .k99-comparison-dialog [data-testid="button-font-increase"] {
-      min-width: 42px !important;
-      width: 42px !important;
-      min-height: 42px !important;
-      height: 42px !important;
+      min-width: 34px !important;
+      width: 34px !important;
+      min-height: 34px !important;
+      height: 34px !important;
       padding: 0 !important;
     }
     .k99-comparison-dialog [data-testid="button-font-decrease"] > .lucide,
     .k99-comparison-dialog [data-testid="button-font-increase"] > .lucide {
-      width: 20px !important;
-      height: 20px !important;
+      width: 17px !important;
+      height: 17px !important;
     }
 
     /* (C) 우측 1/5 썸네일 기둥: 0장 제거 후 배지·해제·전체 체크박스 1줄 정렬 + 시인성 확대 */
@@ -234,7 +236,21 @@
       height: 22px !important;
     }
 
-    /* ─── 2:1 본문 및 4:1 동일 높이 체인 (우측 썸네일 minmax(170px, 1fr)) ─── */
+    /* ─── 구역 시인성 분리: 각진 흰색 [안내 문구 전송] vs 파란 테두리·#eef2f7 바탕 [편집+도구] 그룹 ─── */
+    .k99-comparison-dialog .k99-comparison-send-box {
+      border-radius: 0 !important;
+      border: 2.5px solid #1e293b !important;
+      background: #ffffff !important;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08);
+    }
+    .k99-comparison-dialog .k99-comparison-work-group {
+      border-radius: 8px !important;
+      border: 2.5px solid #1d4ed8 !important;
+      background: #eef2f7 !important;
+      box-shadow: 0 2px 8px rgba(29, 78, 216, 0.1);
+    }
+
+    /* ─── 2:1 본문 및 4:1 동일 높이 체인 (우측 썸네일 minmax(188px, 1fr)) ─── */
     .k99-comparison-dialog .k99-comparison-body {
       flex: 1 1 0%;
       min-height: 0;

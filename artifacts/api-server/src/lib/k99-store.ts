@@ -323,7 +323,8 @@ export function updateOrder(id: string, update: Partial<Pick<Order, "customerId"
       if (order.photos.some(p => !update.items!.some(i => i.id === p.itemId))) throw fail("사진이 연결된 품목은 삭제할 수 없습니다.", 409);
       const newSubtotal = validateItems(update.items);
       const previousSubtotal = order.items.reduce((sum, item) => sum + item.price * item.quantity, 0);
-      recalculate ||= previousStatus === "draft" || newSubtotal !== previousSubtotal;
+      const expectedCurrentTotal = Math.max(0, previousSubtotal - (order.discountAmount ?? 0));
+      recalculate ||= previousStatus === "draft" || newSubtotal !== previousSubtotal || order.total !== expectedCurrentTotal;
       order.items = update.items.map(item => ({
         ...order.items.find(previous => previous.id === item.id), ...item,
         amountClass: item.amountClass ?? order.items.find(previous => previous.id === item.id)?.amountClass ?? "general",

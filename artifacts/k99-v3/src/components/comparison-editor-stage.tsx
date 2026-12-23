@@ -5,11 +5,15 @@ import {
   CH,
   CW,
   DEFAULT_PHOTO_TRANSFORM,
+  TEXT_BOX_PAD,
   clampPhotoTransform,
+  clampTextFontSize,
   computePhotoGeometry,
   editorPanels,
+  measureAllTextMarkBounds,
   renderComparisonEditor,
   snapRotationDeg,
+  type Box,
   type EditorRenderInput,
   type PhotoTransform,
 } from "@/lib/comparison-editor-render";
@@ -25,8 +29,8 @@ type ActiveDrag =
   | { kind: "photo-rotate"; side: "before" | "after"; cx: number; cy: number; startAngle: number; orig: PhotoTransform };
 
 const HANDLE_PX = 18;
-/** 글자 마크 선택 네모·핸들은 면적 약 1/10 수준(6x6)으로 축소해 입력 텍스트를 덮지 않는다. */
-const TEXT_HANDLE_PX = 6;
+/** 글자 마크 선택 네모·핸들은 텍스트를 가리지 않으면서 마우스로 쉽게 잡을 수 있는 크기(10x10)로 유지한다. */
+const TEXT_HANDLE_PX = 10;
 
 export function ComparisonEditorStage({
   input,
@@ -39,6 +43,7 @@ export function ComparisonEditorStage({
   onSlotSelect,
   onSplit,
   onTransformChange,
+  hideOverlays = false,
 }: {
   input: EditorRenderInput;
   selectedId: string | null;
@@ -50,6 +55,7 @@ export function ComparisonEditorStage({
   onSlotSelect?: (side: "before" | "after") => void;
   onSplit?: (ratio: number) => void;
   onTransformChange?: (side: "before" | "after", next: PhotoTransform) => void;
+  hideOverlays?: boolean;
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -57,6 +63,7 @@ export function ComparisonEditorStage({
   const activeDrag = useRef<ActiveDrag | null>(null);
   const [rotatingDeg, setRotatingDeg] = useState<number | null>(null);
   const [boxSize, setBoxSize] = useState<{ w: number; h: number }>({ w: 0, h: 0 });
+  const [textBounds, setTextBounds] = useState<Record<string, Box>>({});
   const panels = editorPanels(input);
   const splitX = panels.before && panels.after ? (panels.before.x + panels.before.w + panels.after.x) / 2 : null;
   const overflowRef = useRef(onOverflow);
@@ -90,7 +97,10 @@ export function ComparisonEditorStage({
     if (!ctx) return;
     let active = true;
     const draw = () => {
-      if (active) overflowRef.current(renderComparisonEditor(ctx, input));
+      if (!active) return;
+      overflowRef.current(renderComparisonEditor(ctx, input));
+      const measured = measureAllTextMarkBounds(ctx, input);
+      setTextBounds(prev => (JSON.stringify(prev) === JSON.stringify(measured) ? prev : measured));
     };
     draw();
     void document.fonts?.ready.then(draw);
@@ -168,7 +178,18 @@ export function ComparisonEditorStage({
     const p = toCanvasPt(e);
     onSelect(m.id);
     onBegin();
-    activeDrag.current = { kind: "mark", id: m.id, mode, sx: p.nx, sy: p.ny, orig: m };
+    let orig = m;
+    if (m.kind === "text" && mode !== "move") {
+      const tb = textBounds[m.id];
+      if (tb) {
+        orig = {
+          ...m,
+          w: Math.max(m.w, (tb.w - TEXT_BOX_PAD * 2) / CW),
+          h: Math.max(m.h, (tb.h - TEXT_BOX_PAD * 2) / CH),
+        };
+      }
+    }
+    activeDrag.current = { kind: "mark", id: m.id, mode, sx: p.nx, sy: p.ny, orig };
     captureOnSvg(e.pointerId);
   };
 
@@ -223,6 +244,10 @@ export function ComparisonEditorStage({
       const dx = p.nx - d.sx;
       const dy = p.ny - d.sy;
       const n = dragComparisonMark(d.orig, d.mode, dx, dy);
+      if (d.orig.kind === "text" && d.mode !== "move" && d.orig.h > 0.01) {
+        const scaleRatio = n.h / d.orig.h;
+        n.fontSize = clampTextFontSize(d.orig.fontSize * scaleRatio);
+      }
       onLive(input.marks.map(m => m.id === n.id ? n : m));
     }
   };
@@ -288,7 +313,7 @@ export function ComparisonEditorStage({
         })}
 
         {/* 2) 선택된 패널 외곽 강조선 */}
-        {!sel && activeSlot && activePanel && (
+        {!hideOverlays && !sel && activeSlot && activePanel && (
           <rect
             x={activePanel.x + 2}
             y={activePanel.y + 2}
@@ -302,8 +327,8 @@ export function ComparisonEditorStage({
           />
         )}
 
-        {/* 3) 중앙 분할선 드래그 핸들 */}
-        {splitX !== null && onSplit && (
+        {/* 3) 중앙 분할선 드래그 핸들 (저장/내보내기 중에는 숨겨 파란 가이드선 미노출 보장) */}
+        {!hideOverlays && splitX !== null && onSplit && (
           <g data-handle="split-divider" style={{ cursor: "col-resize" }} onPointerDown={startSplitDrag}>
             <rect x={splitX - 16 * scale} y={64} width={32 * scale} height={740} fill="transparent" />
             <rect x={splitX - 4 * scale} y={370} width={8 * scale} height={100} rx={4 * scale} fill="#2563eb" pointerEvents="none" />
@@ -311,7 +336,7 @@ export function ComparisonEditorStage({
         )}
 
         {/* 4) PPT/캔바 방식 사진 직접 조작 오버레이 (모서리 비율 확대/축소 + 상단 중앙 자유 회전) */}
-        {activeGeom && activeSlot && (
+        {!hideOverlays && activeGeom && activeSlot && (
           <g data-testid="photo-direct-controls">
             {/* 회전된 사진 바운딩 박스 */}
             <polygon
@@ -414,41 +439,57 @@ export function ComparisonEditorStage({
           </g>
         )}
 
-        {/* 5) 도형 및 글자 마크 본체 드래그 영역 (각 마크 최상위 배치) */}
-        {input.marks.map(m => (
-          <rect
-            key={m.id}
-            data-handle="mark-move"
-            data-mark-id={m.id}
-            x={m.x * CW - 6}
-            y={m.y * CH - 6}
-            width={m.w * CW + 12}
-            height={m.h * CH + 12}
-            fill="transparent"
-            style={{ cursor: "move" }}
-            onPointerDown={e => startMarkDrag(m, "move", e)}
-          />
-        ))}
+        {/* 5) 도형 및 글자 마크 본체 드래그 영역 (글자는 실제 줄바꿈·부분 확대가 반영된 전체 문단 바운딩 박스로 히트 판정) */}
+        {input.marks.map(m => {
+          const tb = m.kind === "text" ? textBounds[m.id] : undefined;
+          const hx = tb ? tb.x : m.x * CW - 6;
+          const hy = tb ? tb.y : m.y * CH - 6;
+          const hw = tb ? tb.w : m.w * CW + 12;
+          const hh = tb ? tb.h : m.h * CH + 12;
+          return (
+            <rect
+              key={m.id}
+              data-handle="mark-move"
+              data-mark-id={m.id}
+              x={hx}
+              y={hy}
+              width={hw}
+              height={hh}
+              fill="transparent"
+              style={{ cursor: "move" }}
+              onPointerDown={e => startMarkDrag(m, "move", e)}
+            />
+          );
+        })}
 
-        {/* 6) 선택된 도형/글자 외곽선 및 리사이즈 핸들 (글자는 네모·핸들을 약 1/10 면적으로 축소해 텍스트 비침해) */}
-        {sel && (() => {
+        {/* 6) 선택된 도형/글자 외곽선 및 리사이즈 핸들 (글자는 실제 문단 전체 바운딩 박스 + 8px 패딩으로 동기화) */}
+        {!hideOverlays && sel && (() => {
           const isText = sel.kind === "text";
-          const pad = isText ? 1 : 4;
+          const tb = isText ? textBounds[sel.id] : undefined;
+          const boxX = tb ? tb.x : sel.x * CW - (isText ? 1 : 4);
+          const boxY = tb ? tb.y : sel.y * CH - (isText ? 1 : 4);
+          const boxW = tb ? tb.w : sel.w * CW + (isText ? 2 : 8);
+          const boxH = tb ? tb.h : sel.h * CH + (isText ? 2 : 8);
           const visualSize = (isText ? TEXT_HANDLE_PX : HANDLE_PX) * scale;
-          const handles = isText
-            ? comparisonHandles(sel).filter(([k]) => k === "nw" || k === "ne" || k === "sw" || k === "se")
+          const handles: [ComparisonDrag, number, number][] = isText
+            ? [
+                ["nw", boxX / CW, boxY / CH],
+                ["ne", (boxX + boxW) / CW, boxY / CH],
+                ["sw", boxX / CW, (boxY + boxH) / CH],
+                ["se", (boxX + boxW) / CW, (boxY + boxH) / CH],
+              ]
             : comparisonHandles(sel);
           return (
             <g data-testid={isText ? "selection-box-text" : "selection-box-shape"}>
               <rect
-                x={sel.x * CW - pad}
-                y={sel.y * CH - pad}
-                width={sel.w * CW + pad * 2}
-                height={sel.h * CH + pad * 2}
+                x={boxX}
+                y={boxY}
+                width={boxW}
+                height={boxH}
                 fill="none"
                 stroke="#b8862f"
-                strokeOpacity={isText ? 0.65 : 1}
-                strokeWidth={(isText ? 1 : 2) * scale}
+                strokeOpacity={isText ? 0.75 : 1}
+                strokeWidth={(isText ? 1.2 : 2) * scale}
                 strokeDasharray={isText ? `${4 * scale} ${3 * scale}` : `${8 * scale} ${6 * scale}`}
                 pointerEvents="none"
               />

@@ -8,7 +8,6 @@ import {
   RED,
   clampMark,
   fitContain,
-  layoutText,
   loadImage,
   markFont,
   type Box,
@@ -22,6 +21,24 @@ export const DEFAULT_TEXT_FONT_SIZE = 32;
 export const MIN_TEXT_FONT_SIZE = 16;
 export const MAX_TEXT_FONT_SIZE = 72;
 export const TEXT_FONT_STEP = 4;
+
+/** 캔버스 및 입력창 공용 서체 3종 */
+export type TextFontFamily = "gothic" | "myeongjo" | "script";
+
+export const TEXT_FONT_OPTIONS: { id: TextFontFamily; label: string; cssFamily: string }[] = [
+  { id: "gothic", label: "고딕", cssFamily: '"IBM Plex Sans KR", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif' },
+  { id: "myeongjo", label: "신명조", cssFamily: '"Nanum Myeongjo", "Batang", "HCR Batang", Georgia, serif' },
+  { id: "script", label: "필기체", cssFamily: '"Nanum Pen Script", "Nanum Brush Script", "Gungsuh", "Segoe Script", cursive' },
+];
+
+export function textFontCss(family: TextFontFamily = "gothic"): string {
+  return TEXT_FONT_OPTIONS.find(f => f.id === family)?.cssFamily ?? TEXT_FONT_OPTIONS[0]!.cssFamily;
+}
+
+export function editorMarkFont(size: number, family: TextFontFamily = "gothic"): string {
+  const weight = family === "script" ? "600" : "700";
+  return `${weight} ${clampTextFontSize(size)}px ${textFontCss(family)}`;
+}
 
 export function clampTextFontSize(size: number): number {
   const rounded = Math.round(size);
@@ -165,6 +182,18 @@ export function computePhotoGeometry(
   };
 }
 
+export interface TextColorSpan {
+  start: number;
+  end: number;
+  color: ComparisonMark["color"];
+}
+
+export interface TextSizeSpan {
+  start: number;
+  end: number;
+  fontSize: number;
+}
+
 export interface EditorRenderInput {
   before: HTMLImageElement | null;
   after: HTMLImageElement | null;
@@ -174,6 +203,12 @@ export interface EditorRenderInput {
   splitRatio?: number;
   beforeTransform?: PhotoTransform;
   afterTransform?: PhotoTransform;
+  fontFamily?: TextFontFamily;
+  markFonts?: Record<string, TextFontFamily>;
+  markColorSpans?: Record<string, TextColorSpan[]>;
+  markSizeSpans?: Record<string, TextSizeSpan[]>;
+  showBeforeBadge?: boolean;
+  showAfterBadge?: boolean;
 }
 
 /**
@@ -209,6 +244,7 @@ function drawPanel(
   b: Box,
   after: boolean,
   transform: PhotoTransform,
+  showBadge = true,
 ) {
   ctx.save();
   roundRectPath(ctx, b, 10);
@@ -232,28 +268,30 @@ function drawPanel(
     ctx.textAlign = "start";
   }
 
-  // 사진 안쪽 좌측 상단 모서리 동일 규격 배지 (세탁 전=검정 바탕·흰 글씨, 세탁 후=빨강 바탕·흰 글씨)
-  const badgeBox: Box = {
-    x: b.x + BADGE_INSET,
-    y: b.y + BADGE_INSET,
-    w: BADGE_W,
-    h: BADGE_H,
-  };
-  ctx.save();
-  ctx.shadowColor = "rgba(0,0,0,0.28)";
-  ctx.shadowBlur = 8;
-  ctx.shadowOffsetY = 2;
-  roundRectPath(ctx, badgeBox, BADGE_RADIUS);
-  ctx.fillStyle = after ? RED : BLACK;
-  ctx.fill();
-  ctx.restore();
+  // 사진 안쪽 좌측 상단 모서리 동일 규격 배지 (수동 삭제/복원 상태 그대로 캔버스·저장 PNG에 반영)
+  if (showBadge) {
+    const badgeBox: Box = {
+      x: b.x + BADGE_INSET,
+      y: b.y + BADGE_INSET,
+      w: BADGE_W,
+      h: BADGE_H,
+    };
+    ctx.save();
+    ctx.shadowColor = "rgba(0,0,0,0.28)";
+    ctx.shadowBlur = 8;
+    ctx.shadowOffsetY = 2;
+    roundRectPath(ctx, badgeBox, BADGE_RADIUS);
+    ctx.fillStyle = after ? RED : BLACK;
+    ctx.fill();
+    ctx.restore();
 
-  ctx.fillStyle = "#ffffff";
-  ctx.font = markFont(BADGE_FONT_SIZE);
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillText(after ? "세탁 후" : "세탁 전", badgeBox.x + badgeBox.w / 2, badgeBox.y + badgeBox.h / 2 + 1);
-  ctx.textAlign = "start";
+    ctx.fillStyle = "#ffffff";
+    ctx.font = markFont(BADGE_FONT_SIZE);
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(after ? "세탁 후" : "세탁 전", badgeBox.x + badgeBox.w / 2, badgeBox.y + badgeBox.h / 2 + 1);
+    ctx.textAlign = "start";
+  }
   ctx.restore();
 
   ctx.save();
@@ -262,6 +300,184 @@ function drawPanel(
   ctx.strokeStyle = after ? "#1e293b" : "#cbd5e1";
   ctx.stroke();
   ctx.restore();
+}
+
+function resolveCharSize(index: number, defaultSize: number, sizeSpans: TextSizeSpan[]): number {
+  let size = defaultSize;
+  for (const sp of sizeSpans) {
+    if (index >= sp.start && index < sp.end) size = clampTextFontSize(sp.fontSize);
+  }
+  return size;
+}
+
+function resolveCharColor(index: number, defaultColor: string, colorSpans: TextColorSpan[]): string {
+  let color = defaultColor;
+  for (const sp of colorSpans) {
+    if (index >= sp.start && index < sp.end) color = sp.color;
+  }
+  return color;
+}
+
+interface StyledLine {
+  text: string;
+  start: number;
+  width: number;
+  maxFontSize: number;
+  lineH: number;
+}
+
+/** 글자 마크 선택 사각형·히트 영역 상하좌우 최소 패딩 (캔버스 px) */
+export const TEXT_BOX_PAD = 8;
+
+function layoutStyledText(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  boxW: number,
+  boxH: number,
+  defaultSize: number,
+  family: TextFontFamily,
+  sizeSpans: TextSizeSpan[],
+): { lines: StyledLine[]; maxLineW: number; totalH: number; overflow: boolean } {
+  const maxW = Math.max(24, boxW);
+  const lines: StyledLine[] = [];
+  let cursor = 0;
+  const paragraphs = text.split("\n");
+
+  for (let pIdx = 0; pIdx < paragraphs.length; pIdx++) {
+    const para = paragraphs[pIdx]!;
+    if (para.length === 0) {
+      lines.push({ text: "", start: cursor, width: 0, maxFontSize: defaultSize, lineH: Math.round(defaultSize * 1.24) });
+      cursor += 1;
+      continue;
+    }
+    let lineStart = cursor;
+    let lineText = "";
+    let lineW = 0;
+    let lineMaxSize = 0;
+
+    for (let i = 0; i < para.length; i++) {
+      const ch = para[i]!;
+      const idx = cursor + i;
+      const chSize = resolveCharSize(idx, defaultSize, sizeSpans);
+      ctx.font = editorMarkFont(chSize, family);
+      const chW = ctx.measureText(ch).width;
+      if (lineText && lineW + chW > maxW) {
+        const ms = lineMaxSize || defaultSize;
+        lines.push({ text: lineText, start: lineStart, width: lineW, maxFontSize: ms, lineH: Math.round(ms * 1.24) });
+        lineStart = idx;
+        lineText = ch;
+        lineW = chW;
+        lineMaxSize = chSize;
+      } else {
+        lineText += ch;
+        lineW += chW;
+        if (chSize > lineMaxSize) lineMaxSize = chSize;
+      }
+    }
+    const ms = lineMaxSize || defaultSize;
+    lines.push({ text: lineText, start: lineStart, width: lineW, maxFontSize: ms, lineH: Math.round(ms * 1.24) });
+    cursor += para.length + 1;
+  }
+
+  const maxLineW = lines.reduce((m, l) => Math.max(m, l.width), 0);
+  const totalH = lines.reduce((sum, l) => sum + l.lineH, 0);
+  return { lines, maxLineW, totalH, overflow: totalH > boxH + 4 };
+}
+
+/**
+ * 실제 줄바꿈·부분 폰트 크기(run/span)·줄간격과 상하좌우 패딩(8px)을 반영해
+ * 글자 마크 문단 전체를 감싸는 캔버스 좌표 바운딩 박스를 계산한다.
+ */
+export function measureTextMarkBounds(
+  ctx: CanvasRenderingContext2D,
+  m: ComparisonMark,
+  input: Pick<EditorRenderInput, "fontFamily" | "markFonts" | "markSizeSpans">,
+): Box {
+  const x = m.x * CW;
+  const y = m.y * CH;
+  const w = m.w * CW;
+  const h = m.h * CH;
+  if (m.kind !== "text" || !m.text.trim()) {
+    return { x, y, w, h };
+  }
+  const fontSize = clampTextFontSize(m.fontSize);
+  const family = input.markFonts?.[m.id] ?? input.fontFamily ?? "gothic";
+  const sizeSpans = input.markSizeSpans?.[m.id] ?? [];
+  const lay = layoutStyledText(ctx, m.text, w, h, fontSize, family, sizeSpans);
+  const strokeExtra = Math.ceil(Math.max(3, (lay.lines.reduce((mx, l) => Math.max(mx, l.maxFontSize), fontSize)) * 0.12));
+  const contentW = Math.max(w, lay.maxLineW + strokeExtra);
+  const contentH = Math.max(h, lay.totalH + strokeExtra);
+  const bx = Math.max(2, x - TEXT_BOX_PAD);
+  const by = Math.max(2, y - TEXT_BOX_PAD);
+  const bw = Math.min(CW - bx - 2, contentW + TEXT_BOX_PAD * 2);
+  const bh = Math.min(CH - by - 2, contentH + TEXT_BOX_PAD * 2);
+  return { x: bx, y: by, w: Math.max(24, bw), h: Math.max(24, bh) };
+}
+
+export function measureAllTextMarkBounds(
+  ctx: CanvasRenderingContext2D,
+  input: Pick<EditorRenderInput, "marks" | "fontFamily" | "markFonts" | "markSizeSpans">,
+): Record<string, Box> {
+  const out: Record<string, Box> = {};
+  ctx.save();
+  for (const m of input.marks) {
+    if (m.kind === "text") {
+      out[m.id] = measureTextMarkBounds(ctx, m, input);
+    }
+  }
+  ctx.restore();
+  return out;
+}
+
+function drawStyledLine(
+  ctx: CanvasRenderingContext2D,
+  line: string,
+  lineStart: number,
+  x: number,
+  y: number,
+  maxLineFontSize: number,
+  defaultColor: string,
+  defaultSize: number,
+  family: TextFontFamily,
+  colorSpans: TextColorSpan[],
+  sizeSpans: TextSizeSpan[],
+) {
+  if (!colorSpans.length && !sizeSpans.length) {
+    ctx.font = editorMarkFont(defaultSize, family);
+    ctx.lineWidth = Math.max(3, defaultSize * 0.2);
+    ctx.fillStyle = defaultColor;
+    ctx.strokeText(line, x, y);
+    ctx.fillText(line, x, y);
+    return;
+  }
+  let curX = x;
+  let seg = "";
+  let segColor = defaultColor;
+  let segSize = defaultSize;
+  const flush = () => {
+    if (!seg) return;
+    ctx.font = editorMarkFont(segSize, family);
+    ctx.lineWidth = Math.max(3, segSize * 0.2);
+    ctx.fillStyle = segColor;
+    // 같은 줄 안의 서로 다른 크기 글자들이 바닥선 기준으로 자연스럽게 정렬되도록 오프셋 보정
+    const yOffset = (maxLineFontSize - segSize) * 0.85;
+    ctx.strokeText(seg, curX, y + yOffset);
+    ctx.fillText(seg, curX, y + yOffset);
+    curX += ctx.measureText(seg).width;
+    seg = "";
+  };
+  for (let i = 0; i < line.length; i++) {
+    const idx = lineStart + i;
+    const c = resolveCharColor(idx, defaultColor, colorSpans);
+    const s = resolveCharSize(idx, defaultSize, sizeSpans);
+    if (c !== segColor || s !== segSize) {
+      flush();
+      segColor = c;
+      segSize = s;
+    }
+    seg += line[i]!;
+  }
+  flush();
 }
 
 export function renderComparisonEditor(ctx: CanvasRenderingContext2D, input: EditorRenderInput): string[] {
@@ -278,15 +494,30 @@ export function renderComparisonEditor(ctx: CanvasRenderingContext2D, input: Edi
   ctx.textBaseline = "middle";
   ctx.fillText(input.header, PAD_X + 12, 22, 620);
 
-  const panels = editorPanels(input);
-  if (panels.before) {
-    drawPanel(ctx, input.before, panels.before, false, input.beforeTransform ?? DEFAULT_PHOTO_TRANSFORM);
-  }
-  if (panels.after) {
-    drawPanel(ctx, input.after, panels.after, true, input.afterTransform ?? DEFAULT_PHOTO_TRANSFORM);
+  const isTextOnlyCard = !input.before && !input.after;
+  if (isTextOnlyCard) {
+    // 사진 0장 상태: 기본 '안내 문구 전송' 텍스트는 캔버스에 자동 노출하지 않고
+    // 깨끗한 카드 바탕 위에 사용자가 직접 올린 글자·도형 마크와 선택된 라벨만 렌더링한다.
+    const cardBox: Box = { x: PAD_X, y: PANEL_TOP, w: FULL_W, h: PANEL_H };
+    ctx.save();
+    roundRectPath(ctx, cardBox, 12);
+    ctx.fillStyle = "#ffffff";
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = "#cbd5e1";
+    ctx.stroke();
+    ctx.restore();
+  } else {
+    const panels = editorPanels(input);
+    if (panels.before) {
+      drawPanel(ctx, input.before, panels.before, false, input.beforeTransform ?? DEFAULT_PHOTO_TRANSFORM, input.showBeforeBadge !== false);
+    }
+    if (panels.after) {
+      drawPanel(ctx, input.after, panels.after, true, input.afterTransform ?? DEFAULT_PHOTO_TRANSFORM, input.showAfterBadge !== false);
+    }
   }
 
-  // 도형 및 글자 마크 렌더링 (정규화 좌표 0..1 및 markFont 공용)
+  // 도형 및 글자 마크 렌더링 (정규화 좌표 0..1 및 부분 색상 구간 지원)
   const overflow: string[] = [];
   for (const m of input.marks) {
     const x = m.x * CW, y = m.y * CH, w = m.w * CW, h = m.h * CH;
@@ -301,20 +532,24 @@ export function renderComparisonEditor(ctx: CanvasRenderingContext2D, input: Edi
       ctx.ellipse(x + w / 2, y + h / 2, w / 2, h / 2, 0, 0, Math.PI * 2);
       ctx.stroke();
     } else {
+      if (!m.text.trim()) continue;
       const fontSize = clampTextFontSize(m.fontSize);
-      const lay = layoutText(ctx, { ...m, fontSize });
-      if (lay.overflow) overflow.push(m.id);
-      ctx.font = markFont(fontSize);
+      const family = input.markFonts?.[m.id] ?? input.fontFamily ?? "gothic";
+      const colorSpans = input.markColorSpans?.[m.id] ?? [];
+      const sizeSpans = input.markSizeSpans?.[m.id] ?? [];
       ctx.textBaseline = "top";
       ctx.lineJoin = "round";
-      ctx.lineWidth = Math.max(3, fontSize * 0.2);
       ctx.strokeStyle = "rgba(255,255,255,.94)";
-      ctx.fillStyle = m.color;
-      lay.lines.forEach((l, i) => {
-        const ly = y + i * lay.lineH + (lay.lineH - fontSize) / 2;
-        ctx.strokeText(l, x, ly);
-        ctx.fillText(l, x, ly);
-      });
+      // 모든 글자 마크가 measureTextMarkBounds와 100% 동일한 layoutStyledText를 사용해
+      // 줄바꿈·부분 폰트 크기·줄간격과 선택 사각형 바운딩 박스가 정확히 일치하도록 유지한다.
+      const lay = layoutStyledText(ctx, m.text, w, h, fontSize, family, sizeSpans);
+      if (lay.overflow) overflow.push(m.id);
+      let curY = y;
+      for (const l of lay.lines) {
+        const ly = curY + (l.lineH - l.maxFontSize) / 2;
+        drawStyledLine(ctx, l.text, l.start, x, ly, l.maxFontSize, m.color, fontSize, family, colorSpans, sizeSpans);
+        curY += l.lineH;
+      }
     }
   }
   ctx.restore();
@@ -323,14 +558,13 @@ export function renderComparisonEditor(ctx: CanvasRenderingContext2D, input: Edi
 
 /** 저장용 1200x840 PNG 생성 (선택선/핸들 미포함, 사진 회전·비율 확대·이동·좌상단 통일 배지·글자 동일 반영) */
 export async function exportComparisonEditorPng(input: EditorRenderInput): Promise<string> {
-  try { await document.fonts.load(markFont(22)); } catch { /* 기본 글꼴 사용 */ }
+  try { await document.fonts.load(editorMarkFont(22, input.fontFamily ?? "gothic")); } catch { /* 기본 글꼴 사용 */ }
   const c = document.createElement("canvas");
   c.width = CW;
   c.height = CH;
   const ctx = c.getContext("2d");
   if (!ctx) throw new Error("이미지를 만들 수 없습니다.");
-  const over = renderComparisonEditor(ctx, input);
-  if (over.length) throw new Error("상자를 넘는 글자가 있습니다. 글자 상자를 키우거나 글자 크기를 줄여 주세요.");
+  renderComparisonEditor(ctx, input);
   const url = c.toDataURL("image/png");
   if ((url.length - 22) * 0.75 > 4 * 1024 * 1024) throw new Error("결과 이미지가 4MB를 넘습니다. 다른 사진을 선택해 주세요.");
   return url;

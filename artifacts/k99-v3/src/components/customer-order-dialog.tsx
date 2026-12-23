@@ -3,13 +3,13 @@ import { useWorkspace, useRefresh } from "@/hooks/use-k99";
 import { errMsg, fmtPhone, STATUS_LABEL, won } from "@/lib/k99";
 import { useOpenOrderPhotoFolder, useUpdateOrder } from "@workspace/api-client-react";
 import { useToast } from "@/hooks/use-toast";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { MessageDialog } from "@/components/message-dialog";
 import { CaptureSetupDialog, CaptureStudio, type CaptureTarget } from "@/components/capture";
 import { OrderPaymentBadge } from "@/components/order-payment";
 import { InspectionMessageComposer } from "@/components/inspection-message-composer";
 import { DeliveryMessageComposer } from "@/components/delivery-message-composer";
-import { Camera, CheckCircle2, FolderOpen } from "lucide-react";
+import { Camera, CheckCircle2, FolderOpen, Save } from "lucide-react";
 import { ComparisonDialog } from "@/components/comparison-dialog";
 import { ManualTagNumbers, manualTagHeaderLabel } from "@/components/manual-tag-numbers";
 import { OrderPaymentEditor } from "@/components/order-payment-editor";
@@ -31,15 +31,86 @@ export function CustomerOrderDialog({ orderId, onClose, inspection = false, allo
   const [delivery, setDelivery] = useState<boolean | null>(null);
   const [comparison, setComparison] = useState(false);
   const [folderBusy, setFolderBusy] = useState(false);
+  const [priceDrafts, setPriceDrafts] = useState<Record<string, string>>({});
+  const [focusedPriceId, setFocusedPriceId] = useState<string | null>(null);
+  const [savingPrices, setSavingPrices] = useState(false);
+  const savingPricesRef = useRef(false);
   const update = useUpdateOrder(), folder = useOpenOrderPhotoFolder(), refresh = useRefresh(), { toast } = useToast();
   const { registerActiveOrderDialog, getOrderScanCheck, clearOrderScanCheck } = useQrScanner();
   useEffect(() => registerActiveOrderDialog(orderId), [registerActiveOrderDialog, orderId]);
+  useEffect(() => { setPriceDrafts({}); setFocusedPriceId(null); }, [orderId]);
   const order = q.data?.orders.find(o => o.id === orderId);
   const customer = q.data?.customers.find(c => c.id === order?.customerId);
   const scanCheck = getOrderScanCheck(orderId);
   const totalPieces = order ? order.items.reduce((sum, i) => sum + i.quantity, 0) : 0;
   const remainingPieces = scanCheck ? Math.max(0, totalPieces - scanCheck.totalScanned) : totalPieces;
   const workflowMessage = inspection || order?.status === "ready" || order?.status === "delivered";
+
+  const resolvedItemPrices = useMemo(() => {
+    const map: Record<string, number> = {};
+    if (!order) return map;
+    for (const item of order.items) {
+      const draft = priceDrafts[item.id];
+      if (draft === undefined) {
+        map[item.id] = item.price;
+      } else {
+        const digits = draft.replace(/[^\d]/g, "");
+        const parsed = digits === "" ? 0 : Number.parseInt(digits, 10);
+        map[item.id] = Number.isSafeInteger(parsed) && parsed >= 0 ? Math.min(parsed, 100_000_000) : item.price;
+      }
+    }
+    return map;
+  }, [order, priceDrafts]);
+
+  const draftSubtotal = order ? order.items.reduce((sum, item) => sum + (resolvedItemPrices[item.id] ?? item.price) * item.quantity, 0) : 0;
+  const serverSubtotal = order ? order.items.reduce((sum, item) => sum + item.price * item.quantity, 0) : 0;
+  const discountAmount = order?.discountAmount ?? 0;
+  const hasTotalMismatch = !!order && order.total !== Math.max(0, serverSubtotal - discountAmount);
+  const priceDirty = !!order && order.items.some(item => (resolvedItemPrices[item.id] ?? item.price) !== item.price);
+  const previewTotal = order
+    ? (priceDirty || hasTotalMismatch ? Math.max(0, draftSubtotal - (discountAmount > 0 && draftSubtotal === serverSubtotal ? discountAmount : 0)) : order.total)
+    : 0;
+  const canEditPrices = !!order && !order.archivedAt;
+
+  const handlePriceChange = (itemId: string, raw: string) => {
+    const digits = raw.replace(/[^\d]/g, "").slice(0, 9);
+    setPriceDrafts(prev => ({ ...prev, [itemId]: digits }));
+  };
+
+  const saveItemPrices = async () => {
+    if (!order || savingPricesRef.current || update.isPending) return;
+    if (!priceDirty && !hasTotalMismatch) return;
+    const nextItems = order.items.map(item => ({
+      ...item,
+      price: resolvedItemPrices[item.id] ?? item.price,
+    }));
+    const nextSum = nextItems.reduce((sum, item) => sum + item.price * item.quantity, 0);
+    if (!Number.isSafeInteger(nextSum) || nextSum < 0 || nextSum > 100_000_000) {
+      toast({ variant: "destructive", title: "세탁비 금액을 확인해 주세요", description: "0원 이상 1억 원 이하의 정수 금액만 저장할 수 있습니다." });
+      return;
+    }
+    savingPricesRef.current = true;
+    setSavingPrices(true);
+    try {
+      const updated = await update.mutateAsync({ id: order.id, data: { items: nextItems } });
+      await refresh();
+      setPriceDrafts({});
+      setFocusedPriceId(null);
+      toast({
+        title: "세탁비 변경을 저장했습니다",
+        description: `총액 ${won(updated.total)}으로 반영되었습니다.`,
+      });
+    } catch (e) {
+      toast({
+        variant: "destructive",
+        title: "세탁비 저장 실패",
+        description: `${errMsg(e)} 변경을 취소하거나 금액을 다시 확인해 주세요.`,
+      });
+    } finally {
+      savingPricesRef.current = false;
+      setSavingPrices(false);
+    }
+  };
   const openPhotoFolder = async () => {
     if (!order || folderBusy) return;
     setFolderBusy(true);
@@ -87,10 +158,16 @@ export function CustomerOrderDialog({ orderId, onClose, inspection = false, allo
                   <button type="button" className="chip !min-h-8 !px-2 !text-xs" onClick={() => clearOrderScanCheck(order.id)}>초기화</button>
                 </div>
               )}
-              <table className="kg-price w-full" data-testid="table-item-prices"><thead><tr className="text-muted-foreground border-b"><th className="text-left font-medium">품목</th><th className="text-right font-medium">단가</th><th className="text-right font-medium">수량</th><th className="text-right font-medium">소계</th></tr></thead>
+              <table className="kg-price w-full" data-testid="table-item-prices"><thead><tr className="text-muted-foreground border-b"><th className="text-left font-medium">품목</th><th className="text-right font-medium">단가(원)</th><th className="text-right font-medium">수량</th><th className="text-right font-medium">소계</th></tr></thead>
                 <tbody className="divide-y">{order.items.map(item => {
                   const zoneStyle = item.storageZone ? ZONE_STYLE[item.storageZone] : null;
                   const scannedForItem = scanCheck?.byItem[item.id] ?? 0;
+                  const currentPrice = resolvedItemPrices[item.id] ?? item.price;
+                  const isFocused = focusedPriceId === item.id;
+                  const displayValue = isFocused
+                    ? (priceDrafts[item.id] ?? String(item.price))
+                    : currentPrice.toLocaleString("ko-KR");
+                  const isChanged = currentPrice !== item.price;
                   return <tr key={item.id} data-testid={`row-item-${item.id}`}>
                   <td className="break-words">
                     <span className="inline-flex flex-wrap items-center gap-1.5">
@@ -100,9 +177,78 @@ export function CustomerOrderDialog({ orderId, onClose, inspection = false, allo
                     </span>
                     <ManualTagNumbers order={order} item={item} />{item.note && <span className="block text-[11.5px] text-muted-foreground">{item.note}</span>}
                   </td>
-                  <td className="text-right num">{won(item.price)}</td><td className="text-right num">{item.quantity}</td><td className="text-right num font-semibold">{won(item.price * item.quantity)}</td>
+                  <td className="text-right num">
+                    {canEditPrices ? (
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        data-korean-text="false"
+                        data-numeric="true"
+                        aria-label={`${item.name} 단가`}
+                        data-testid={`input-item-price-${item.id}`}
+                        disabled={savingPrices || update.isPending}
+                        value={displayValue}
+                        onFocus={e => {
+                          const inputEl = e.currentTarget;
+                          setFocusedPriceId(item.id);
+                          setPriceDrafts(prev => ({ ...prev, [item.id]: String(currentPrice) }));
+                          requestAnimationFrame(() => {
+                            if (inputEl && inputEl.isConnected) inputEl.select();
+                          });
+                        }}
+                        onBlur={() => setFocusedPriceId(prev => prev === item.id ? null : prev)}
+                        onChange={e => handlePriceChange(item.id, e.target.value)}
+                        onKeyDown={e => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            void saveItemPrices();
+                          }
+                        }}
+                        className={`field num !min-h-8 !h-8 w-[108px] text-right !px-2 !py-0.5 font-bold ${isChanged ? "!border-blue-700 !bg-blue-50 text-blue-950" : "!bg-white text-slate-950"}`}
+                      />
+                    ) : won(item.price)}
+                  </td>
+                  <td className="text-right num">{item.quantity}</td>
+                  <td className="text-right num font-semibold" data-testid={`text-item-subtotal-${item.id}`}>{won(currentPrice * item.quantity)}</td>
                 </tr>; })}</tbody></table>
-              <p className="text-right text-[16px] font-semibold num">{won(order.total)}</p>
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-slate-200 bg-slate-50/80 px-2.5 py-2" data-testid="box-item-price-actions">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {canEditPrices && (
+                    <>
+                      <button
+                        type="button"
+                        className="chip ki-chip-ok !min-h-9 !px-3 font-bold inline-flex items-center gap-1.5"
+                        disabled={savingPrices || update.isPending || (!priceDirty && !hasTotalMismatch)}
+                        onClick={() => void saveItemPrices()}
+                        data-testid="button-save-item-prices"
+                      >
+                        <Save className="w-4 h-4 shrink-0" />
+                        <span>{savingPrices ? "저장 중..." : "세탁비 변경 저장"}</span>
+                      </button>
+                      {priceDirty && (
+                        <button
+                          type="button"
+                          className="chip !min-h-9 !px-2.5"
+                          disabled={savingPrices || update.isPending}
+                          onClick={() => { setPriceDrafts({}); setFocusedPriceId(null); }}
+                          data-testid="button-cancel-item-prices"
+                        >
+                          변경 취소
+                        </button>
+                      )}
+                    </>
+                  )}
+                  {hasTotalMismatch && !priceDirty && (
+                    <span className="text-[11.5px] font-bold text-amber-800" data-testid="text-total-mismatch">
+                      품목 합계({won(serverSubtotal)})와 저장 총액이 달라 저장 시 재계산됩니다.
+                    </span>
+                  )}
+                </div>
+                <p className="ml-auto text-right text-[16px] font-bold num" data-testid="text-order-total">
+                  {won(previewTotal)}
+                  {priceDirty && <span className="ml-1.5 text-[12px] font-semibold text-blue-700">(미저장)</span>}
+                </p>
+              </div>
               <div className="space-y-2 rounded-lg border border-slate-300 bg-slate-50/70 p-2.5" data-testid="box-order-payment-category">
                 <p className="text-[12px] font-bold text-slate-900">결제 구분</p>
                 <OrderPaymentBadge order={order} />

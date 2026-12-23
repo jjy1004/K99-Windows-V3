@@ -102,15 +102,15 @@ export function saveComparison(orderId: string, input: ComparisonInput, runtime:
       const order = findOrder(state, orderId);
       if (order.archivedAt) throw fail("삭제 보관함에서 먼저 복원해 주세요.", 409);
       const old = order.photos.find(p => p.comparisonRequestId === input.requestId);
-      if (old) {
-        if (old.comparisonFingerprint !== fingerprint) throw fail("동일한 저장 요청의 내용이 다릅니다. 다시 저장해 주세요.", 409);
+      if (old && old.comparisonFingerprint === fingerprint) {
         const present = getPhoto(old.id);
-        if (!fs.existsSync(present.path)) throw fail("저장했던 비교 파일을 찾을 수 없습니다. 폴더 상태를 확인해 주세요.", 409);
-        return old;
+        if (fs.existsSync(present.path)) return old;
       }
       const item = order.items.find(i => i.id === input.itemId);
       if (!item) throw fail("현재 접수의 세탁물 품목을 선택해 주세요.");
-      if (!input.draft.beforePhotoId && !input.draft.afterPhotoId) throw fail("사진을 한 장 이상 선택해 주세요.");
+      const hasTextOrMarks = Boolean(input.draft.message?.trim()) || input.draft.marks.length > 0;
+      if (!input.draft.beforePhotoId && !input.draft.afterPhotoId && !hasTextOrMarks)
+        throw fail("사진을 한 장 이상 선택하거나 안내 문구·표시를 입력해 주세요.");
       if (input.draft.beforePhotoId && input.draft.beforePhotoId === input.draft.afterPhotoId) throw fail("세탁 전·후는 서로 다른 사진을 선택해 주세요.");
       if ((input.draft.layout === "before" && !input.draft.beforePhotoId) ||
           (input.draft.layout === "after" && !input.draft.afterPhotoId))

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
-  ArrowLeft, Camera, Circle, FolderInput, Images, Minus, Plus,
+  ArrowLeft, Camera, Circle, Columns2, FolderInput, Images, Maximize2, Minus, Plus,
   RefreshCw, Save, Square, Trash2, Type, Undo2,
 } from "lucide-react";
 import {
@@ -20,9 +20,9 @@ import { CaptureSetupDialog, CaptureStudio, type CaptureTarget } from "@/compone
 import { ComparisonEditorStage } from "@/components/comparison-editor-stage";
 import {
   BLACK, BLUE, CH, CW, DEFAULT_PHOTO_TRANSFORM, DEFAULT_TEXT_FONT_SIZE, EDITOR_AFTER_BOX,
-  MAX_MARKS, MAX_TEXT_FONT_SIZE, MIN_TEXT_FONT_SIZE, RED, TEXT_FONT_STEP,
-  clampMark, clampPhotoTransform, clampTextFontSize, exportComparisonEditorPng, loadImage,
-  type ComparisonLayout, type PhotoTransform,
+  MAX_MARKS, MAX_TEXT_FONT_SIZE, MIN_TEXT_FONT_SIZE, RED, TEXT_FONT_OPTIONS, TEXT_FONT_STEP,
+  clampMark, clampPhotoTransform, clampTextFontSize, exportComparisonEditorPng, loadImage, textFontCss,
+  type ComparisonLayout, type PhotoTransform, type TextColorSpan, type TextFontFamily, type TextSizeSpan,
 } from "@/lib/comparison-editor-render";
 
 type ImgState = { id: string; img: HTMLImageElement | null; error: boolean };
@@ -48,6 +48,9 @@ function useSourceImage(p: ManagedPhoto | undefined): ImgState | null {
 
 const defaultMessage = (o: Order, item: string, store: string) =>
   `${o.customerName} 고객님, 안녕하세요. ${store}입니다.\n맡겨 주신 ${item || "세탁물"} 세탁을 마쳤습니다.\n왼쪽은 세탁 전, 오른쪽은 세탁 후 사진입니다. 표시한 부분을 중심으로 확인해 주세요.\n궁금하신 점은 언제든 편하게 연락 주세요. 감사합니다.`;
+
+const luxuryPaddingTemplate = (o: Order, store: string) =>
+  `${o.customerName} 고객님, 안녕하세요. ${store}입니다.\n[명품 패딩 세탁비 책정 관련 안내]\n명품 패딩은 원단·충전재·부자재 보호를 위해 전용 공정이 적용되며, 기본 세탁비와 함께 구입 가격 100만 원 이상 품목의 경우 신고가격 관리비가 안내 기준에 따라 책정됩니다.\n세탁 전후 상태를 사진으로 확인해 보시고 궁금하신 점은 편하게 말씀해 주세요. 감사합니다.`;
 
 export function ComparisonDialog({ order: orderProp, onClose }: { order: Order; onClose: () => void }) {
   const ws = useWorkspace();
@@ -95,6 +98,16 @@ export function ComparisonDialog({ order: orderProp, onClose }: { order: Order; 
   const [splitRatio, setSplitRatio] = useState<number | undefined>();
   const [beforeTransform, setBeforeTransform] = useState<PhotoTransform>(DEFAULT_PHOTO_TRANSFORM);
   const [afterTransform, setAfterTransform] = useState<PhotoTransform>(DEFAULT_PHOTO_TRANSFORM);
+  const [fontFamily, setFontFamily] = useState<TextFontFamily>("gothic");
+  const [markFonts, setMarkFonts] = useState<Record<string, TextFontFamily>>({});
+  const [markColorSpans, setMarkColorSpans] = useState<Record<string, TextColorSpan[]>>({});
+  const [markSizeSpans, setMarkSizeSpans] = useState<Record<string, TextSizeSpan[]>>({});
+  const [textSelection, setTextSelection] = useState<{ start: number; end: number }>({ start: 0, end: 0 });
+  useEffect(() => { setTextSelection({ start: 0, end: 0 }); }, [selId]);
+  const [showBeforeBadge, setShowBeforeBadge] = useState(true);
+  const [showAfterBadge, setShowAfterBadge] = useState(true);
+  const [defaultFontSize, setDefaultFontSize] = useState<number>(DEFAULT_TEXT_FONT_SIZE);
+  const [draftMarkText, setDraftMarkText] = useState("");
 
   useEffect(() => () => { localUrls.current.forEach(url => URL.revokeObjectURL(url)); }, []);
   const pending = useRef<{ sig: string; requestId: string; dataUrl: string } | null>(null);
@@ -155,7 +168,7 @@ export function ComparisonDialog({ order: orderProp, onClose }: { order: Order; 
     setBaseline(sig({ b: b?.id ?? "", a: a && a.id !== b?.id ? a.id : "", m: [], msg, i: item, layout: "split", splitRatio: undefined, bt: DEFAULT_PHOTO_TRANSFORM, at: DEFAULT_PHOTO_TRANSFORM }));
   }, [sources.data]);
 
-  const current = { b: beforeId, a: afterId, m: marks, msg: message, i: itemId, layout, splitRatio, bt: beforeTransform, at: afterTransform };
+  const current = { b: beforeId, a: afterId, m: marks, msg: message, i: itemId, layout, splitRatio, bt: beforeTransform, at: afterTransform, sb: showBeforeBadge, sa: showAfterBadge, f: fontFamily, mf: markFonts, mc: markColorSpans, ms: markSizeSpans };
   const curSig = sig(current);
   const initialSig = useRef(curSig);
   const dirty = curSig !== (baseline || initialSig.current);
@@ -178,7 +191,13 @@ export function ComparisonDialog({ order: orderProp, onClose }: { order: Order; 
     splitRatio,
     beforeTransform,
     afterTransform,
-  }), [bImg, aImg, marks, header, layout, splitRatio, beforeTransform, afterTransform]);
+    fontFamily,
+    markFonts,
+    markColorSpans,
+    markSizeSpans,
+    showBeforeBadge,
+    showAfterBadge,
+  }), [bImg, aImg, marks, header, layout, splitRatio, beforeTransform, afterTransform, fontFamily, markFonts, markColorSpans, markSizeSpans, showBeforeBadge, showAfterBadge]);
 
   const photoCaption = layout === "before" || (before && !after) ? "세탁 전 사진입니다. 표시한 부분을 중심으로 확인해 주세요."
     : layout === "after" || (after && !before) ? "세탁 후 사진입니다. 표시한 부분을 중심으로 확인해 주세요."
@@ -217,14 +236,16 @@ export function ComparisonDialog({ order: orderProp, onClose }: { order: Order; 
     pushHist(); setMarks(ms => [...ms, clampMark(m)]); setSelId(m.id);
   };
 
-  const addText = () => {
+  const addText = (initialText?: string) => {
     if (marks.length >= MAX_MARKS) { toast({ title: `표시는 최대 ${MAX_MARKS}개까지입니다` }); return; }
+    const content = (initialText ?? draftMarkText).trim() || "얼룩 제거 완료";
+    const id = newId();
     const m: ComparisonMark = {
-      id: newId(),
+      id,
       kind: "text",
       color: sel?.color ?? color,
-      text: "얼룩 제거 완료",
-      fontSize: DEFAULT_TEXT_FONT_SIZE,
+      text: content,
+      fontSize: defaultFontSize,
       x: 0.25,
       y: 0.42,
       w: 0.5,
@@ -232,15 +253,69 @@ export function ComparisonDialog({ order: orderProp, onClose }: { order: Order; 
     };
     pushHist();
     setMarks(ms => [...ms, clampMark(m)]);
+    setMarkFonts(prev => ({ ...prev, [id]: fontFamily }));
     setSelId(m.id);
+    setDraftMarkText("");
     requestAnimationFrame(() => markTextRef.current?.focus());
   };
 
+  const applyFontFamily = (next: TextFontFamily) => {
+    setFontFamily(next);
+    if (sel?.kind === "text") {
+      setMarkFonts(prev => ({ ...prev, [sel.id]: next }));
+    }
+  };
+
+  /** 선택된 텍스트 구간이 있으면 해당 문구만 무음 즉시 부분 색상 적용, 없으면 마크 전체 색상 적용 */
+  const applyColor = (nextColor: ComparisonMarkColor) => {
+    setColor(nextColor);
+    if (!sel) return;
+    if (sel.kind === "text" && markTextRef.current) {
+      const start = markTextRef.current.selectionStart ?? 0;
+      const end = markTextRef.current.selectionEnd ?? 0;
+      if (end > start) {
+        setMarkColorSpans(prev => ({
+          ...prev,
+          [sel.id]: [...(prev[sel.id] ?? []), { start, end, color: nextColor }],
+        }));
+        return;
+      }
+    }
+    patchSel({ color: nextColor }, true);
+  };
+
+  const getSelectionFontSize = (mark: ComparisonMark, start: number) => {
+    const spans = markSizeSpans[mark.id] ?? [];
+    let size = clampTextFontSize(mark.fontSize);
+    for (const sp of spans) {
+      if (start >= sp.start && start < sp.end) size = clampTextFontSize(sp.fontSize);
+    }
+    return size;
+  };
+
+  /** 선택된 구간이 있으면 해당 글자(run/span)만 개별 크기 조절, 미선택 시 텍스트 상자 기본 크기 조절 */
   const stepFontSize = (delta: number) => {
-    if (!sel || sel.kind !== "text") return;
-    const nextSize = clampTextFontSize(sel.fontSize + delta);
-    if (nextSize === sel.fontSize) return;
-    patchSel({ fontSize: nextSize }, true);
+    if (sel && sel.kind === "text") {
+      const el = markTextRef.current;
+      const start = el?.selectionStart ?? textSelection.start;
+      const end = el?.selectionEnd ?? textSelection.end;
+      if (end > start && end <= sel.text.length) {
+        const baseSize = getSelectionFontSize(sel, start);
+        const nextSize = clampTextFontSize(baseSize + delta);
+        if (nextSize === baseSize) return;
+        setMarkSizeSpans(prev => ({
+          ...prev,
+          [sel.id]: [...(prev[sel.id] ?? []), { start, end, fontSize: nextSize }],
+        }));
+        return;
+      }
+      const nextSize = clampTextFontSize(sel.fontSize + delta);
+      if (nextSize === sel.fontSize) return;
+      setDefaultFontSize(nextSize);
+      patchSel({ fontSize: nextSize }, true);
+      return;
+    }
+    setDefaultFontSize(prev => clampTextFontSize(prev + delta));
   };
 
   const remove = () => { if (!sel) return; pushHist(); setMarks(ms => ms.filter(m => m.id !== sel.id)); setSelId(null); };
@@ -259,43 +334,123 @@ export function ComparisonDialog({ order: orderProp, onClose }: { order: Order; 
       toast({ title: "폴더에서 선택한 원본을 다시 불러와 주세요", description: "원본 파일을 보관하거나 변경하지 않으므로 다시 편집하려면 사진을 선택해 주세요." });
   };
 
-  // 잠금 사유
+  // 안내 배너용 사유 (저장 버튼 자체는 saving 외에는 과도하게 잠그지 않는다)
   const lock = (() => {
     if (storage.isError) return "저장 상태를 확인하지 못했습니다. 서버 연결을 확인해 주세요.";
-    if (storage.data && !storage.data.ready) return `${storage.data.message} 저장은 매장 Windows PC의 로컬 실행에서만 가능합니다.`;
-    if (!storage.data) return "저장 경로를 확인하는 중입니다.";
+    if (storage.data && !storage.data.ready) {
+      return storage.data.state === "path-unavailable"
+        ? `${storage.data.message} D드라이브가 없는 PC는 매장 맞춤 설정에서 C:\\K99과천매장 경로로 변경해 주세요.`
+        : `${storage.data.message} 매장 Windows PC에서 D드라이브가 없으면 매장 맞춤 설정의 C:\\K99과천매장 경로를 확인해 주세요.`;
+    }
     if (sources.isError) return "원본 사진 목록을 불러오지 못했습니다.";
     if ((beforeId && !before) || (afterId && !after)) return "폴더에서 선택한 원본을 다시 불러오거나 해당 사진 선택을 해제해 주세요.";
-    if (!before && !after) return "세탁 전 또는 세탁 후 사진을 한 장 이상 선택해 주세요.";
     if (before && after && before.id === after.id) return "같은 사진을 전후에 함께 쓸 수 없습니다.";
-    if ((layout === "before" && !before) || (layout === "after" && !after)) return "전체로 표시할 사진을 선택하거나 기본 배치로 바꿔 주세요.";
     if (before?.quarantinedAt || after?.quarantinedAt) return "격리된 사진이 선택되어 있습니다. 다른 사진을 선택해 주세요.";
-    if (bImg?.error || aImg?.error) return "선택한 원본 사진 파일을 찾지 못했습니다. 01 폴더 새로고침 또는 파일 불러오기로 확인해 주세요.";
-    if ((before && !bImg?.img) || (after && !aImg?.img)) return "원본 사진을 불러오는 중입니다.";
-    if (!order.items.some(i => i.id === itemId)) return "이 접수의 품목을 선택해 주세요.";
-    if (overflow.length) return "상자를 넘는 글자가 있습니다. 상자를 키우거나 글자를 줄여 주세요.";
-    if (marks.some(m => m.kind === "text" && !m.text.trim())) return "비어 있는 글자 표시가 있습니다.";
-    if (!message.trim()) return "안내 문구를 입력해 주세요.";
+    if (bImg?.error || aImg?.error) return "선택한 원본 사진 파일을 찾지 못했습니다. 01 새로고침 또는 파일 불러오기로 확인해 주세요.";
+    if (overflow.length) return "일부 글자가 상자를 넘겼습니다. 상자를 드래그해 키우거나 글자 크기를 줄여 주세요(저장은 가능).";
     return "";
   })();
 
+  const downloadAndCopyFallback = async (dataUrl: string) => {
+    const safeName = (order.customerName || "고객").normalize("NFC").replace(/[<>:"/\\|?*\u0000-\u001f]/g, "_").replace(/[. ]+$/g, "") || "고객";
+    const phoneSuffix = (order.customerPhone || "").replace(/\D/g, "").slice(-4) || "0000";
+    const orderDate = new Date(order.createdAt);
+    const kstDay = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul" })
+      .format(Number.isNaN(orderDate.getTime()) ? new Date() : orderDate)
+      .replace(/-/g, "");
+    const kstTime = new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Asia/Seoul",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hour12: false,
+    }).format(new Date()).replace(/:/g, "");
+    const filename = `${kstDay}_${safeName}_${phoneSuffix}_세탁전후_${kstTime}.png`;
+    let downloaded = false;
+    try {
+      const link = document.createElement("a");
+      link.href = dataUrl;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      downloaded = true;
+    } catch { /* 다운로드 불가 환경 무시 */ }
+    let copied = false;
+    try {
+      if (typeof ClipboardItem !== "undefined" && navigator.clipboard?.write) {
+        const res = await fetch(dataUrl);
+        const blob = await res.blob();
+        await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
+        copied = true;
+      }
+    } catch { /* 클립보드 권한 미허용 시 무시 */ }
+    return { filename, downloaded, copied };
+  };
+
   const save = async () => {
-    if (lock || savingRef.current) return;
+    if (savingRef.current) return;
     savingRef.current = true; setSaving(true);
     setSaveError("");
     const snap = curSig;
-    const draft = { beforePhotoId: beforeId, afterPhotoId: afterId, layout, splitRatio, marks: marks.map(m => ({ ...m, text: m.kind === "text" ? m.text.slice(0, 300) : "" })), message: message.slice(0, 3000) };
+    const effectiveItemId = order.items.some(i => i.id === itemId) ? itemId : (order.items[0]?.id ?? itemId);
+    const cleanMarks = marks
+      .filter(m => m.kind !== "text" || m.text.trim().length > 0)
+      .map(m => ({ ...m, text: m.kind === "text" ? m.text.slice(0, 300) : "" }));
+    const draft = {
+      beforePhotoId: beforeId,
+      afterPhotoId: afterId,
+      layout: (layout === "before" && !before) || (layout === "after" && !after) ? "split" : layout,
+      splitRatio,
+      marks: cleanMarks,
+      message: (message.trim() ? message : defaultMessage(order, itemName, store)).slice(0, 3000),
+    };
+    let generatedDataUrl = "";
     try {
-      if (!pending.current || pending.current.sig !== snap) pending.current = { sig: snap, requestId: newId(), dataUrl: await exportComparisonEditorPng(input) };
-      const p = pending.current;
-      const photo = await saver.mutateAsync({ id: order.id, data: { requestId: p.requestId, itemId, dataUrl: p.dataUrl, draft } });
+      const renderInput = { ...input, marks: cleanMarks };
+      // 저장·복사 이미지에는 파란색 중앙 분할선·선택 사각형·핸들이 포함되지 않은 순수 캔버스 PNG를 생성한다.
+      generatedDataUrl = await exportComparisonEditorPng(renderInput);
+      // 재저장 시 409 충돌을 피하기 위해 매 저장 요청마다 고유 requestId를 발급한다.
+      const requestId = newId();
+      pending.current = { sig: snap, requestId, dataUrl: generatedDataUrl };
+
+      // 비-Windows/웹 미리보기 환경(로컬 저장소 미준비)은 즉시 브라우저 PNG 다운로드·클립보드 복사 폴백 수행
+      if (storage.data && !storage.data.ready) {
+        const fb = await downloadAndCopyFallback(generatedDataUrl);
+        pending.current = null;
+        setBaseline(snap);
+        toast({
+          title: fb.copied ? "PNG 다운로드 및 클립보드 복사를 완료했습니다" : "PNG 파일을 브라우저로 다운로드했습니다",
+          description: `${fb.filename} (웹 미리보기 환경 폴백 저장)`,
+        });
+        return;
+      }
+
+      const photo = await saver.mutateAsync({ id: order.id, data: { requestId, itemId: effectiveItemId, dataUrl: generatedDataUrl, draft } });
       pending.current = null;
       setSaved({ photo, sig: snap }); setBaseline(snap);
-      toast({ title: "비교 사진을 새 파일로 저장했습니다", description: photo.archivePath });
+      const isTextOnly = !before && !after;
+      toast({
+        title: isTextOnly ? "고객 안내 이미지와 문구를 저장했습니다" : "비교 사진을 새 파일로 저장했습니다",
+        description: photo.archivePath,
+      });
       try { await Promise.all([refresh(), qc.invalidateQueries({ queryKey: srcKey })]); }
       catch { toast({ title: "저장은 완료되었습니다", description: "목록 새로 고침만 실패했습니다. 잠시 후 목록을 확인해 주세요." }); }
     } catch (e) {
-      setSaveError(`${errMsg(e)} 같은 내용으로 다시 저장하면 중복 없이 재시도합니다.`);
+      if (generatedDataUrl) {
+        const fb = await downloadAndCopyFallback(generatedDataUrl);
+        pending.current = null;
+        if (fb.downloaded || fb.copied) {
+          toast({
+            title: fb.copied ? "로컬 저장 대신 PNG 다운로드·클립보드 복사를 완료했습니다" : "로컬 저장 대신 PNG 파일을 다운로드했습니다",
+            description: `${fb.filename} (${errMsg(e)})`,
+          });
+          return;
+        }
+      }
+      const friendly = `${errMsg(e)} 같은 내용으로 다시 저장하면 중복 없이 재시도합니다.`;
+      setSaveError(friendly);
+      toast({ variant: "destructive", title: "전후 사진 저장 실패", description: friendly });
     } finally { savingRef.current = false; setSaving(false); }
   };
 
@@ -320,14 +475,22 @@ export function ComparisonDialog({ order: orderProp, onClose }: { order: Order; 
   };
 
   const savedRef = useRef(saved); savedRef.current = saved;
+  const inputRef = useRef(input); inputRef.current = input;
   const savedImage = useCallback(async () => {
     const s = savedRef.current;
-    if (!s || s.sig !== curSigRef.current) throw new Error("저장 후 수정된 내용이 있습니다. 다시 저장한 뒤 보내 주세요.");
-    const res = await fetch(photoSrc(`/api/photos/${s.photo.id}`), { credentials: "include" });
-    if (!res.ok) throw new Error("저장된 비교 사진을 서버에서 불러오지 못했습니다.");
-    const blob = await res.blob();
-    if (s.sig !== curSigRef.current) throw new Error("전송 준비 중 내용이 바뀌었습니다. 다시 저장해 주세요.");
-    return blob.type === "image/png" ? blob : new Blob([blob], { type: "image/png" });
+    if (s && s.sig === curSigRef.current) {
+      const res = await fetch(photoSrc(`/api/photos/${s.photo.id}`), { credentials: "include" });
+      if (res.ok) {
+        const blob = await res.blob();
+        if (s.sig === curSigRef.current) {
+          return blob.type === "image/png" ? blob : new Blob([blob], { type: "image/png" });
+        }
+      }
+    }
+    // 서버 저장 전 또는 사진 0장 텍스트 단독 상태에서도 현재 캔버스 미리보기 PNG를 바로 복사·전송할 수 있게 지원
+    const dataUrl = await exportComparisonEditorPng(inputRef.current);
+    const res = await fetch(dataUrl);
+    return await res.blob();
   }, []);
 
   const tryClose = () => {
@@ -456,7 +619,12 @@ export function ComparisonDialog({ order: orderProp, onClose }: { order: Order; 
       setLayout(activeSlot);
     }
   };
-  const currentFontSize = sel?.kind === "text" ? clampTextFontSize(sel.fontSize) : DEFAULT_TEXT_FONT_SIZE;
+  const hasActiveTextSelection = sel?.kind === "text" && textSelection.end > textSelection.start && textSelection.end <= sel.text.length;
+  const currentFontSize = sel?.kind === "text"
+    ? (hasActiveTextSelection ? getSelectionFontSize(sel, textSelection.start) : clampTextFontSize(sel.fontSize))
+    : defaultFontSize;
+  const activeFontFamily: TextFontFamily = sel?.kind === "text" ? (markFonts[sel.id] ?? fontFamily) : fontFamily;
+  const activeFontCss = textFontCss(activeFontFamily);
 
   return (
     <Dialog open onOpenChange={o => { if (!o) tryClose(); }}>
@@ -476,49 +644,74 @@ export function ComparisonDialog({ order: orderProp, onClose }: { order: Order; 
             {order.items.map(i => <option key={i.id} value={i.id}>{i.name}</option>)}
           </select>
           <span className="text-[11px] text-slate-600 leading-snug">원본 보존 · 02_세탁전후사진</span>
+          <button
+            type="button"
+            disabled={!hasAnySavedComparison || saving}
+            onClick={openOnCustomerScreen}
+            className="ml-auto rounded border border-blue-700 bg-blue-50 px-2 py-0.5 text-[11px] font-bold text-blue-950 inline-flex items-center gap-1 hover:bg-blue-100 disabled:opacity-45"
+            data-testid="button-comparison-customer-display"
+          >
+            <Images className="w-3.5 h-3.5 shrink-0" />고객창
+          </button>
           {saved && (
-            <span className={`ml-auto rounded px-2 py-0.5 text-[11px] font-bold ${savedFresh ? "bg-emerald-100 text-emerald-900" : "bg-amber-100 text-amber-900"}`}>
+            <span className={`rounded px-2 py-0.5 text-[11px] font-bold ${savedFresh ? "bg-emerald-100 text-emerald-900" : "bg-amber-100 text-amber-900"}`}>
               {savedFresh ? "저장 완료" : "수정됨 · 재저장 필요"}
             </span>
           )}
         </div>
 
-        {/* 잠금/오류 1줄 즉시 안내 */}
-        {(lock || saveError || sources.isError || overflow.length > 0 || bImg?.error || aImg?.error) && (
+        {/* 잠금/오류 1줄 즉시 안내 (글자 N개 상자 초과 배지 제거) */}
+        {(lock || saveError || sources.isError) && (
           <div className="shrink-0 flex flex-wrap items-center gap-1.5 text-[11px]">
             {lock && <p role="status" className="flex-1 min-w-0 truncate rounded bg-amber-100/80 px-2 py-0.5 text-amber-950 font-semibold" title={lock} data-testid="text-save-lock">안내: {lock}</p>}
             {saveError && <p role="alert" className="rounded bg-destructive/10 px-2 py-0.5 text-destructive font-semibold" data-testid="text-save-error">{saveError}</p>}
             {sources.isError && <div role="alert" className="rounded border border-destructive/40 px-2 py-0.5">목록 오류 <button type="button" className="chip !min-h-5 ml-1 !text-[11px]" onClick={() => sources.refetch()} data-testid="button-sources-retry">재시도</button></div>}
-            {overflow.length > 0 && <p role="alert" className="rounded bg-destructive/10 px-2 py-0.5 text-destructive font-semibold" data-testid="text-overflow">글자 {overflow.length}개 상자 초과</p>}
           </div>
         )}
 
-        {/* 본문 2/3 (세탁 전후 사진 편집 섹터) : 1/3 (안내 문구 · 전송 섹터) 한 화면 꽉 채움 */}
+        {/* 본문 2/3 (세탁 전후 사진 편집 섹터 — 파란 외곽·#eef2f7 바탕 작업 그룹) : 1/3 (상단 각진 흰색 [안내 문구 전송] + 하단 작업 그룹 [도구 모음 및 안내문 편집]) */}
         <div className="k99-comparison-body">
-          {/* ─── 좌측 2/3: 세탁 전후 사진 편집 섹터 ─── */}
-          <section className="min-h-0 flex flex-col gap-1 overflow-hidden" data-testid="sector-comparison-editor">
-            {/* 편집 틀 (상단 최소 안전장치 바 + 내부 4:1 동일 높이 구도) */}
+          {/* ─── 좌측 2/3: 세탁 전후 사진 편집 섹터 (작업 그룹) ─── */}
+          <section className="k99-comparison-work-group min-h-0 flex flex-col gap-1 p-1.5 overflow-hidden" data-testid="sector-comparison-editor">
             <div
-              className="flex-1 min-h-0 flex flex-col gap-1 rounded-lg border border-slate-300 bg-white/95 p-1 overflow-hidden"
+              className="flex-1 min-h-0 flex flex-col gap-1 rounded-md border border-blue-200/80 bg-white/95 p-1 overflow-hidden"
               data-testid="box-comparison-canvas"
             >
-              {/* 상단 바: 단일 토글([크게 보기 ↔ 두 장 보기]) + 촬영/불러오기 */}
+              {/* 상단 제어 바: [크게 보기 / 두 장 보기] 아이콘 + 세탁 전/후 라벨 삭제·복원 + 촬영/새로고침/[파일 불러오기] 아이콘 */}
               <div className="shrink-0 flex flex-wrap items-center gap-1" data-testid="box-comparison-photo-controls">
                 <button
                   type="button"
-                  className="chip !min-h-7 !px-2.5 !text-[11.5px] font-bold"
+                  className="chip !min-h-7 !px-2.5 !text-[11.5px] font-bold inline-flex items-center gap-1.5"
                   disabled={!isSingleView && !activeHasPhoto}
                   aria-pressed={isSingleView}
                   onClick={toggleViewMode}
                   data-testid="button-photo-view-toggle"
                 >
-                  {isSingleView ? "두 장 보기" : "크게 보기"}
+                  {isSingleView ? <Columns2 className="w-4 h-4 shrink-0 text-blue-700" aria-hidden="true" /> : <Maximize2 className="w-4 h-4 shrink-0 text-blue-700" aria-hidden="true" />}
+                  <span>{isSingleView ? "두 장 보기" : "크게 보기"}</span>
                 </button>
-                <span className="text-[10.5px] text-slate-500 hidden xl:inline">드래그 이동 · 모서리 확대/축소 · 상단 핸들 회전</span>
+                <button
+                  type="button"
+                  className={`chip !min-h-7 !px-2 !text-[11px] font-bold inline-flex items-center gap-1 ${showBeforeBadge ? "!bg-neutral-900 !text-white !border-neutral-900" : "!bg-white !text-neutral-800 !border-dashed !border-neutral-500"}`}
+                  onClick={() => setShowBeforeBadge(v => !v)}
+                  title={showBeforeBadge ? "캔버스와 저장 결과물에서 '세탁 전' 라벨을 삭제합니다" : "'세탁 전' 라벨을 다시 표시합니다"}
+                  data-testid="button-toggle-before-badge"
+                >
+                  {showBeforeBadge ? "세탁 전 라벨 ×" : "+ 세탁 전 라벨"}
+                </button>
+                <button
+                  type="button"
+                  className={`chip !min-h-7 !px-2 !text-[11px] font-bold inline-flex items-center gap-1 ${showAfterBadge ? "!bg-red-600 !text-white !border-red-700" : "!bg-white !text-red-700 !border-dashed !border-red-500"}`}
+                  onClick={() => setShowAfterBadge(v => !v)}
+                  title={showAfterBadge ? "캔버스와 저장 결과물에서 '세탁 후' 라벨을 삭제합니다" : "'세탁 후' 라벨을 다시 표시합니다"}
+                  data-testid="button-toggle-after-badge"
+                >
+                  {showAfterBadge ? "세탁 후 라벨 ×" : "+ 세탁 후 라벨"}
+                </button>
                 <div className="ml-auto flex flex-wrap items-center gap-1">
                   <button type="button" className="chip !min-h-7 !px-2 !text-[11px] inline-flex items-center gap-1" onClick={() => { preCaptureIdsRef.current = new Set(afterList.map(p => p.id)); setSetup(true); }} data-testid="button-comparison-capture"><Camera className="w-3.5 h-3.5 text-sky-600" />세탁 후 촬영</button>
                   <button type="button" className="chip !min-h-7 !px-2 !text-[11px] inline-flex items-center gap-1" disabled={!storage.data?.ready || syncingFolder} onClick={() => void syncLocalFolder(false)} data-testid="button-comparison-sync-folder"><RefreshCw className={`w-3.5 h-3.5 text-emerald-600 ${syncingFolder ? "animate-spin" : ""}`} />01 새로고침</button>
-                  <button type="button" className="chip !min-h-7 !px-2 !text-[11px] inline-flex items-center gap-1" disabled={saving} onClick={doImport} data-testid="button-comparison-import"><FolderInput className="w-3.5 h-3.5 text-amber-600" />파일 불러오기</button>
+                  <button type="button" className="chip !min-h-7 !px-2 !text-[11px] inline-flex items-center gap-1.5 font-bold" disabled={saving} onClick={doImport} data-testid="button-comparison-import"><FolderInput className="w-4 h-4 shrink-0 text-amber-600" aria-hidden="true" /><span>파일 불러오기</span></button>
                   <input ref={fileInput} type="file" accept="image/png,image/jpeg,image/webp" multiple hidden onChange={e => { loadFiles(e.target.files); e.target.value = ""; }} data-testid="input-comparison-files" />
                 </div>
               </div>
@@ -537,6 +730,7 @@ export function ComparisonDialog({ order: orderProp, onClose }: { order: Order; 
                     onSplit={ratio => { setSplitRatio(ratio); setLayout("split"); }}
                     onTransformChange={handleStageTransform}
                     onOverflow={ids => setOverflow(o => sig(o) === sig(ids) ? o : ids)}
+                    hideOverlays={saving}
                   />
                 </div>
                 <div className="k99-comparison-thumb-col" data-testid="comparison-thumb-column">
@@ -584,18 +778,59 @@ export function ComparisonDialog({ order: orderProp, onClose }: { order: Order; 
                 </div>
               </div>
             </div>
+          </section>
 
-            {/* 하단 도구 모음 (1280×720 1줄 유지, 1.7배 확대) */}
-            <div className="shrink-0 rounded-xl border-2 border-blue-200 bg-blue-50/45 px-2 py-1.5 space-y-1.5" data-testid="comparison-mark-toolbar">
-              <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto">
-                <span className="text-[12.5px] font-extrabold text-blue-950 shrink-0">도구 <span className="num font-semibold text-blue-800">{marks.length}/{MAX_MARKS}</span></span>
+          {/* ─── 우측 1/3: 2단 블록 (상단: 각진 흰색 [안내 문구 전송] / 하단: 작업 그룹 [도구 모음 및 안내문 편집]) ─── */}
+          <aside className="min-h-0 flex flex-col gap-2 overflow-hidden" data-testid="sector-comparison-sidebar">
+            {/* 상단 블록: [안내 문구 전송] (독립 각진 사각형 · 2.5px #1e293b 테두리 · #ffffff 배경) */}
+            <section className="k99-comparison-send-box shrink-0 flex flex-col gap-1.5 p-2.5" data-testid="box-comparison-message-send">
+              <div className="flex items-center justify-between gap-1.5">
+                <span className="text-[13.5px] font-extrabold text-slate-950">안내 문구 전송</span>
+                <span className="num text-[12px] font-bold text-slate-800" data-testid="text-comparison-recipient">
+                  수신 {fmtPhone(order.customerPhone)}
+                </span>
+              </div>
+
+              <textarea
+                rows={4}
+                className="field shrink-0 w-full bg-white resize-none overflow-y-auto"
+                data-korean-text="true"
+                lang="ko"
+                inputMode="text"
+                value={message}
+                onChange={e => setMessage(e.target.value)}
+                aria-label="고객 안내 문구"
+                data-testid="input-comparison-message"
+              />
+
+              <MessageActions
+                compact
+                draftActions
+                recipient={order.customerPhone}
+                text={message}
+                image={savedImage}
+                disabled={saving}
+              />
+            </section>
+
+            {/* 하단 블록: [도구 모음 및 안내문 편집] (좌측 캔버스와 동일한 파란 테두리·#eef2f7 작업 그룹) */}
+            <section className="k99-comparison-work-group flex-1 min-h-0 flex flex-col gap-1.5 p-2.5 overflow-y-auto" data-testid="comparison-mark-toolbar">
+              <div className="shrink-0 flex items-center justify-between gap-1">
+                <span className="text-[13.5px] font-extrabold text-blue-950">도구 모음 및 안내문 편집</span>
+                <span className="num text-[11.5px] font-bold text-blue-800">{marks.length}/{MAX_MARKS}</span>
+              </div>
+
+              {/* 도형 / 글자 도구 + 전체·선택 문구 색상 아이콘 */}
+              <div className="shrink-0 flex flex-wrap items-center gap-1">
                 {[RED, BLUE, BLACK].map(c => (
                   <button
                     key={c}
                     type="button"
-                    aria-label={c === RED ? "빨강" : c === BLUE ? "파랑" : "검은색"}
+                    aria-label={c === RED ? "빨강 (선택 문구 또는 전체)" : c === BLUE ? "파랑 (선택 문구 또는 전체)" : "검은색 (선택 문구 또는 전체)"}
+                    title="글자를 드래그 선택한 뒤 누르면 선택 문구만, 미선택 시 전체 색상이 바뀝니다"
                     aria-pressed={(sel?.color ?? color) === c}
-                    onClick={() => { setColor(c); if (sel) patchSel({ color: c }, true); }}
+                    onMouseDown={e => e.preventDefault()}
+                    onClick={() => applyColor(c)}
                     className="rounded-full border-[3px] bg-transparent shrink-0"
                     style={{
                       background: c === BLACK ? BLACK : undefined,
@@ -607,139 +842,168 @@ export function ComparisonDialog({ order: orderProp, onClose }: { order: Order; 
                     data-testid={`button-color-${c === RED ? "red" : c === BLUE ? "blue" : "black"}`}
                   />
                 ))}
-                <button type="button" className="chip inline-flex items-center gap-1.5 shrink-0" onClick={() => addShape("ellipse")} data-testid="button-add-ellipse"><Circle className="text-red-600" />원·타원</button>
-                <button type="button" className="chip inline-flex items-center gap-1.5 shrink-0" onClick={() => addShape("rectangle")} data-testid="button-add-rectangle"><Square className="text-blue-600" />사각형</button>
-                <button type="button" className="chip font-bold inline-flex items-center gap-1.5 shrink-0 !border-indigo-300 !bg-indigo-50 text-indigo-950 hover:!bg-indigo-100" onClick={addText} data-testid="button-add-text"><Type className="text-indigo-700" />글자 입력</button>
+                {sel?.kind === "text" && (markColorSpans[sel.id]?.length ?? 0) > 0 && (
+                  <button
+                    type="button"
+                    className="chip !min-h-7 !px-2 !text-[11px] font-bold"
+                    onClick={() => setMarkColorSpans(prev => ({ ...prev, [sel.id]: [] }))}
+                    data-testid="button-clear-color-spans"
+                  >
+                    부분색 초기화
+                  </button>
+                )}
+                <button type="button" className="chip inline-flex items-center gap-1 shrink-0" onClick={() => addShape("ellipse")} data-testid="button-add-ellipse"><Circle className="text-red-600" />원·타원</button>
+                <button type="button" className="chip inline-flex items-center gap-1 shrink-0" onClick={() => addShape("rectangle")} data-testid="button-add-rectangle"><Square className="text-blue-600" />사각형</button>
+                <button type="button" className="chip font-bold inline-flex items-center gap-1 shrink-0 !border-indigo-300 !bg-indigo-50 text-indigo-950 hover:!bg-indigo-100" onClick={() => addText()} data-testid="button-add-text"><Type className="text-indigo-700" />글자 입력</button>
                 <button type="button" className="chip inline-flex items-center gap-1 shrink-0" disabled={!history.length} onClick={undo} data-testid="button-comparison-undo"><Undo2 />되돌리기</button>
                 <button type="button" className="chip inline-flex items-center gap-1 shrink-0 text-destructive" disabled={!sel} onClick={remove} data-testid="button-comparison-delete"><Trash2 />삭제</button>
+              </div>
+
+              {/* 서체 3종([고딕], [신명조], [필기체]) + 글자 크기(- / 숫자 / +) */}
+              <div className="shrink-0 flex flex-wrap items-center gap-1" data-testid="panel-font-controls">
+                {TEXT_FONT_OPTIONS.map(opt => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    aria-pressed={activeFontFamily === opt.id}
+                    onClick={() => applyFontFamily(opt.id)}
+                    style={{ fontFamily: opt.cssFamily }}
+                    className={`chip !min-h-8 !px-2.5 !text-[13px] font-bold ${activeFontFamily === opt.id ? "ki-chip-ok !border-blue-700 !bg-blue-100 !text-blue-950" : ""}`}
+                    data-testid={`button-font-family-${opt.id}`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+                <div className="ml-auto inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white p-0.5">
+                  <button
+                    type="button"
+                    className="chip !min-h-7 !w-7 !p-0 inline-flex items-center justify-center"
+                    disabled={currentFontSize <= MIN_TEXT_FONT_SIZE}
+                    onMouseDown={e => e.preventDefault()}
+                    onClick={() => stepFontSize(-TEXT_FONT_STEP)}
+                    aria-label="글자 크기 줄이기"
+                    title="글자를 드래그 선택한 뒤 누르면 선택 구간만, 미선택 시 전체 글자 크기가 줄어듭니다"
+                    data-testid="button-font-decrease"
+                  >
+                    <Minus className="w-3.5 h-3.5" />
+                  </button>
+                  <span className="num min-w-[28px] text-center text-[13px] font-extrabold text-slate-900" data-testid="text-font-size">
+                    {currentFontSize}
+                  </span>
+                  <button
+                    type="button"
+                    className="chip !min-h-7 !w-7 !p-0 inline-flex items-center justify-center"
+                    disabled={currentFontSize >= MAX_TEXT_FONT_SIZE}
+                    onMouseDown={e => e.preventDefault()}
+                    onClick={() => stepFontSize(TEXT_FONT_STEP)}
+                    aria-label="글자 크기 키우기"
+                    title="글자를 드래그 선택한 뒤 누르면 선택 구간만, 미선택 시 전체 글자 크기가 커집니다"
+                    data-testid="button-font-increase"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+                {sel?.kind === "text" && (markSizeSpans[sel.id]?.length ?? 0) > 0 && (
+                  <button
+                    type="button"
+                    className="chip !min-h-7 !px-2 !text-[11px] font-bold"
+                    onMouseDown={e => e.preventDefault()}
+                    onClick={() => setMarkSizeSpans(prev => ({ ...prev, [sel.id]: [] }))}
+                    data-testid="button-clear-size-spans"
+                  >
+                    부분크기 초기화
+                  </button>
+                )}
+              </div>
+
+              {/* 템플릿 및 기본 문구 적용 */}
+              <div className="shrink-0 flex flex-wrap items-center gap-1" data-testid="panel-message-templates">
                 <button
                   type="button"
-                  disabled={!!lock || saving}
-                  onClick={() => void save()}
-                  data-testid="button-comparison-save"
-                  className="ml-auto shrink-0 rounded-lg border-2 border-red-900 bg-red-600 hover:bg-red-700 text-white font-extrabold shadow-md inline-flex items-center justify-center gap-1.5 disabled:opacity-45 active:scale-[.99] transition-transform"
+                  className="chip !min-h-8 !px-2 !text-[12px] font-bold !border-amber-600 !bg-amber-50 !text-amber-950"
+                  onClick={() => setMessage(luxuryPaddingTemplate(order, store))}
+                  data-testid="button-template-luxury-padding"
                 >
-                  <Save className="shrink-0" />
-                  <span>{saving ? "저장 중..." : "전후 사진 저장"}</span>
+                  명품 패딩 세탁비 책정 관련 안내
+                </button>
+                <button
+                  type="button"
+                  className="chip !min-h-8 !px-2 !text-[12px] font-bold"
+                  onClick={() => setMessage(defaultMessage(order, itemName, store).replace("왼쪽은 세탁 전, 오른쪽은 세탁 후 사진입니다. 표시한 부분을 중심으로 확인해 주세요.", photoCaption))}
+                  data-testid="button-apply-default-message"
+                >
+                  기본 문구 적용
                 </button>
               </div>
 
-              {/* 통합 글자 입력 칸 (도구 모음 바로 아래, 전체 글씨가 잘림 없이 보이는 높이 + －/＋ 4px 크기 조절) */}
-              {sel?.kind === "text" && (
-                <div className="flex items-start gap-2 rounded-lg border border-indigo-300 bg-white p-1.5" data-testid="panel-selected-mark">
-                  <textarea
-                    ref={markTextRef}
-                    rows={2}
-                    className="field flex-1 !min-h-[54px] !py-1.5 !px-2.5 text-[14px] leading-snug bg-white resize-none"
-                    maxLength={300}
-                    data-korean-text="true"
-                    lang="ko"
-                    value={sel.text}
-                    onFocus={pushHist}
-                    onChange={e => patchSel({ text: e.target.value })}
-                    placeholder="사진 위에 올릴 글자를 입력하세요 (캔버스에서 마우스로 자유 이동)"
-                    aria-label="표시 글자"
-                    data-testid="input-mark-text"
-                  />
-                  <div className="shrink-0 flex flex-col items-center gap-1">
-                    <span className="text-[10.5px] font-bold text-slate-600">글자 크기</span>
-                    <div className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-slate-50 p-0.5">
-                      <button
-                        type="button"
-                        className="chip !min-h-7 !w-7 !p-0 inline-flex items-center justify-center"
-                        disabled={currentFontSize <= MIN_TEXT_FONT_SIZE}
-                        onClick={() => stepFontSize(-TEXT_FONT_STEP)}
-                        aria-label="글자 크기 줄이기"
-                        data-testid="button-font-decrease"
-                      >
-                        <Minus className="w-3.5 h-3.5" />
-                      </button>
-                      <span className="num min-w-[30px] text-center text-[13px] font-extrabold text-slate-900" data-testid="text-font-size">
-                        {currentFontSize}
-                      </span>
-                      <button
-                        type="button"
-                        className="chip !min-h-7 !w-7 !p-0 inline-flex items-center justify-center"
-                        disabled={currentFontSize >= MAX_TEXT_FONT_SIZE}
-                        onClick={() => stepFontSize(TEXT_FONT_STEP)}
-                        aria-label="글자 크기 키우기"
-                        data-testid="button-font-increase"
-                      >
-                        <Plus className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
+              {/* 글자 수 제한 없는 스크롤 입력란 (선택된 캔버스 텍스트 실시간 편집 / 미선택 시 새 글자 초안 입력) */}
+              <div className="flex-1 min-h-[88px] flex flex-col gap-1" data-testid="panel-selected-mark">
+                <div className="flex items-center justify-between text-[11px] font-bold text-slate-700">
+                  <span>{sel?.kind === "text" ? "선택한 캔버스 글자 편집 (드래그 이동·모서리 크기 조절)" : "캔버스에 올릴 글자 입력 (글자 수 제한 없음)"}</span>
+                  {sel?.kind !== "text" && draftMarkText.trim() && (
+                    <button type="button" className="text-blue-700 underline" onClick={() => addText(draftMarkText)}>
+                      캔버스에 올리기
+                    </button>
+                  )}
                 </div>
-              )}
-            </div>
-          </section>
-
-          {/* ─── 우측 1/3: 안내 문구 · 전송 섹터 (세로 전체 활용) ─── */}
-          <aside className="min-h-0 flex flex-col overflow-hidden" data-testid="sector-comparison-sidebar">
-            <section className="flex-1 min-h-0 flex flex-col gap-1.5 rounded-xl border-2 border-emerald-200 bg-emerald-50/40 p-2 overflow-hidden" data-testid="box-comparison-message-send">
-              <div className="shrink-0 flex items-center justify-between gap-1.5">
-                <span className="text-[12px] font-extrabold text-emerald-950">안내 문구 · 전송</span>
-                <div className="flex items-center gap-1">
-                  <button
-                    type="button"
-                    className="chip !min-h-6 !px-2 !text-[10.5px] font-bold"
-                    onClick={() => setMessage(defaultMessage(order, itemName, store).replace("왼쪽은 세탁 전, 오른쪽은 세탁 후 사진입니다. 표시한 부분을 중심으로 확인해 주세요.", photoCaption))}
-                    data-testid="button-message-default"
-                  >
-                    기본 문구
-                  </button>
-                  <button
-                    type="button"
-                    disabled={!hasAnySavedComparison || saving}
-                    onClick={openOnCustomerScreen}
-                    className="rounded border border-blue-700 bg-blue-50 px-2 py-0.5 text-[10.5px] font-bold text-blue-950 inline-flex items-center gap-1 hover:bg-blue-100 disabled:opacity-45"
-                    data-testid="button-comparison-customer-display"
-                  >
-                    <Images className="w-3 h-3 shrink-0" />고객창
-                  </button>
-                </div>
-              </div>
-
-              {/* 콤팩트 2열 타일 전송 버튼 */}
-              <div className="shrink-0">
-                <MessageActions
-                  compact
-                  recipient={order.customerPhone}
-                  text={saved?.photo.comparisonDraft?.message ?? message}
-                  image={savedImage}
-                  disabled={!savedFresh || saving}
+                <textarea
+                  ref={markTextRef}
+                  rows={3}
+                  className="field flex-1 min-h-[72px] w-full !py-1.5 !px-2.5 text-[14px] leading-snug bg-white resize-none overflow-y-auto"
+                  style={{ fontFamily: activeFontCss }}
+                  data-korean-text="true"
+                  lang="ko"
+                  value={sel?.kind === "text" ? sel.text : draftMarkText}
+                  onFocus={() => { if (sel?.kind === "text") pushHist(); }}
+                  onSelect={e => {
+                    const el = e.currentTarget;
+                    setTextSelection({ start: el.selectionStart ?? 0, end: el.selectionEnd ?? 0 });
+                  }}
+                  onKeyUp={e => {
+                    const el = e.currentTarget;
+                    setTextSelection({ start: el.selectionStart ?? 0, end: el.selectionEnd ?? 0 });
+                  }}
+                  onMouseUp={e => {
+                    const el = e.currentTarget;
+                    setTextSelection({ start: el.selectionStart ?? 0, end: el.selectionEnd ?? 0 });
+                  }}
+                  onChange={e => {
+                    const el = e.currentTarget;
+                    setTextSelection({ start: el.selectionStart ?? 0, end: el.selectionEnd ?? 0 });
+                    if (sel?.kind === "text") patchSel({ text: e.target.value });
+                    else setDraftMarkText(e.target.value);
+                  }}
+                  placeholder={sel?.kind === "text" ? "사진 위 글자를 입력하세요 (마우스 드래그로 이동·모서리로 크기 조절)" : "여기에 글자를 입력한 뒤 [글자 입력]을 누르거나 캔버스 글자를 클릭해 편집하세요"}
+                  aria-label="표시 글자"
+                  data-testid="input-mark-text"
                 />
-              </div>
-
-              {/* 4~5줄 가시 높이(약 144px) 기본 문구 박스 */}
-              <textarea
-                rows={5}
-                className="field shrink-0 w-full bg-white resize-none overflow-y-auto"
-                maxLength={3000}
-                data-korean-text="true"
-                lang="ko"
-                inputMode="text"
-                value={message}
-                onChange={e => setMessage(e.target.value)}
-                aria-label="고객 안내 문구"
-                data-testid="input-comparison-message"
-              />
-
-              {/* 우측 1/3 하단 고정: [고객 카드로 돌아가기] */}
-              <div className="mt-auto shrink-0 pt-1.5" data-testid="comparison-bottom-actions">
-                <button
-                  type="button"
-                  onClick={tryClose}
-                  disabled={saving}
-                  data-testid="button-comparison-close"
-                  className="w-full rounded-lg border-2 border-slate-600 bg-white hover:bg-slate-100 text-slate-900 font-extrabold inline-flex items-center justify-center gap-1.5 shadow-sm disabled:opacity-45"
-                >
-                  <ArrowLeft className="shrink-0" />
-                  <span>고객 카드로 돌아가기</span>
-                </button>
               </div>
             </section>
           </aside>
+        </div>
+
+        {/* 최하단 전체 폭 저장 바: [← 고객 카드로 돌아가기] + 편집창 나머지 전체 폭 빨간색(#dc2626) [전후 사진 저장] */}
+        <div className="shrink-0 flex items-center gap-2 pt-1" data-testid="comparison-bottom-actions">
+          <button
+            type="button"
+            onClick={tryClose}
+            disabled={saving}
+            data-testid="button-comparison-close"
+            className="shrink-0 rounded-lg border-2 border-slate-600 bg-white hover:bg-slate-100 text-slate-900 font-extrabold inline-flex items-center justify-center gap-1.5 shadow-sm disabled:opacity-45"
+          >
+            <ArrowLeft className="shrink-0" />
+            <span>고객 카드로 돌아가기</span>
+          </button>
+          <button
+            type="button"
+            disabled={saving}
+            onClick={() => void save()}
+            data-testid="button-comparison-save"
+            className="flex-1 rounded-lg border-2 border-red-900 bg-red-600 hover:bg-red-700 text-white font-extrabold shadow-md inline-flex items-center justify-center gap-2 disabled:opacity-45 active:scale-[.99] transition-transform"
+          >
+            <Save className="shrink-0" />
+            <span>{saving ? "저장 중..." : "전후 사진 저장"}</span>
+          </button>
         </div>
       </DialogContent>
       {settings && <>
