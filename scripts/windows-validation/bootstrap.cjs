@@ -10,6 +10,7 @@ const { ensureDesktopShortcut } = require("./desktop-shortcut.cjs");
 const { installIfNeeded } = require("./auto-install.cjs");
 const { createAutoController } = require("./auto-control.cjs");
 const autoPaths = require("./auto-paths.cjs");
+const { backupBeforeFirstRun, markFirstRunDone } = require("./pre-update-backup.cjs");
 function openDefaultBrowser(url) {
   startup.stage("기본 웹 브라우저로 설치도우미 열기", "접속 주소: " + url);
   const child = spawn("rundll32.exe", ["url.dll,FileProtocolHandler", url], {
@@ -40,6 +41,18 @@ function openBrowser(url, root) {
     });
   });
 }
+async function waitForSameServer(manifest, tries = 15) {
+  for (let i = 0; i < tries; i++) {
+    try {
+      const response = await fetch("http://127.0.0.1:47993/__k99_validation/health", { signal: AbortSignal.timeout(1200) });
+      const health = await response.json();
+      if (health.application !== application || health.payloadId !== manifest.payloadId) return false;
+      if (health.ready === true) return true;
+    } catch { /* 먼저 시작한 서버가 응답할 때까지 다시 확인한다. */ }
+    await new Promise(resolve => setTimeout(resolve, 1000));
+  }
+  return false;
+}
 function preferredShortcutExecutable() {
   if (process.platform === "win32" && process.env.LOCALAPPDATA && typeof autoPaths.installRoot === "function") {
     try {
@@ -55,6 +68,19 @@ async function main() {
   const shortcutTask = require("./shortcut-on-entry.cjs").startShortcutOnEntry({
     getAsset: name => sea.getAsset(name), diagnostics: startup,
     executable: shortcutTarget !== process.execPath ? shortcutTarget : undefined,
+  }).then(result => {
+    if (result?.ok !== false) return result;
+    // 내장 도우미가 백신 등에 막힌 경우에만 PowerShell 방식으로 한 번 더 만든다. 실패해도 시작은 막지 않는다.
+    try {
+      const fallback = ensureDesktopShortcut(path.join(process.env.LOCALAPPDATA, application),
+        name => sea.getAsset(name), undefined, preferredShortcutExecutable());
+      startup.stage("바탕화면 바로가기 예비 생성 " + (fallback.ok ? "성공" : "실패"),
+        fallback.ok ? "" : "종료 코드: " + fallback.status + " / " + (fallback.error || "") + "\n" + (fallback.output || ""));
+      return { ok: fallback.ok };
+    } catch (error) {
+      startup.stage("바탕화면 바로가기 예비 생성 실패", startup.describe(error));
+      return result;
+    }
   });
   startup.stage("내장 실행 환경 확인");
   if (!sea.isSea()) throw new Error("패키징된 실행 파일로 실행해 주세요.");
@@ -112,11 +138,21 @@ async function main() {
           ? path.join(autoPaths.installRoot(), autoPaths.EXE) : null;
         const fromLegacyCopy = installed && path.resolve(process.execPath).toLowerCase() !== path.resolve(installed).toLowerCase()
           && fs.existsSync(installed);
-        if (fromLegacyCopy && health.ready === true) {
+        // 설치 기록과 지문이 일치하고 이 실행 파일보다 새 버전인 설치본 서버만 이어받는다.
+        let installedIsNewer = false;
+        if (fromLegacyCopy) {
+          try {
+            const info = autoPaths.readJson(path.join(autoPaths.installRoot(), "program-info.json"));
+            const a = String(info.version).split(".").map(Number), b = String(manifest.version).split(".").map(Number);
+            const at = a.findIndex((n, i) => n !== b[i]);
+            installedIsNewer = info.buildId === health.sourceCommit && at >= 0 && a[at] > b[at];
+          } catch (error) { startup.stage("설치 버전 확인 실패", startup.describe(error)); }
+        }
+        if (installedIsNewer && health.ready === true) {
           startup.stage("고정 설치 경로의 최신 서버 감지 · 구경로 실행을 현재 화면으로 연결");
           existingServer = true;
         } else {
-          throw new Error("다른 버전 또는 다른 프로그램이 검증 포트를 사용 중입니다.");
+          throw new Error("다른 버전의 접수 프로그램이 이미 실행 중입니다. 작업을 저장하고 기존 프로그램을 완전히 종료(또는 PC 재시작)한 뒤 다시 실행해 주세요. 기존 자료는 변경하지 않았습니다.");
         }
       } else {
         existingServer = health.ready === true;
@@ -144,7 +180,10 @@ async function main() {
   if (args.includes("--k99-shortcut-only")) {
     const targetExe = preferredShortcutExecutable();
     const result = ensureDesktopShortcut(root, name => sea.getAsset(name), process.env.K99_VERIFY_SHORTCUT_DESKTOP, targetExe);
-    if (!result.ok) throw Error("바탕화면 바로가기를 만들지 못했습니다. 바탕화면 쓰기 권한을 확인해 주세요.");
+    if (!result.ok) {
+      startup.stage("바탕화면 바로가기 도우미 실패", "종료 코드: " + result.status + " / " + (result.error || "") + "\n" + (result.output || ""));
+      throw Error("바탕화면 바로가기를 만들지 못했습니다. 바탕화면 쓰기 권한을 확인해 주세요.");
+    }
     startup.ready("바탕화면 바로가기 생성 완료");
     return;
   }
@@ -179,6 +218,13 @@ async function main() {
   const firstLaunch = !fs.existsSync(path.join(root, "local-data", "k99-v3-preview", "preview.sqlite"));
   const initialStorage = smoke ? undefined : require("./first-run-storage.cjs").firstRunStorage({ firstLaunch });
   startup.stage("기존 자료 경로 확인 완료");
+  if (!smoke && !firstLaunch) {
+    // 업무 서버 모듈이 DB를 열기 전에 만든다. 백업 실패가 접수 시작을 막지는 않는다.
+    try {
+      const backup = backupBeforeFirstRun(root, manifest.version);
+      if (backup.file) startup.stage("새 버전 첫 실행 전 DB 백업 완료", backup.file);
+    } catch (error) { startup.stage("새 버전 첫 실행 전 DB 백업 실패 · 원본은 그대로", startup.describe(error)); }
+  }
   startup.stage("업무 서버 모듈 읽기 시작");
   const entry = await import(pathToFileURL(path.join(release, "server", "windows-validation.mjs")).href);
   startup.stage("업무 서버 모듈 읽기 완료");
@@ -186,8 +232,23 @@ async function main() {
   const automatic = !smoke && process.platform === "win32" ? createAutoController({ profileRoot: root, manifest,
     stop: async () => { if (!running) throw Error("프로그램 초기화가 아직 끝나지 않았습니다."); await running.close(); } }) : undefined;
   startup.stage("로컬 서버 시작");
-  running = await entry.startVerificationServer({ profileRoot: root, webRoot: path.join(release, "public"),
-    sourceCommit: manifest.sourceCommit, payloadId: manifest.payloadId, smoke, firstLaunch, automatic, initialStorage });
+  try {
+    running = await entry.startVerificationServer({ profileRoot: root, webRoot: path.join(release, "public"),
+      sourceCommit: manifest.sourceCommit, payloadId: manifest.payloadId, smoke, firstLaunch, automatic, initialStorage });
+  } catch (error) {
+    // 두 번 눌러 동시에 시작한 경우에는 먼저 열린 같은 버전 서버의 화면을 연다.
+    if (smoke || error.code !== "EADDRINUSE" || !await waitForSameServer(manifest)) throw error;
+    startup.stage("동시에 시작된 동일 버전 서버 확인");
+    if (openSetupWizard) await openDefaultBrowser("http://localhost:47993/setup-wizard");
+    else await openBrowser("http://127.0.0.1:47993", root);
+    startup.ready("먼저 시작된 동일 버전 서버의 화면 열기를 요청했습니다.");
+    setTimeout(() => process.exit(0), 1000).unref();
+    return;
+  }
+  if (!smoke) {
+    try { markFirstRunDone(root, manifest.version); }
+    catch (error) { startup.stage("백업 완료 표시 실패", startup.describe(error)); }
+  }
   if (smoke) {
     try {
       const report = { ...(await running.verify()), bundledRuntime: sea.isSea(), payloadId: manifest.payloadId };
@@ -210,8 +271,22 @@ async function main() {
   }
   startup.ready(args.includes("--k99-updated") ? "업데이트 재시작 서버 준비 완료" : (openSetupWizard ? "세탁박사 설치도우미 브라우저 열기 요청 완료" : "업무 화면 브라우저 열기 요청 완료"));
 }
+function failureSummary(error) {
+  if (/^[가-힣]/.test(error.message || "")) return error.message;
+  if (error.syscall === "listen" && error.code === "EACCES") return "Windows 또는 보안 프로그램이 통신 주소(47993) 사용을 막았습니다. PC를 재시작한 뒤에도 같으면 기록을 전달해 주세요.";
+  if (error.code === "ERR_SQLITE_ERROR") return (error.errcode === 13 ? "디스크 공간이 부족해 매장 자료를 열지 못했습니다. 공간을 확보한 뒤 다시 실행해 주세요."
+    : "매장 자료 DB를 열지 못했습니다. PC를 재시작해 다시 실행하고, 같으면 기록을 전달해 주세요.")
+    + " preview.sqlite, -wal, -shm 파일은 지우지 마세요.";
+  if (error.code === "EADDRINUSE") return "프로그램 통신 주소가 사용 중입니다. 이전 프로그램을 완전히 종료한 후 다시 실행해 주세요.";
+  if (["EACCES", "EPERM", "EBUSY"].includes(error.code)) return "파일 접근이 차단되었습니다. 이전 프로그램 종료 여부와 백신·Windows 보안의 차단 기록을 확인해 주세요.";
+  if (error.code === "ENOSPC") return "디스크 공간이 부족합니다.";
+  if (error.code === "ENOENT") return "필요한 파일이나 폴더를 찾지 못했습니다. ZIP 전체를 새 폴더에 다시 풀고 백신 격리 목록을 확인해 주세요.";
+  if (error.name === "SyntaxError") return "설정 또는 자료 파일의 내용이 손상되었을 수 있습니다. 파일을 지우지 말고 기록을 전달해 주세요.";
+  return "프로그램을 시작하지 못했습니다. 설치 폴더의 쓰기 권한과 디스크 공간을 확인해 주세요.";
+}
 main().catch(error => {
-  startup.fail(error);
+  const message = failureSummary(error);
+  startup.fail(error, "시작 실패", { summary: message });
   try {
     const fixture = autoPaths.fixtureRoot();
     if (fixture) autoPaths.writeJson(path.join(fixture, "bootstrap-error.json"), {
@@ -219,8 +294,6 @@ main().catch(error => {
       stack: String(error.stack || ""), realDatabaseAccess: false,
     });
   } catch {}
-  const message = error.code === "EADDRINUSE" ? "프로그램 통신 주소가 사용 중입니다. 이전 프로그램을 완전히 종료한 후 다시 실행해 주세요."
-    : /^[가-힣]/.test(error.message || "") ? error.message : "프로그램을 시작하지 못했습니다. 설치 폴더의 쓰기 권한과 디스크 공간을 확인해 주세요.";
   if (process.platform === "win32" && !process.argv.includes("--smoke")) {
     process.exitCode = 1;
     return;

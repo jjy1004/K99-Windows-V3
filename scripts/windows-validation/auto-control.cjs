@@ -73,7 +73,7 @@ function createAutoController({ profileRoot, manifest, stop, origin = "http://12
         fs.writeFileSync(jobFile, JSON.stringify(job), { flag: "wx", mode: 0o600 });
         const child = spawn(helper, ["--k99-apply-update", jobFile], { cwd: folder, detached: true, windowsHide: true, stdio: "ignore" });
         let failure; child.once("error", error => { failure = error; }); child.unref();
-        for (let i = 0; i < 200; i++) {
+        for (let i = 0; i < 600; i++) {
           if (failure) throw failure;
           const readyFile = path.join(folder, "helper-ready.json");
           if (fs.existsSync(readyFile)) {

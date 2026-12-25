@@ -30,7 +30,8 @@ import { calculatePrice } from "@workspace/k99-core/pricing";
 import { useMessageTemplates, useMessageDrafts } from "@/hooks/use-message-templates";
 import { VoucherCertificateDialog } from "@/components/voucher-certificate-dialog";
 import { catalogGroups } from "@/lib/catalog-groups";
-import { CaptureSetupDialog, CaptureStudio, type CaptureTarget } from "@/components/capture";
+import { iriunConfirmed, requestIriun } from "@/lib/iriun";
+import { CaptureSetupDialog, CaptureStudio, markCaptureRequest, type CaptureTarget } from "@/components/capture";
 import { PAY_LABEL, STATUS_LABEL, STATUS_TONE, errMsg, fmtDate, fmtPhone, last4, receiptHtml, uid, won, download } from "@/lib/k99";
 import { DISPLAY_CHANNEL, VIDEO_LIST, CUSTOMER_VIDEO_REQUEST, CUSTOMER_PROGRAM_REQUEST, CUSTOMER_PROGRAM_UPDATE_REQUEST, CUSTOMER_PROGRAM_CLOSE_REQUEST, CUSTOMER_WINDOW_NOTICE, adoptCustomerVideoWindow, enlargeCustomerWindow, openCustomerDisplayWindow, primeCustomerScreen, setCustomerMonitorMode, displayUrl, videoSource, useMonitorVideos, monitorVideoTitle, type CustomerProgramRequest, type CustomerProgramUpdateRequest, type CustomerVideoRequest, type DisplayMsg, type DisplayPayload, type VideoKey } from "@/lib/customer-display";
 import type { LuxuryPricingState } from "@/lib/luxury-pricing";
@@ -93,6 +94,11 @@ export default function IntakePage() {
 
 function Intake({ ws, unavailable = false }: { ws: Workspace; unavailable?: boolean }) {
   const { toast } = useToast();
+  // 첫 촬영 전에 Iriun 확인을 한 번 마쳐 둔다. 자동 실행을 꺼 둔 매장에서는 미리 켜지 않는다.
+  const iriunAutoStart = ws.settings.iriunAutoStart !== false;
+  useEffect(() => {
+    if (iriunAutoStart && !iriunConfirmed()) void requestIriun().catch(() => undefined);
+  }, [iriunAutoStart]);
   const [, setLoc] = useLocation();
   const refresh = useRefresh();
   const queryClient = useQueryClient();
@@ -787,6 +793,7 @@ function Intake({ ws, unavailable = false }: { ws: Workspace; unavailable?: bool
   };
 
   const capture = (autoShoot = false) => {
+    markCaptureRequest();
     if (!editing) {
       submit("draft", order => {
         rememberAutoDraft(order);

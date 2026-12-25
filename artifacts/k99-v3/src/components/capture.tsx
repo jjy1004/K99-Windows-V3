@@ -16,7 +16,7 @@ import { CaptureCompletionControl } from "@/components/capture-completion-contro
 import { MobileQrDoctorSidecar } from "@/components/mobile-qr-doctor-sidecar";
 import { photoSrc } from "@/components/photo-manager";
 import { finishCaptureIntake } from "@/lib/capture-completion";
-import { openPreferredCamera, requestIriun } from "@/lib/iriun";
+import { iriunConfirmed, isIriunRunning, openPreferredCamera, openRememberedCamera, requestIriun } from "@/lib/iriun";
 import type { IriunLaunchStatus } from "@workspace/api-client-react";
 import { errMsg, fileToDataUrl, fmtDate } from "@/lib/k99";
 import { mobileCaptureUrl } from "@/lib/mobile-capture-url";
@@ -26,6 +26,40 @@ const MATERIALS = ["면", "울", "실크", "나일론", "가죽", "폴리에스�
 const COLORS = [{ name: "흰색", hex: "#fff" }, { name: "유색", hex: "#31539a" }];
 
 export type CaptureTarget = { itemId: string; material: string; color: string; autoShoot?: boolean; kind?: "intake" | "comparison" };
+
+const SLOW_CAMERA_MS = 10000;
+const AUTO_SHOT_LIMIT_MS = 30000;
+const STABLE_FRAMES = 8, STABLE_MS = 600, FRAME_GAP_MS = 500;
+
+/** 검은 화면 판별: 축소한 화면에서 밝은 점이 10% 이상일 때만 영상이 있다고 본다. */
+function hasPicture(video: HTMLVideoElement, canvas = document.createElement("canvas")) {
+  if (!video.videoWidth) return false;
+  canvas.width = 32; canvas.height = 18;
+  const context = canvas.getContext("2d", { willReadFrequently: true });
+  if (!context) return false;
+  context.drawImage(video, 0, 0, 32, 18);
+  const pixels = context.getImageData(0, 0, 32, 18).data;
+  let bright = 0;
+  for (let i = 0; i < pixels.length; i += 4)
+    if (pixels[i]! * 0.299 + pixels[i + 1]! * 0.587 + pixels[i + 2]! * 0.114 > 32) bright++;
+  return bright >= 32 * 18 * 0.1;
+}
+let captureRequestedAt: number | null = null;
+/** 촬영 버튼·페달을 누른 시각. 저장부터 창 표시까지의 시간 측정에만 쓴다. */
+export function markCaptureRequest() { captureRequestedAt = performance.now(); }
+function logCaptureTiming(stage: string, from: number) {
+  console.info(`[K99 촬영 시간] ${stage}: ${Math.round(performance.now() - from)}ms`);
+}
+
+// 촬영창이 화면에서 사라져도 저장이 끝날 때까지 세어야 하므로 창 바깥에서 관리한다.
+let pendingPhotoWork = 0;
+function trackPhotoWork(delta: 1 | -1) { pendingPhotoWork = Math.max(0, pendingPhotoWork + delta); }
+if (typeof window !== "undefined") window.addEventListener("beforeunload", event => {
+  if (!pendingPhotoWork) return;
+  // 브라우저의 ‘나가기 / 취소’ 확인창을 띄운다.
+  event.preventDefault();
+  event.returnValue = "";
+});
 
 function useCaptureStorage(open: boolean) {
   return useGetCaptureStorage({ query: { queryKey: getGetCaptureStorageQueryKey(), enabled: open, staleTime: 0, refetchInterval: open ? 10000 : false } });
@@ -109,6 +143,8 @@ export function CaptureStudio({ order, initial, footKey, open, onClose, onComple
   const autoCompletedRef = useRef(false);
   const capturedIntakeItemsRef = useRef(new Set<string>());
   const autoShot = useRef(false);
+  const autoCompleteBlocked = useRef(false);
+  const [stable, setStable] = useState(false);
   const [frameReady, setFrameReady] = useState(false);
   const storage = useCaptureStorage(open);
   const [camState, setCamState] = useState<"starting" | "live" | "unavailable">("starting");
@@ -126,40 +162,87 @@ export function CaptureStudio({ order, initial, footKey, open, onClose, onComple
   const [saved, setSaved] = useState<Photo[]>([]);
   const [flash, setFlash] = useState(0);
   const [retry, setRetry] = useState(0);
+  const [slow, setSlow] = useState(false);
+  const skipIriunWait = useRef(false);
+  const fullCheckNext = useRef(false);
+  const openedAt = useRef(0);
   const [qr, setQr] = useState<{ img: string; url: string; expiresAt: string; label: string } | null>(null);
   const [qrFailedSeq, setQrFailedSeq] = useState(0);
 
   useEffect(() => {
     if (!open) return;
+    openedAt.current = performance.now();
+    // 30초보다 오래된 기록은 저장 실패 등으로 남은 값이므로 쓰지 않는다.
+    if (captureRequestedAt !== null && openedAt.current - captureRequestedAt < 30000) logCaptureTiming("저장 → 창 표시", captureRequestedAt);
+    captureRequestedAt = null;
+  }, [open]);
+
+  const waiting = camState === "starting" || (camState === "live" && !frameReady);
+  useEffect(() => {
+    setSlow(false);
+    if (!open || !waiting) return;
+    const timer = setTimeout(() => {
+      console.warn(`[K99 촬영 시간] 카메라 영상 대기 ${SLOW_CAMERA_MS / 1000}초 초과`);
+      setSlow(true);
+    }, SLOW_CAMERA_MS);
+    return () => clearTimeout(timer);
+  }, [open, retry, waiting]);
+
+  useEffect(() => {
+    if (!open) return;
     let cancelled = false;
+    const startedAt = performance.now();
+    const skipIriun = skipIriunWait.current;
+    skipIriunWait.current = false;
+    const fullCheck = fullCheckNext.current;
+    fullCheckNext.current = false;
+    let openedEarly = false;
     setCamState("starting");
     setFrameReady(false);
     setCameraInfo(null);
     setIriunStatus(null);
     void (async () => {
-        try {
-          const result = await requestIriun();
+        const check = requestIriun().then(result => {
           if (cancelled) return;
+          logCaptureTiming("Iriun 확인", startedAt);
           setIriunStatus(result);
-        } catch {
+          // 먼저 연 뒤에 Iriun이 새로 실행됐다면 앞의 영상은 믿지 않고 기존 순서로 다시 연다.
+          if (openedEarly && result.state === "started") {
+            fullCheckNext.current = true;
+            setRetry(v => v + 1);
+          }
+        }, () => {
           if (cancelled) return;
+          logCaptureTiming("Iriun 확인 실패", startedAt);
           setIriunStatus({ state: "failed", positioned: false, message: "Iriun 실행 상태 요청에 실패했습니다. 로컬 서버 연결과 PC 프로그램을 확인해 주세요." });
+        });
+        // 이번 실행에서 확인에 성공했고 지금도 Iriun이 켜져 있으면 기억한 카메라를 먼저 연다.
+        let camera: Awaited<ReturnType<typeof openRememberedCamera>> = null;
+        if (!skipIriun && !fullCheck && iriunConfirmed() && navigator.mediaDevices && await isIriunRunning()) {
+          if (cancelled) return;
+          camera = await openRememberedCamera(navigator.mediaDevices, () => cancelled);
+          openedEarly = !!camera;
+          if (camera) logCaptureTiming("기억한 카메라 선오픈", startedAt);
         }
+        // 연결 중 재연결을 누른 경우에는 끝나지 않는 확인을 기다리지 않고 카메라를 바로 연다.
+        if (!camera && !skipIriun) await check;
         if (cancelled) return;
         if (!navigator.mediaDevices?.getUserMedia) {
           setCamState("unavailable");
           setCamError("이 브라우저 또는 접속 환경(HTTPS 아님)에서는 카메라를 사용할 수 없습니다.");
           return;
         }
-        const camera = await openPreferredCamera(navigator.mediaDevices, () => cancelled);
+        camera ??= await openPreferredCamera(navigator.mediaDevices, () => cancelled);
         if (cancelled) { camera.stream.getTracks().forEach(t => t.stop()); return; }
         streamRef.current = camera.stream;
         setCameraInfo({ label: camera.label, iriun: camera.iriun });
         if (videoRef.current) { videoRef.current.srcObject = camera.stream; void videoRef.current.play().catch(() => undefined); }
+        logCaptureTiming("카메라 열림", startedAt);
         setCamState("live");
       })()
       .catch((e: unknown) => {
         if (cancelled) return;
+        logCaptureTiming("카메라 연결 실패", startedAt);
         const name = e instanceof DOMException ? e.name : "";
         setCamState("unavailable");
         setCamError(
@@ -235,12 +318,17 @@ export function CaptureStudio({ order, initial, footKey, open, onClose, onComple
       // 대기 저장 중 다른 품목으로 이동해도 촬영 순간의 대상은 바뀌지 않는다.
       const request = { id: order.id, data: { itemId: capturedTarget.itemId, dataUrl, material: capturedTarget.material, color: capturedTarget.color, kind: capturedTarget.kind ?? "intake" } };
       queued.current++;
+      trackPhotoWork(1);
+      // 경고 대상은 사진 전송까지다. 뒤이은 화면 새로고침·검수 이동이 늦어도 사진은 이미 저장돼 있다.
+      let unsent = true;
+      const sent = () => { if (unsent) { unsent = false; trackPhotoWork(-1); } };
       const task = saveQueue.current.then(async () => {
         try {
             const hadIntakePhotoBefore = capturedTarget.kind !== "comparison"
               && (capturedIntakeItemsRef.current.has(itemKey)
                 || orderRef.current.photos.some(p => p.itemId === capturedTarget.itemId && !p.comparisonDraft && p.kind !== "comparison"));
             const p = await save.mutateAsync(request);
+            sent();
             setSaved((s) => [...s, p]);
             if (capturedTarget.kind !== "comparison") {
               capturedIntakeItemsRef.current.add(itemKey);
@@ -262,6 +350,7 @@ export function CaptureStudio({ order, initial, footKey, open, onClose, onComple
               capturedTarget.kind !== "comparison"
               && onComplete
               && !autoCompletedRef.current
+              && !autoCompleteBlocked.current
               && !finishing.current
               && queued.current === 1
               && readingFiles.current === 0
@@ -297,6 +386,7 @@ export function CaptureStudio({ order, initial, footKey, open, onClose, onComple
         notify({ variant: "destructive", itemId: capturedTarget.itemId, title: "사진 저장 실패", description: errMsg(e) });
         } finally {
           queued.current--;
+          sent();
           if (studioRef.current?.isConnected) studioRef.current.focus({ preventScroll: true });
         }
       });
@@ -324,8 +414,13 @@ export function CaptureStudio({ order, initial, footKey, open, onClose, onComple
     c.getContext("2d")!.drawImage(v, (v.videoWidth - w) / 2, (v.videoHeight - hgt) / 2, w, hgt, 0, 0, c.width, c.height);
     setFlash((f) => f + 1);
     const capturedTarget = { ...targetRef.current };
+    // 확인되지 않은 영상이 한 번이라도 저장되면 이 촬영창에서는 검수로 자동 전환하지 않는다.
+    if (capturedTarget.kind !== "comparison" && !(cameraInfo?.iriun && stable && hasPicture(v))) {
+      autoCompleteBlocked.current = true;
+      if (onComplete) notify({ title: "Iriun 영상 확인 전 사진입니다", description: "검수로 자동 이동하지 않습니다. 사진을 확인한 뒤 ‘접수 완료’를 눌러 주세요." });
+    }
     void upload(c.toDataURL("image/jpeg", 0.88), capturedTarget);
-  }, [camState, zoom, upload, save.isPending, notify, storage.data, storage.isError]);
+  }, [camState, zoom, upload, save.isPending, notify, storage.data, storage.isError, cameraInfo, stable, onComplete]);
 
   const next = useCallback(() => {
     const items = orderRef.current.items;
@@ -337,15 +432,63 @@ export function CaptureStudio({ order, initial, footKey, open, onClose, onComple
     goItem(items[(index + 1) % items.length].id);
   }, [goItem, notify]);
 
-  useCaptureFootswitch(open, "shoot", footKey, shoot);
+  const cancelAutoShot = useCallback((reason?: string) => {
+    if (!initial.autoShoot || autoShot.current) return;
+    autoShot.current = true;
+    autoCompleteBlocked.current = !!reason || autoCompleteBlocked.current;
+    if (reason) notify({ title: "자동 촬영을 하지 않았습니다", description: `${reason} 화면을 확인한 뒤 촬영 버튼이나 페달을 눌러 주세요.` });
+  }, [initial.autoShoot, notify]);
+  // 사람이 직접 촬영하면 대기 중인 자동 촬영은 취소한다.
+  const manualShoot = () => { cancelAutoShot(); shoot(); };
+
+  useCaptureFootswitch(open, "shoot", footKey, manualShoot);
   useCaptureFootswitch(open, "zoom", preferences?.captureZoomKey ?? "F6", zoomIn);
-  useCaptureFootswitch(open, "next", preferences?.captureNextKey ?? "F7", next);
+  useCaptureFootswitch(open, "next", preferences?.captureNextKey ?? "F7", () => { cancelAutoShot(); next(); });
+
+  // 첫 프레임 뒤에도 검지 않은 프레임이 끊김 없이 이어져야 안정된 영상으로 본다.
   useEffect(() => {
-    if (open && initial.autoShoot && !autoShot.current && camState === "live" && frameReady && storage.data) {
+    setStable(false);
+    const video = videoRef.current;
+    if (!open || camState !== "live" || !frameReady || !cameraInfo?.iriun || !video?.requestVideoFrameCallback) return;
+    const canvas = document.createElement("canvas");
+    let handle = 0, count = 0, since = 0, last = 0;
+    const tick = (now: number) => {
+      if (!hasPicture(video, canvas)) count = 0;
+      else {
+        if (count === 0 || now - last > FRAME_GAP_MS) { count = 0; since = now; }
+        count++;
+      }
+      last = now;
+      if (count >= STABLE_FRAMES && now - since >= STABLE_MS) { setStable(true); return; }
+      handle = video.requestVideoFrameCallback(tick);
+    };
+    handle = video.requestVideoFrameCallback(tick);
+    return () => video.cancelVideoFrameCallback(handle);
+  }, [open, camState, frameReady, cameraInfo, retry]);
+
+  const storageReady = !!storage.data?.ready && !storage.isError;
+  const waitReason = useRef("");
+  waitReason.current = !storageReady ? "사진 저장 경로가 준비되지 않았습니다." : "Iriun 영상이 안정되지 않았습니다.";
+  useEffect(() => {
+    if (!open || !initial.autoShoot) return;
+    const timer = setTimeout(() => cancelAutoShot(waitReason.current), AUTO_SHOT_LIMIT_MS);
+    return () => clearTimeout(timer);
+  }, [open, initial.autoShoot, cancelAutoShot]);
+
+  useEffect(() => {
+    if (!open || !initial.autoShoot || autoShot.current) return;
+    if (camState === "unavailable") { cancelAutoShot("카메라를 열지 못했습니다."); return; }
+    if (camState === "live" && cameraInfo && !cameraInfo.iriun) { cancelAutoShot("Iriun이 아닌 카메라가 선택되었습니다."); return; }
+    if ((storage.data && !storage.data.ready) || storage.isError) {
+      notify({ title: "자동 촬영 대기 중", description: "사진 저장 경로가 준비되면 자동으로 촬영합니다. 30초 안에 준비되지 않으면 취소합니다." });
+      return;
+    }
+    if (camState === "live" && cameraInfo?.iriun && stable && storageReady) {
       autoShot.current = true;
+      setNotice(null);
       shoot();
     }
-  }, [open, initial.autoShoot, camState, frameReady, storage.data, shoot]);
+  }, [open, initial.autoShoot, camState, cameraInfo, stable, storageReady, storage.data, storage.isError, cancelAutoShot, notify, shoot]);
 
   const connectPhone = () => {
     if (!storage.data?.ready || storage.isError) { notify({ title: "로컬 실행이 필요합니다", description: storage.data?.message }); return; }
@@ -371,12 +514,20 @@ export function CaptureStudio({ order, initial, footKey, open, onClose, onComple
     if (!files || finishing.current) return;
     const capturedTarget = { ...targetRef.current };
     readingFiles.current++;
+    trackPhotoWork(1);
     try { for (const f of Array.from(files)) {
       if (!f.type.startsWith("image/")) { notify({ variant: "destructive", title: "이미지 파일만 올릴 수 있습니다" }); continue; }
       await upload(await fileToDataUrl(f), capturedTarget);
-    } } finally { readingFiles.current--; }
+    } } finally { readingFiles.current--; trackPhotoWork(-1); }
     if (fileRef.current) fileRef.current.value = "";
   };
+  // 확인창에서 ‘취소’를 누른 뒤에도 이유를 알 수 있게 촬영창에 안내를 남긴다.
+  useEffect(() => {
+    if (!open) return;
+    const explain = () => { if (pendingPhotoWork) notify({ title: "사진을 저장하는 중입니다", description: "저장이 끝난 뒤 창을 닫아 주세요. 지금 나가면 사진이 저장되지 않을 수 있습니다." }); };
+    window.addEventListener("beforeunload", explain);
+    return () => window.removeEventListener("beforeunload", explain);
+  }, [open, notify]);
   const closeStudio = () => {
     if (finishing.current) return;
     if (queued.current > 0 || readingFiles.current > 0) { notify({ title: "사진을 자동 저장 중입니다", description: "대기 사진 저장이 끝난 뒤 촬영창을 닫아 주세요." }); return; }
@@ -427,8 +578,9 @@ export function CaptureStudio({ order, initial, footKey, open, onClose, onComple
         <div className="k99-studio-main flex-1 min-h-0">
           <div className="k99-studio-work" data-testid="studio-work">
           <div className="k99-studio-preview relative overflow-hidden bg-black/60 flex items-center justify-center" data-testid="studio-preview">
-            <video ref={videoRef} onLoadedData={() => setFrameReady(true)} playsInline muted className={`w-full h-full object-contain max-w-full max-h-full transition-transform duration-200 ${camState === "live" ? "opacity-100" : "opacity-0 pointer-events-none absolute inset-0"}`} style={{ transform: `scale(${zoom})` }} />
+            <video ref={videoRef} onLoadedData={() => { logCaptureTiming("창 표시 → 첫 프레임", openedAt.current); setFrameReady(true); }} playsInline muted className={`w-full h-full object-contain max-w-full max-h-full transition-transform duration-200 ${camState === "live" ? "opacity-100" : "opacity-0 pointer-events-none absolute inset-0"}`} style={{ transform: `scale(${zoom})` }} />
             {camState === "starting" && <div className="flex items-center gap-2 opacity-70 text-[13px]"><Loader2 className="w-4 h-4 animate-spin" />카메라 연결 중</div>}
+            {slow && waiting && <p role="alert" data-testid="capture-slow-notice" className="absolute bottom-3 inset-x-3 rounded bg-amber-100 text-amber-950 px-3 py-2 text-[13px] text-center">카메라 영상이 10초 넘게 나오지 않습니다. 휴대폰과 PC의 Iriun 연결을 확인하고 ‘카메라 재연결’을 눌러 주세요.</p>}
             {camState === "unavailable" && (
               <div className="max-w-md text-center px-6">
                 <CameraOff className="w-10 h-10 mx-auto opacity-60" />
@@ -446,7 +598,7 @@ export function CaptureStudio({ order, initial, footKey, open, onClose, onComple
               <h3 className="font-semibold mb-2">품목 선택 · {item?.name}</h3>
               <div className="k99-studio-item-list">
                 {order.items.map((it) => (
-                  <button key={it.id} onClick={() => goItem(it.id)} title={it.name} aria-pressed={it.id === target.itemId}
+                  <button key={it.id} onClick={() => { cancelAutoShot(); goItem(it.id); }} title={it.name} aria-pressed={it.id === target.itemId}
                     className={`text-left px-2.5 py-1.5 rounded text-[12.5px] flex justify-between gap-2 transition-colors ${it.id === target.itemId ? "bg-white/12 ring-1 ring-[hsl(var(--brass))]" : "hover:bg-white/5"}`}>
                     <span className="truncate">{it.name}</span>
                     <span className="num opacity-60">{allPhotos.filter((p) => p.itemId === it.id).length}</span>
@@ -458,9 +610,9 @@ export function CaptureStudio({ order, initial, footKey, open, onClose, onComple
               <button className="p-2 rounded-full hover:bg-white/10 disabled:opacity-30" disabled={zoom <= 1} onClick={() => setZoom((z) => Math.max(1, +(z - zoomStep).toFixed(2)))} data-testid="button-zoom-out"><ZoomOut className="w-[18px] h-[18px]" /></button>
               <span className="num text-[12px] w-12 text-center">{zoom.toFixed(2)}x</span>
               <button className="p-2 rounded-full hover:bg-white/10 disabled:opacity-30" disabled={zoom >= 4} onClick={zoomIn} data-testid="button-zoom-in"><ZoomIn className="w-[18px] h-[18px]" /></button>
-              <button onClick={shoot} disabled={camState !== "live" || save.isPending} data-testid="button-shoot" aria-label="사진 촬영 · 기본 F7 / F9"
+              <button onClick={manualShoot} disabled={camState !== "live" || save.isPending} data-testid="button-shoot" aria-label="사진 촬영 · 기본 F7 / F9"
                 className="mx-2 w-14 h-14 rounded-full bg-[hsl(40_30%_96%)] ring-4 ring-white/25 text-[hsl(222_34%_14%)] grid place-items-center active:scale-90 transition-transform disabled:opacity-40"><Camera className="w-[18px] h-[18px]" /><span className="text-[12px] leading-none">촬영</span></button>
-              <button className="k99-studio-next inline-flex items-center justify-center gap-2 rounded-lg border-2 border-white/40 px-3 py-3 text-xl font-bold hover:bg-white/10" onClick={next} data-testid="button-next-item"><SkipForward aria-hidden="true" className="h-8 w-8 shrink-0" />다음 품목</button>
+              <button className="k99-studio-next inline-flex items-center justify-center gap-2 rounded-lg border-2 border-white/40 px-3 py-3 text-xl font-bold hover:bg-white/10" onClick={() => { cancelAutoShot(); next(); }} data-testid="button-next-item"><SkipForward aria-hidden="true" className="h-8 w-8 shrink-0" />다음 품목</button>
               {open && onComplete && initial.kind !== "comparison" && <CaptureCompletionControl order={order}
                 canFinish={() => queued.current === 0 && readingFiles.current === 0}
                 setFinishing={value => { finishing.current = value; }} onComplete={onComplete} />}
@@ -472,7 +624,12 @@ export function CaptureStudio({ order, initial, footKey, open, onClose, onComple
                 <div className="flex flex-wrap gap-2">
                   <button disabled={!storage.data?.ready || storage.isError || save.isPending} onClick={() => fileRef.current?.click()} className="rounded-md border border-white/15 hover:bg-white/5 text-[11.5px] inline-flex items-center justify-center gap-1 disabled:opacity-40" data-testid="button-upload"><Upload className="w-[18px] h-[18px]" />사진 업로드</button>
                   <button onClick={connectPhone} disabled={mobile.isPending || !storage.data?.ready || storage.isError} className="rounded-md border border-white/15 hover:bg-white/5 text-[11.5px] inline-flex items-center justify-center gap-1 disabled:opacity-40" data-testid="button-qr"><QrCode className="w-[18px] h-[18px]" />휴대폰 QR</button>
-                  <button onClick={() => setRetry((r) => r + 1)} disabled={camState === "starting"} className="rounded-md border border-white/15 hover:bg-white/5 text-[12px] disabled:opacity-40" data-testid="button-camera-on">{camState === "live" ? "카메라 재연결" : "카메라 다시 켜기"}</button>
+                  <button onClick={() => {
+                    // 사람이 다시 연결하면 대기 중이던 자동 촬영은 취소해 예상 밖 저장을 막는다.
+                    cancelAutoShot();
+                    if (camState === "starting") skipIriunWait.current = true;
+                    setRetry((r) => r + 1);
+                  }} className="rounded-md border border-white/15 hover:bg-white/5 text-[12px]" data-testid="button-camera-on">{camState === "unavailable" ? "카메라 다시 켜기" : "카메라 재연결"}</button>
                 </div>
               </div>
               {photos.length === 0 ? (

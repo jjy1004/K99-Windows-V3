@@ -9,6 +9,8 @@ import { GITHUB_RELEASES_URL, readGithubRelease, readGithubAutomaticRelease, fet
 
 export const UPDATE_CONNECTION_ERROR = "지금은 업데이트 서버에 연결할 수 없습니다. 잠시 후 다시 눌러 주세요.";
 const LIMIT = 512 * 1024 * 1024;
+/** 느린 회선에서도 실행 파일을 끝까지 받을 수 있는 시간 */
+const DOWNLOAD_TIMEOUT_MS = 30 * 60 * 1000;
 type Options = {
   buildId: string; builtAt?: string; configFile?: string; platform?: string;
   home?: string; fetcher?: typeof fetch; spawnProcess?: typeof spawn; defaultFeedUrl?: string;
@@ -163,8 +165,8 @@ export class LocalUpdateService {
       temporary = path.join(folder, filename + ".part");
       this.result.totalBytes = feed.bytes;
       const download = github
-        ? await fetchGithubAsset(fetcher, feed.url, AbortSignal.timeout(600000))
-        : await fetcher(httpsUrl(feed.url), { signal: AbortSignal.timeout(600000), redirect: "error", cache: "no-store" });
+        ? await fetchGithubAsset(fetcher, feed.url, AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS))
+        : await fetcher(httpsUrl(feed.url), { signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS), redirect: "error", cache: "no-store" });
       if (!download.ok || !download.body) throw Error(UPDATE_CONNECTION_ERROR);
       const handle = await open(temporary, "wx", 0o600), hash = createHash("sha256");
       let header = Buffer.alloc(0);

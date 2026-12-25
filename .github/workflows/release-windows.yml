@@ -5,7 +5,7 @@ on:
       tag:
         description: "게시할 새 버전"
         required: true
-        default: "v3.2.1"
+        default: "v3.2.29"
 permissions:
   contents: write
 concurrency:

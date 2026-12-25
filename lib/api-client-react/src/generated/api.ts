@@ -67,6 +67,7 @@ import type {
   GetAccessAuditParams,
   GetAccessExportParams,
   GetAccessMembersParams,
+  GetIriunWebcamProcess200,
   GoogleContactsAuthorization,
   GoogleContactsCredentialsInput,
   GoogleContactsStatus,
@@ -5124,6 +5125,101 @@ export function useGetIriunWebcamStatus<TData = Awaited<ReturnType<typeof getIri
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
   const queryOptions = getGetIriunWebcamStatusQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetIriunWebcamProcessUrl = () => {
+
+
+
+
+  return `/api/camera/iriun/process`
+}
+
+export const getIriunWebcamProcess = async ( options?: Parameters<typeof customFetch>[1]): Promise<GetIriunWebcamProcess200> => {
+
+  return customFetch<GetIriunWebcamProcess200>(getGetIriunWebcamProcessUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetIriunWebcamProcessQueryKey = () => {
+    return [
+    `/api/camera/iriun/process`
+    ] as const;
+    }
+
+
+export const getGetIriunWebcamProcessQueryOptions = <TData = Awaited<ReturnType<typeof getIriunWebcamProcess>>, TError = ErrorType<unknown>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getIriunWebcamProcess>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetIriunWebcamProcessQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getIriunWebcamProcess>>> = ({ signal }) => getIriunWebcamProcess({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getIriunWebcamProcess>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetIriunWebcamProcessQueryResult = NonNullable<Awaited<ReturnType<typeof getIriunWebcamProcess>>>
+export type GetIriunWebcamProcessQueryError = ErrorType<unknown>
+
+
+export function useGetIriunWebcamProcess<TData = Awaited<ReturnType<typeof getIriunWebcamProcess>>, TError = ErrorType<unknown>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getIriunWebcamProcess>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getIriunWebcamProcess>>,
+          TError,
+          Awaited<ReturnType<typeof getIriunWebcamProcess>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetIriunWebcamProcess<TData = Awaited<ReturnType<typeof getIriunWebcamProcess>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getIriunWebcamProcess>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getIriunWebcamProcess>>,
+          TError,
+          Awaited<ReturnType<typeof getIriunWebcamProcess>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetIriunWebcamProcess<TData = Awaited<ReturnType<typeof getIriunWebcamProcess>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getIriunWebcamProcess>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useGetIriunWebcamProcess<TData = Awaited<ReturnType<typeof getIriunWebcamProcess>>, TError = ErrorType<unknown>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getIriunWebcamProcess>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetIriunWebcamProcessQueryOptions(options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 

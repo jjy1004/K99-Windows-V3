@@ -20,6 +20,7 @@ import { useTrackNavigation } from "@/hooks/use-k99-nav";
 import { AccessGate } from "@/components/access/AccessGate";
 import { DesktopInstallerGuard } from "@/components/desktop-installer-guard";
 import { QrScannerProvider } from "@/components/qr-scanner-provider";
+import { SingleWindowGuard } from "@/components/single-window-guard";
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { refetchOnWindowFocus: false, retry: 1 } } });
 
@@ -62,7 +63,7 @@ function App() {
       <DesktopInstallerGuard />
       <TooltipProvider>
         <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
-          <AccessGate><Router /></AccessGate>
+          <SingleWindowGuard><AccessGate><Router /></AccessGate></SingleWindowGuard>
         </WouterRouter>
         <Toaster />
       </TooltipProvider>

@@ -2343,3 +2343,7 @@ export const ExportLaundryDiaryEducationField = {
   keyword: 'keyword',
 } as const;
 
+export type GetIriunWebcamProcess200 = {
+  running: boolean;
+};
+

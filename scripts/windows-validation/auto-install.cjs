@@ -30,7 +30,8 @@ function preserveUpdateConnection(root) {
 }
 function startInstalled(root, args) {
   if (args.includes("--k99-installer-sync")) return;
-  const child = spawn(path.join(root, p.EXE), args.includes("--k99-shortcut-only") ? ["--k99-shortcut-only"] : [], { cwd: root, detached: true, windowsHide: true, stdio: "ignore" });
+  const child = spawn(path.join(root, p.EXE), args.filter(a => a === "--k99-setup-wizard"), { cwd: root, detached: true, windowsHide: true, stdio: "ignore",
+    env: { ...process.env, K99_LAUNCH_FOLDER: path.dirname(process.execPath) } });
   child.on("error", () => require("./windows-launcher.cjs").notify("고정 폴더 등록을 마쳤지만 프로그램을 열지 못했습니다. 바탕화면 바로가기로 다시 실행해 주세요."));
   child.unref();
 }
@@ -50,7 +51,10 @@ function syncResources(root, manifest, getAsset) {
     } catch { /* 보조 리소스 동기화 지연이 업무 프로그램 시작을 막지 않는다. */ }
   }
   const infoFile = path.join(root, "program-info.json");
-  const old = fs.existsSync(infoFile) ? p.readJson(infoFile) : null;
+  let old = null;
+  // 실행 파일에서 다시 만들 수 있는 버전 기록만 손상 시 새로 쓴다.
+  try { if (fs.existsSync(infoFile)) old = p.readJson(infoFile); }
+  catch (error) { if (error.name !== "SyntaxError") throw error; }
   if (old?.version !== manifest.version || old?.buildId !== manifest.sourceCommit)
     p.writeJson(infoFile, { version: manifest.version, buildId: manifest.sourceCommit });
 }
@@ -58,7 +62,8 @@ async function installIfNeeded(manifest, getAsset, args = []) {
   const root = p.installRoot(), target = path.join(root, p.EXE);
   if (path.resolve(process.execPath).toLowerCase() === target.toLowerCase()) {
     p.ownRoot(root); syncResources(root, manifest, getAsset);
-    if (typeof p.cleanupOldStages === "function") p.cleanupOldStages(root, { keep: 2 });
+    // 이전 업데이트 폴더(수백 MB) 정리는 서버 준비를 늦추지 않도록 뒤로 미룬다.
+    if (typeof p.cleanupOldStages === "function") setTimeout(() => p.cleanupOldStages(root, { keep: 2 }), 120000).unref();
     return false;
   }
   // 최초 설치는 실행 중인 옛 프로그램을 강제 종료하지 않는다.
@@ -68,6 +73,11 @@ async function installIfNeeded(manifest, getAsset, args = []) {
     p.ownRoot(root);
     if (await require("./installer-handoff.cjs").stopForInstallation(root, previousHealth)) occupied = false;
   }
+  // 바로가기만 요청한 실행은 설치본을 교체할 수 없어도 바로가기 생성까지 진행한다.
+  const shortcutOnly = args.includes("--k99-shortcut-only");
+  if (occupied && shortcutOnly) return false;
+  // 바로가기 요청은 새 프로세스에 넘기지 않고 같은 실행에서 만들어 성공·실패를 호출한 곳에 돌려준다.
+  const handOff = () => { if (shortcutOnly) return false; startInstalled(root, args); return true; };
   if (occupied) throw Error("기존 접수 프로그램이 실행 중입니다. 작업을 저장하고 완전히 종료한 뒤 설치 파일을 다시 실행해 주세요. 처음 전환할 때 숨김 서버가 남으면 PC를 재시작해 주세요. 기존 자료는 변경하지 않았습니다.");
   p.ownRoot(root, true);
   preserveUpdateConnection(root);
@@ -84,16 +94,14 @@ async function installIfNeeded(manifest, getAsset, args = []) {
           throw Error("더 최신 프로그램이 설치되어 있어 이전 설치 파일로 바꾸지 않았습니다.");
         // 구버전 바로가기·ZIP을 눌러도 기존 최신 파일을 덮어쓰지 않고 고정 경로의 최신 프로그램을 대신 연다.
         p.checkExe(target);
-        startInstalled(root, args);
-        return true;
+        return handOff();
       }
     }
     // 같은 ZIP을 다시 열어도 실행 파일·백업·임시 런처를 새로 만들지 않는다.
     if (p.hash(target) === sourceHash) {
       p.checkExe(target, sourceHash);
       syncResources(root, manifest, getAsset);
-      startInstalled(root, args);
-      return true;
+      return handOff();
     }
   }
   const folder = p.stage(root), temporary = path.join(folder, "install.exe");
@@ -107,7 +115,6 @@ async function installIfNeeded(manifest, getAsset, args = []) {
     throw error;
   }
   syncResources(root, manifest, getAsset);
-  startInstalled(root, args);
-  return true;
+  return handOff();
 }
 module.exports = { installIfNeeded };

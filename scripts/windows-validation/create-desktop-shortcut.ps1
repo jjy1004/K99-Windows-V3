@@ -80,7 +80,12 @@ try {
     $folder = [IO.Path]::GetDirectoryName($target)
     $icon = if ($IconPath) { [IO.Path]::GetFullPath($IconPath) } else { Join-Path $folder '세탁박사.ico' }
     if (-not (Test-Path -LiteralPath $target -PathType Leaf)) { throw '같은 폴더의 K99-V3-Verification.exe를 찾지 못했습니다. ZIP 전체를 먼저 압축 해제하세요.' }
-    if (-not (Test-Path -LiteralPath $icon -PathType Leaf)) { $icon = $target }
+    $iconWarning = ''
+    if (-not (Test-Path -LiteralPath $icon -PathType Leaf)) {
+        $iconWarning = "경고: 옷걸이 아이콘 파일이 없어 실행 파일의 기본 아이콘으로 만듭니다: $icon"
+        Write-Host $iconWarning
+        $icon = $target
+    }
     $desktop = if ($DesktopDirectory) { [IO.Path]::GetFullPath($DesktopDirectory) } else { [Environment]::GetFolderPath('DesktopDirectory') }
     if ([string]::IsNullOrWhiteSpace($desktop) -or -not (Test-Path -LiteralPath $desktop -PathType Container)) { throw '현재 사용자의 바탕화면 폴더를 찾지 못했습니다.' }
     $shell = New-Object K99Shortcut.Factory
@@ -159,6 +164,7 @@ try {
     Write-Host '이 실행 폴더를 옮기거나 삭제하면 바로가기도 다시 만들어야 합니다.'
     Write-Host '기존 고객 DB·사진·인증 설정은 변경하지 않았습니다.'
     $message = "바탕화면 바로가기를 만들었습니다.`n$shortcutPath`n`n연결된 실행 파일:`n$target"
+    if ($iconWarning) { $message += "`n`n$iconWarning" }
 } catch {
     $message = "바로가기를 만들지 못했습니다: " + $_.Exception.Message
     Write-Host $message

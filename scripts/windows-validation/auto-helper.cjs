@@ -4,6 +4,8 @@ const { spawn } = require("node:child_process");
 const { randomBytes } = require("node:crypto");
 const p = require("./auto-paths.cjs");
 const { progressWindow } = require("./auto-progress.cjs");
+// 느린 PC·백신 검사를 고려한 대기 횟수(1회 150ms 이상).
+const CHECK_TRIES = 400, CHECK_EXIT_TRIES = 100, READY_TRIES = 800;
 const alive = pid => { try { process.kill(pid, 0); return true; } catch { return false; } };
 async function rename(from, to) {
   for (let n = 0; ; n++) {
@@ -38,11 +40,11 @@ async function candidateCheck(file, job) {
   const output = path.join(job.folder, "candidate-check.json");
   const child = spawn(file, ["--k99-check-candidate", output], { cwd: job.folder, windowsHide: true, stdio: "ignore" });
   let failure; child.once("error", error => { failure = error; });
-  await until(async () => { if (failure) throw failure; return fs.existsSync(output); }, 100);
+  await until(async () => { if (failure) throw failure; return fs.existsSync(output); }, CHECK_TRIES);
   const report = p.readJson(output);
   if (report.product !== p.PRODUCT || report.buildId !== job.expected.buildId || report.version !== job.expected.version
     || report.databaseOpened !== false) throw Error("새 실행 파일의 제품·버전 검증이 일치하지 않습니다.");
-  await until(() => !alive(child.pid), 40);
+  await until(() => !alive(child.pid), CHECK_EXIT_TRIES);
 }
 async function applyJob(jobFile) {
   const job = p.readJson(jobFile), root = p.ownRoot(job.root);
@@ -105,7 +107,7 @@ async function applyJob(jobFile) {
         if (failure()) throw failure();
         const ready = await health(job.origin);
         return ready?.sourceCommit === job.expected.buildId && ready?.ready === true;
-      }, 200);
+      }, READY_TRIES);
       record("complete", "업데이트 완료 · 새 버전으로 다시 시작했습니다.");
       p.cleanupOldStages(root, { keep: 2, excludeFolder: job.folder });
       if (!job.fixture && Date.now() - window.lastSeen() > 3000) {
@@ -135,7 +137,7 @@ async function applyJob(jobFile) {
           await rename(backup, target);
           p.writeJson(path.join(root, "program-info.json"), { version: job.previousVersion, buildId: job.previousBuild });
           await launch(target, job, randomBytes(32).toString("hex"), true);
-          await until(async () => (await health(job.origin))?.sourceCommit === job.previousBuild, 200);
+          await until(async () => (await health(job.origin))?.sourceCommit === job.previousBuild, READY_TRIES);
           recovered = true;
         } catch { /* 모르는 프로세스나 파일을 강제 종료·삭제하지 않는다. */ }
       }
@@ -143,7 +145,7 @@ async function applyJob(jobFile) {
         try {
           p.checkExe(target, job.previousHash);
           await launch(target, job, randomBytes(32).toString("hex"), true);
-          await until(async () => (await health(job.origin))?.sourceCommit === job.previousBuild, 200);
+          await until(async () => (await health(job.origin))?.sourceCommit === job.previousBuild, READY_TRIES);
           recovered = true;
         } catch { recovered = false; }
       }

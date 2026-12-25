@@ -12,7 +12,7 @@ import {
   GetVoucherCertificateResponse,
   GetPendingAutoTagsResponse, GetOrderAutoTagsResponse, ClaimAutoTagResponse,
   EnsureIriunWebcamResponse,
-  GetIriunWebcamStatusResponse,
+  GetIriunWebcamStatusResponse, GetIriunWebcamProcessResponse,
   GetPhotoLibraryResponse, SavePhotoAnnotationsBody, SavePhotoAnnotationsResponse,
   QuarantinePhotoBody, QuarantinePhotoResponse, GetBackupStatusResponse, CreateBackupResponse, VerifyBackupResponse,
   PrepareLocalMessageBody, PrepareLocalMessageResponse, OpenLocalKakaoResponse, OpenOrderPhotoFolderResponse,
@@ -36,6 +36,7 @@ import { StartLocalUpdateResponse, GetLocalUpdateProgressResponse } from "@works
 import { captureStorageStatus } from "../lib/k99-capture-storage";
 import { pendingAutoTags, orderAutoTags, claimAutoTag, releaseAutoTag, getAutoTagFile, prepareManualTags } from "../lib/k99-tags";
 import { ensureIriun, getLastIriunStatus } from "../lib/k99-iriun";
+import { isIriunProcessRunning } from "../lib/k99-iriun-process";
 import { photoLibrary, annotatePhoto, quarantinePhoto } from "../lib/k99-photo-library";
 import { backupStatus, createBackup, verifyBackup } from "../lib/k99-backups";
 import { assertDesktopCaller, prepareMessage, openKakao, openPhotoFolder, discoverKakaoPath } from "../lib/k99-desktop";
@@ -146,6 +147,10 @@ router.get("/camera/iriun/status", (_req, res) => {
   res.setHeader("Cache-Control", "no-store");
   const autoStart = readState().settings.iriunAutoStart !== false;
   res.json(GetIriunWebcamStatusResponse.parse(getLastIriunStatus(autoStart)));
+});
+router.get("/camera/iriun/process", async (_req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  res.json(GetIriunWebcamProcessResponse.parse({ running: await isIriunProcessRunning() }));
 });
 router.post("/camera/iriun/ensure", async (_req, res) => {
   res.setHeader("Cache-Control", "no-store");

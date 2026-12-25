@@ -1,6 +1,6 @@
 const fs = require("node:fs");
 const path = require("node:path");
-const { createHash } = require("node:crypto");
+const { createHash, randomUUID } = require("node:crypto");
 const application = "K99-Smart-Laundry-V3-Verification";
 const markerName = ".k99-verification.json";
 const sha = bytes => createHash("sha256").update(bytes).digest("hex");
@@ -11,13 +11,21 @@ function directory(dir) {
   } else fs.mkdirSync(dir);
 }
 function writeOnce(file, bytes) {
+  // 전원 차단·디스크 부족으로 남은 빈 파일은 다시 쓴다.
+  if (fs.existsSync(file) && fs.lstatSync(file).isFile() && fs.lstatSync(file).size === 0 && bytes.length) fs.unlinkSync(file);
   if (fs.existsSync(file)) {
     if (!fs.lstatSync(file).isFile() || fs.lstatSync(file).isSymbolicLink() || sha(fs.readFileSync(file)) !== sha(bytes))
       throw new Error("검증 실행 코드가 손상되었거나 다른 파일이 있습니다. 기존 데이터는 보존했습니다: " + file);
     return;
   }
-  const fd = fs.openSync(file, "wx", 0o600);
-  try { fs.writeFileSync(fd, bytes); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+  // 완성한 파일만 제 이름으로 보이게 하여 중간에 끊긴 사본이 남지 않도록 한다.
+  const temporary = file + "." + randomUUID() + ".tmp";
+  const fd = fs.openSync(temporary, "wx", 0o600);
+  try {
+    try { fs.writeFileSync(fd, bytes); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+    try { fs.renameSync(temporary, file); }
+    catch (error) { if (!fs.existsSync(file) || sha(fs.readFileSync(file)) !== sha(bytes)) throw error; }
+  } finally { if (fs.existsSync(temporary)) fs.unlinkSync(temporary); }
 }
 function ensureProfile(root) {
   const marker = path.join(root, markerName);
@@ -59,9 +67,13 @@ function extract(root, manifest, getAsset) {
     for (const piece of pieces) { parent = path.join(parent, piece); directory(parent); }
     if (fs.existsSync(target)) {
       const stat = fs.lstatSync(target);
-      if (!stat.isFile() || stat.isSymbolicLink() || stat.size !== f.bytes || sha(fs.readFileSync(target)) !== f.sha256)
-        throw new Error("검증 실행 코드가 손상되었거나 다른 파일이 있습니다. 기존 데이터는 보존했습니다: " + target);
-      continue; // 캐시도 매번 지문을 확인하되 같은 내장 파일을 중복으로 읽거나 쓰지 않는다.
+      const broken = "검증 실행 코드가 손상되었거나 다른 파일이 있습니다. 기존 데이터는 보존했습니다: " + target;
+      if (!stat.isFile() || stat.isSymbolicLink()) throw new Error(broken);
+      // 캐시도 매번 지문을 확인하되 같은 내장 파일을 중복으로 읽거나 쓰지 않는다.
+      if (stat.size === f.bytes && sha(fs.readFileSync(target)) === f.sha256) continue;
+      // 내장 원본으로 다시 만들 수 있는 코드 사본만 이름을 바꿔 보관한다. 업무 자료는 이 폴더에 없다.
+      try { fs.renameSync(target, target + ".damaged-" + Date.now()); }
+      catch (error) { throw new Error(broken, { cause: error }); }
     }
     const bytes = Buffer.from(getAsset(f.path));
     if (bytes.length !== f.bytes || sha(bytes) !== f.sha256)

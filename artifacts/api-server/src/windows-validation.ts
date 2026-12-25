@@ -18,6 +18,8 @@ import { resolveBackupFolderName, resolveExistingArchiveRoot, resolveIntakeFolde
 interface Options { profileRoot: string; webRoot: string; sourceCommit: string; payloadId: string; smoke: boolean; firstLaunch: boolean;
   initialStorage?: { archiveRoot: string; intakePhotoPath: string; comparisonPhotoPath: string; backupPath: string };
   automatic?: Parameters<typeof configureLocalUpdates>[2] & { middleware(req: express.Request, res: express.Response, next: express.NextFunction): void } }
+/** 준비 응답 뒤 자동 백업·Iriun 실행을 시작하기까지의 여유 시간 */
+const DEFERRED_START_MS = 3000;
 export async function startVerificationServer(options: Options) {
   configureLocalUpdates(options.sourceCommit, options.webRoot, options.automatic);
   configureAccessRuntime({ mode: "desktop", profileRoot: options.profileRoot });
@@ -75,19 +77,26 @@ export async function startVerificationServer(options: Options) {
   const address = server.address();
   if (!address || typeof address === "string") throw new Error("검증 서버 주소를 확인하지 못했습니다.");
   origin = `http://127.0.0.1:${address.port}`;
+  // 업데이트 도우미는 제한 시간 안의 준비 응답으로 성공을 판단한다. 부가 작업은 준비를 알린 뒤에 한다.
+  ready = true;
   // 업무 서버는 계속 루프백 전용. 휴대폰에는 토큰 촬영 경로만 별도 제공한다.
-  const closeMobile = !options.smoke && process.platform === "win32" ? await startMobileCaptureGateway() : async () => {};
-  if (!options.smoke) startAutomaticBackups();
-  if (!options.smoke) {
+  const mobile = !options.smoke && process.platform === "win32" ? startMobileCaptureGateway() : Promise.resolve(async () => {});
+  let closed = false;
+  let stopBackups: (() => void) | undefined;
+  const deferred = options.smoke ? undefined : setTimeout(() => {
+    if (closed) return;
+    stopBackups = startAutomaticBackups();
     const autoStart = readState().settings.iriunAutoStart !== false;
     void ensureStartupIriun(autoStart);
-  }
-  ready = true;
+  }, DEFERRED_START_MS);
   return {
     origin,
     close: async () => {
+      closed = true;
+      if (deferred) clearTimeout(deferred);
+      stopBackups?.();
       disposeLocalImeWorker();
-      await closeMobile();
+      await (await mobile)();
       await new Promise<void>((resolve, reject) => {
         server.close(error => error ? reject(error) : resolve());
         server.closeIdleConnections?.();

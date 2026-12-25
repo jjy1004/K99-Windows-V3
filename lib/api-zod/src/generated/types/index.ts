@@ -101,6 +101,7 @@ export * from './getAccessExportKind';
 export * from './getAccessExportParams';
 export * from './getAccessMembersFilter';
 export * from './getAccessMembersParams';
+export * from './getIriunWebcamProcess200';
 export * from './googleContactsAuthorization';
 export * from './googleContactsCredentialsInput';
 export * from './googleContactsStatus';

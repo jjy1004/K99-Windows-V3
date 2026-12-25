@@ -32,7 +32,7 @@ try {
   selected = firstRunStorage({ firstLaunch: true, platform: "win32", exists: p => ["D:\\", "D:\\K99", "D:\\K99\\01_접수사진"].includes(p), mkdir: p => writes.push(p) });
   assert.equal(selected.intakePhotoPath, "D:\\K99\\01_접수사진"); assert.equal(writes.length, 0); checks.push("기존 다른 D 사진 폴더 이름 보존");
   selected = firstRunStorage({ firstLaunch: true, platform: "win32", exists: () => false, mkdir: p => writes.push(p) });
-  assert.equal(selected.archiveRoot, FALLBACK_ROOT); assert.equal(writes.length, 4);
+  assert.equal(selected.archiveRoot, FALLBACK_ROOT); assert.equal(writes.length, 6);
   assert.ok(writes.every(p => p.startsWith(FALLBACK_ROOT))); checks.push("D 없는 새 PC는 지정한 C 폴더만 준비");
   assert.equal(firstRunStorage({ firstLaunch: false, platform: "win32", exists() { assert.fail("기존 DB 경로를 다시 판단하면 안 됩니다."); } }), undefined);
   checks.push("기존 설치의 저장 경로를 다시 선택하거나 이동하지 않음");

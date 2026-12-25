@@ -4321,6 +4321,11 @@ export const GetIriunWebcamStatusResponse = zod.object({
 })
 
 
+export const GetIriunWebcamProcessResponse = zod.object({
+  "running": zod.boolean()
+})
+
+
 export const EnsureIriunWebcamResponse = zod.object({
   "state": zod.enum(['running', 'started', 'not-installed', 'local-required', 'failed', 'disabled']),
   "positioned": zod.boolean(),

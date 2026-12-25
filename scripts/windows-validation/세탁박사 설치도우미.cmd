@@ -2,10 +2,11 @@
 chcp 65001 >nul
 setlocal
 set "SCRIPT_DIR=%~dp0"
-if exist "%SCRIPT_DIR%launch-setup-wizard.ps1" (
-  powershell.exe -NoLogo -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "%SCRIPT_DIR%launch-setup-wizard.ps1"
-  exit /b %ERRORLEVEL%
-)
+rem Keep %ERRORLEVEL% outside parentheses so it is read after PowerShell ends.
+if not exist "%SCRIPT_DIR%launch-setup-wizard.ps1" goto run_exe
+powershell.exe -NoLogo -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "%SCRIPT_DIR%launch-setup-wizard.ps1"
+exit /b %ERRORLEVEL%
+:run_exe
 if exist "%SCRIPT_DIR%K99-V3-Verification.exe" (
   start "" "%SCRIPT_DIR%K99-V3-Verification.exe" --k99-setup-wizard
   exit /b 0

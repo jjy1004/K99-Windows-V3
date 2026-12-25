@@ -33,11 +33,11 @@ function startHidden(extra = []) {
     child.unref();
   }
   const timer = setTimeout(() => {
-    d.stage("시작 확인 시간 초과", "숨김 서버에서 90초 안에 준비 응답이 오지 않았습니다.");
-    d.show("프로그램의 시작 완료를 확인하지 못했습니다.\nerror-log.txt의 마지막 단계를 확인해 주세요.");
+    d.stage("시작 확인 시간 초과", "숨김 서버에서 180초 안에 준비 응답이 오지 않았습니다.");
+    d.show("프로그램의 시작 완료를 확인하지 못했습니다.\nerror-log.txt의 마지막 단계를 확인해 주세요.", { wait: true });
     process.exitCode = 1;
     finish();
-  }, 90000);
+  }, 180000); // 업데이트 도우미의 준비 대기(최소 120초)보다 길어야 한다.
   child.on("spawn", () => d.stage("숨김 서버 생성", "자식 프로세스: " + child.pid));
   child.on("message", message => {
     if (message?.type === "k99-startup-ready") { d.stage("숨김 서버 준비 응답 수신"); finish(); }

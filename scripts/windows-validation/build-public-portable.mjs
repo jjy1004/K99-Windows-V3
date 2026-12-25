@@ -13,7 +13,7 @@ import { buildNativeShortcut } from "./build-native-shortcut.mjs";
 const root = process.cwd(), runtimeVersion = "24.22.3";
 assert.equal(process.versions.node, runtimeVersion);
 const workingVerification = process.argv.includes("--uncommitted-verification");
-const version = (process.env.K99_RELEASE_VERSION || (workingVerification ? "3.2.2" : "3.2.0")).replace(/^v/, "");
+const version = (process.env.K99_RELEASE_VERSION || (workingVerification ? "3.2.2" : "3.2.29")).replace(/^v/, "");
 assert.match(version, /^\d+\.\d+\.\d+$/);
 const sha = b => createHash("sha256").update(b).digest("hex");
 const require = createRequire(path.resolve("artifacts/api-server/package.json"));
@@ -140,9 +140,17 @@ const entries = {
     "2. 매장 데이터 폴더가 아닌 새 폴더에 ZIP 전체를 풉니다.\n" +
     "3. 압축 푼 폴더의 K99-V3-Verification.exe를 더블클릭합니다. 별도 설치기 없이 프로그램 파일만 사용자 프로그램 전용 경로에 자동 등록합니다. 기존 자료는 옮기지 않습니다.\n" +
     "4. 도움말이미지 폴더의 PNG와 교육용매뉴얼 폴더의 통합 PDF를 함께 보관합니다.\n" +
-    "5. 기존 매장 DB·사진·설정 경로를 옮기거나 초기화하지 않습니다. D드라이브 없는 신규 PC만 C:\\K99스마트접수_데이터에 사진·백업 폴더를 준비합니다.\n" +
+    "5. 기존 매장 DB·사진·설정 경로를 옮기거나 초기화하지 않습니다. D드라이브 없는 신규 PC만 C:\\K99(쓸 수 없으면 %LOCALAPPDATA%\\K99)에 사진·백업 폴더를 준비합니다.\n" +
     "6. 연결 대기·오류에도 로그인 입력 화면을 표시합니다. 계정 로그인·6자리 PIN 등 기존 인증 검증은 유지합니다.\n" +
-    "7. 출처와 SHA256을 확인한 파일만 실행하고 백신·학교 보안 정책을 끄지 마세요.\n"),
+    "7. 출처와 SHA256을 확인한 파일만 실행하고 백신·학교 보안 정책을 끄지 마세요.\n\n" +
+    "[안 열리거나 빨간 세탁박사 아이콘이 없을 때]\n" +
+    "- 압축: 내려받은 ZIP을 오른쪽 클릭 > 속성 > '차단 해제' 후 C:\\K99실행 같은 짧은 새 폴더에 전체를 푸세요. 압축 프로그램 창 안에서 바로 실행하지 마세요. 폴더가 겹쳐 생기면 exe가 있는 안쪽 폴더에서 실행합니다.\n" +
+    "- 파란 SmartScreen 창: 출처와 SHA256을 확인한 경우에만 '추가 정보' > '실행'을 누르세요.\n" +
+    "- 백신(Windows 보안·V3·알약): 격리·차단 기록에서 K99-V3-Verification.exe, K99-Shortcut.exe를 확인하세요. 백신을 끄지 말고 확인된 파일만 복원·예외 처리하세요. '랜섬웨어 방지(제어된 폴더 액세스)'는 바탕화면 바로가기를 막을 수 있습니다.\n" +
+    "- 권한: '관리자 권한으로 실행'하지 말고 평소 로그인한 사용자로 실행하세요. 다른 계정으로 실행하면 자료가 비어 보일 수 있습니다.\n" +
+    "- 옛 프로그램: 작업을 저장하고 PC를 재시작하세요. 다시 저절로 켜지면 Win+R > shell:startup 에서 옛 K99 바로가기만 지우세요.\n" +
+    "- 아이콘: 바탕화면의 'K99 스마트 접수 V3'를 사용하세요. 다른 이름의 옛 K99 바로가기는 자동으로 지우지 않습니다. 없으면 '바탕화면-바로가기-만들기.cmd'를 실행하세요.\n" +
+    "- 기록: 이 폴더와 %LOCALAPPDATA%\\Programs\\K99-Smart-Reception 의 error-log.txt를 전달하세요. 사진 폴더와 %LOCALAPPDATA%\\K99-Smart-Laundry-V3-Verification 폴더는 지우지 마세요.\n"),
   "NOTICE.txt": new Uint8Array(fs.readFileSync(path.join(payload, "NOTICE.txt"))),
 };
 entries["SHA256SUMS.txt"] = text(Object.keys(entries).sort().map(n => sha(entries[n]) + "  " + n + "\n").join(""));

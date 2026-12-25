@@ -759,6 +759,19 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/IriunLaunchStatus" }
+  /camera/iriun/process:
+    get:
+      operationId: getIriunWebcamProcess
+      responses:
+        "200":
+          description: Iriun 프로세스 실행 여부만 빠르게 확인(실행·창 이동 없음)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [running]
+                properties:
+                  running: { type: boolean }
   /camera/iriun/ensure:
     post:
       operationId: ensureIriunWebcam

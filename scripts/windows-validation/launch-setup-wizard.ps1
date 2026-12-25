@@ -52,7 +52,7 @@ try {
     if ($ExecutablePath) { $candidates.Add([IO.Path]::GetFullPath($ExecutablePath)) }
     if ($PSScriptRoot) { $candidates.Add((Join-Path $PSScriptRoot 'K99-V3-Verification.exe')) }
     if ($env:LOCALAPPDATA) {
-        $candidates.Add((Join-Path $env:LOCALAPPDATA 'K99-Smart-Reception-V3\program\K99-V3-Verification.exe'))
+        $candidates.Add((Join-Path $env:LOCALAPPDATA 'Programs\K99-Smart-Reception\K99-V3-Verification.exe'))
     }
     $exe = $null
     foreach ($c in $candidates) {
