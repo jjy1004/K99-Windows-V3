@@ -374,8 +374,13 @@ export function updateOrder(id: string, update: Partial<Pick<Order, "customerId"
     return order;
   });
 }
-/** QR 스캔 대기 목록의 의류 품목들에 A·B·C·D 보관 구역을 일괄 저장한다. 금액·결제·사진·상태는 변경하지 않는다. */
-export function assignStorageZones(zone: "A" | "B" | "C" | "D", targets: { receipt: string; item: string }[]) {
+/** 품목 보관 위치를 일괄 저장·해제한다. 금액·결제·사진·상태는 변경하지 않는다. */
+function placeItems(rawLocation: string, targets: { receipt: string; item: string }[]) {
+  const location = rawLocation.normalize("NFC").replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim()
+    .replace(/[a-z]/g, c => c.toUpperCase());
+  if (location.length > 20) throw fail("보관 위치는 20자 이내로 입력해 주세요.");
+  // 구역 A~D로 시작하는 위치는 기존 구역 값도 함께 남겨 이전 버전 화면에서도 구역이 보이게 한다.
+  const zone = /^([ABCD])(?:-|$)/.exec(location)?.[1] as "A" | "B" | "C" | "D" | undefined;
   return transaction(state => {
     const now = new Date().toISOString();
     const touchedOrders = new Map<string, Order>();
@@ -394,14 +399,23 @@ export function assignStorageZones(zone: "A" | "B" | "C" | "D", targets: { recei
       const dedupKey = `${order.id}::${item.id}`;
       if (seenItems.has(dedupKey)) continue;
       seenItems.add(dedupKey);
-      item.storageZone = zone;
+      if (location) item.storageLocation = location; else delete item.storageLocation;
+      if (zone) item.storageZone = zone; else delete item.storageZone;
       item.storageZoneUpdatedAt = now;
       touchedOrders.set(order.id, order);
       updatedCount++;
     }
-    if (!updatedCount) throw fail("일치하는 접수·품목을 찾지 못해 보관 구역을 저장하지 않았습니다.", 404);
-    return { zone, updatedCount, updatedOrders: [...touchedOrders.values()], notFound };
+    if (!updatedCount) throw fail("일치하는 접수·품목을 찾지 못해 보관 위치를 저장하지 않았습니다.", 404);
+    return { location, updatedCount, updatedOrders: [...touchedOrders.values()], notFound };
   });
+}
+export function assignStorageLocation(location: string, targets: { receipt: string; item: string }[]) {
+  return placeItems(location, targets);
+}
+/** QR 스캔 대기 목록의 의류 품목들에 A·B·C·D 보관 구역을 일괄 저장한다. */
+export function assignStorageZones(zone: "A" | "B" | "C" | "D", targets: { receipt: string; item: string }[]) {
+  const { location: _location, ...result } = placeItems(zone, targets);
+  return { zone, ...result };
 }
 /** 상태만 복구한다. 기존 완성일·원장·방문수·정액권 재정산을 하지 않는다. */
 export function restoreDelivery(id: string, expectedDeliveredAt: string, expectedEventId: string) {

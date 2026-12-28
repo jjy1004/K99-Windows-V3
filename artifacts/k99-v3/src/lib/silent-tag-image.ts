@@ -1,6 +1,6 @@
 import { toCanvas } from "html-to-image";
 
-const XPRINTER_LABEL_RE = /Xprinter|XP[\s_-]*TT(?:374|434)B/i;
+const XPRINTER_LABEL_RE = /Xprinter|XP[\s_-]*(?:TT)?(?:374|434)B/i;
 
 /** 첫 촬영 저장 직후 Xprinter 자동 태그 전달기를 즉시 깨우는 브라우저 이벤트 이름. */
 export const AUTO_TAG_READY_EVENT = "k99-auto-tag-ready";

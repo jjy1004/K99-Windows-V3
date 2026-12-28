@@ -68,8 +68,10 @@ export const LUXURY_PRESET_ITEMS: LuxuryPresetItem[] = [
   { id: "cloth-coat", category: "clothing", name: "명품 코트", basePrice: 80_000 },
   { id: "cloth-padding", category: "clothing", name: "명품 패딩", basePrice: 80_000 },
   // 명품 신발 (관리비 2%)
-  { id: "shoe-sneaker", category: "shoes", name: "명품 운동화 · 스니커즈", basePrice: 35_000 },
-  { id: "shoe-leather-sneaker", category: "shoes", name: "명품 가죽 · 스웨이드 운동화", basePrice: 45_000 },
+  { id: "shoe-sneaker", category: "shoes", name: "명품 일반 소재 운동화", basePrice: 59_000 },
+  { id: "shoe-leather-sneaker", category: "shoes", name: "명품 천연가죽 운동화", basePrice: 79_000 },
+  { id: "shoe-suede-nubuck", category: "shoes", name: "명품 스웨이드 · 누벅 운동화", basePrice: 89_000 },
+  { id: "shoe-mixed", category: "shoes", name: "명품 복합소재 운동화", basePrice: 89_000 },
   { id: "shoe-loafer", category: "shoes", name: "명품 로퍼 · 구두", basePrice: 40_000 },
   { id: "shoe-boots", category: "shoes", name: "명품 부츠 · 워커", basePrice: 55_000 },
 ];

@@ -8,7 +8,7 @@ import { CustomerPendingDetails } from "@/components/customer-pending-details";
 import { CustomerCommonNote, type CommonNoteState } from "@/components/customer-common-note";
 import { manualTagHeaderLabel } from "@/components/manual-tag-numbers";
 import { useQrScanner } from "@/components/qr-scanner-provider";
-import { ZONE_STYLE } from "@/lib/qr-scanner";
+import { itemLocation, locationLabel, locationTone } from "@/lib/storage-location";
 import { isKoreanComposition } from "@/lib/korean-input-policy";
 
 /** 고객 접수 조회 + 고객 공통 특이사항(DB 동일 소스) 직접 입력·저장 */
@@ -113,7 +113,7 @@ export function CustomerIntakeLookupDialog({ customers, orders, unavailable, onC
             <p className="flex flex-wrap items-center gap-1.5 break-words">{order.items.map(item => (
               <span key={item.id} className="inline-flex items-center gap-1">
                 <span>{item.name} × {item.quantity}</span>
-                {item.storageZone && <span className={`inline-flex items-center rounded border px-1.5 py-0.5 text-[11px] font-extrabold ${ZONE_STYLE[item.storageZone].badge}`}>{ZONE_STYLE[item.storageZone].label}</span>}
+                {itemLocation(item) && <span className={`inline-flex items-center rounded border px-1.5 py-0.5 text-[11px] font-extrabold ${locationTone(itemLocation(item))}`}>{locationLabel(itemLocation(item))}</span>}
               </span>
             ))}</p>
             {order.note && <p className="whitespace-pre-wrap break-words">당시 접수 메모: {order.note}</p>}

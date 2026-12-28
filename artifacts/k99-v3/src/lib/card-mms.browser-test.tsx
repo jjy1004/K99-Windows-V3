@@ -167,8 +167,31 @@ async function main() {
   document.querySelector<HTMLButtonElement>('[data-testid="button-prepare-local-message"]')!.click();
   await waitFor(() => document.querySelector('[data-testid="text-message-action-result"]')?.textContent?.includes("권한 거부"));
   check(uris.length === previousUris, "복사 실패 후 앱 호출 없음");
+
+  // 접수증과 견적 안내는 같은 카드 생성기를 쓰고 제목·안내 문구(견적은 접수 전 항목 제외)만 다르다.
+  copyingFailed = false;
+  const frameCard = () => document.querySelector<HTMLIFrameElement>("iframe")?.contentDocument?.querySelector<HTMLElement>(".p");
+  root.render(<ReceiptDialog key="receipt-title" order={order} settings={settings} onClose={() => {}} />);
+  const receiptCard = await waitFor(() => frameCard()?.querySelector("h2")?.textContent === "접수증" && frameCard());
+  check(receiptCard.textContent!.includes(order.number) && receiptCard.textContent!.includes("결제")
+    && !receiptCard.textContent!.includes("예상 견적이며"), "접수증 카드 항목 유지");
+  const estimate = { heading: "수거 세탁비 견적 안내", text: "견적 안내 본문", onTextChange: () => {}, pricingWarnings: [] };
+  root.render(<ReceiptDialog key="estimate" order={{ ...order, number: "방문 수거 견적", status: "draft", paymentMethod: "unpaid" }}
+    settings={settings} onClose={() => {}} estimate={estimate} />);
+  const card = await waitFor(() => frameCard()?.querySelector("h2")?.textContent === "세탁비 견적 안내" && frameCard());
+  const content = card.textContent!;
+  check(content.includes("예상 견적이며 검품·소재 확인 후 변동될 수 있습니다."), "견적 안내 문구");
+  check(content.includes("합성 고객") && content.includes("12.02") && content.includes("72,000원") && content.includes("검사 품목 8"), "고객·날짜·금액·내역 유지");
+  check(!/방문 수거 견적|상태|결제|보관 기간|저장 전/.test(content), "견적에 접수 전 항목 미표시");
+  const count = copies.length;
+  (await waitFor(() => document.querySelector<HTMLButtonElement>('[data-testid="button-copy-message-image"]:not(:disabled)'))).click();
+  await waitFor(() => copies.length === count + 1);
+  const estimateImage = new Image(); estimateImage.src = URL.createObjectURL(copies.at(-1)!); estimateImage.width = 640; outputs.replaceChildren(estimateImage);
+  root.render(<ReceiptDialog key="blocked" order={order} settings={settings} onClose={() => {}} estimate={{ ...estimate, blocked: "품목 금액을 입력해 주세요." }} />);
+  await waitFor(() => document.querySelector('[data-testid="text-estimate-blocked"]'));
+  check(!document.querySelector("iframe") && [...document.querySelectorAll<HTMLButtonElement>('section[aria-label="문자와 카카오톡 연결"] button')].every(b => b.disabled), "금액 미입력 견적 발송 차단");
   root.unmount();
-  document.getElementById("result")!.textContent = "통과: 실제 두 모달 카드 전체 · PNG 640px · MMS 복사+URI · 한글/기호 본문 · 임시 번호 차단 · 복사 실패 시 미호출";
+  document.getElementById("result")!.textContent = "통과: 실제 두 모달 카드 전체 · PNG 640px · MMS 복사+URI · 한글/기호 본문 · 임시 번호 차단 · 복사 실패 시 미호출 · 견적 카드 제목·안내 문구·발송 차단";
 }
 void main().catch(e => {
   document.getElementById("result")!.textContent = "실패: " + String(e);

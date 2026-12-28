@@ -266,7 +266,9 @@
 }
 
 .k99-luxury-atelier .la-product-phrase {
-  white-space: nowrap;
+  /* 긴 품목명은 가격과 겹치지 않게 낱말 단위로 줄을 바꾼다. */
+  min-width: 0;
+  word-break: keep-all;
 }
 
 .k99-luxury-atelier--customer .la-product-name {
@@ -711,4 +713,14 @@
   justify-content: flex-end;
   gap: 8px;
   padding: 0 22px 18px;
+}
+
+/* 점주창 '기본 세탁비 (1점)' 직접 수정 칸 */
+.k99-luxury-atelier .la-input.la-base-price-input {
+  width: 150px;
+  flex: 0 0 auto;
+  text-align: right;
+  font-size: 18px;
+  font-weight: 800;
+  color: #243550;
 }

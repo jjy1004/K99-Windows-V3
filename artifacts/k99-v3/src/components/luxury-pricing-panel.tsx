@@ -73,6 +73,8 @@ export function LuxuryPricingPanel({ mode, state, storeName, onChange }: Props) 
   };
 
   const selectPreset = (itemId: string) => {
+    // 이미 선택한 품목을 다시 눌러도 직접 수정한 기본 세탁비를 유지한다.
+    if (itemId === state.itemId) return;
     const found = LUXURY_PRESET_ITEMS.find((i) => i.id === itemId);
     if (!found) return;
     update({
@@ -359,12 +361,29 @@ export function LuxuryPricingPanel({ mode, state, storeName, onChange }: Props) 
               </div>
 
               <div className="la-summary" data-testid="panel-live-breakdown">
-                <div className="la-summary-row">
-                  <span>기본 세탁비</span>
-                  <strong className="num" data-testid="text-estimate-base-total">
-                    {won(state.totalBasePrice)}
-                  </strong>
-                </div>
+                {isOwner && (
+                  <label className="la-summary-row">
+                    <span>기본 세탁비 (1점)</span>
+                    <input
+                      className="la-input la-base-price-input num"
+                      type="text"
+                      inputMode="numeric"
+                      placeholder="0"
+                      value={state.basePrice > 0 ? state.basePrice.toLocaleString("ko-KR") : ""}
+                      onChange={(e) => update({ basePrice: parseDigits(e.target.value) })}
+                      data-testid="input-luxury-base-price"
+                    />
+                  </label>
+                )}
+
+                {(!isOwner || state.quantity > 1) && (
+                  <div className="la-summary-row">
+                    <span>{isOwner ? `기본 세탁비 합계 (${state.quantity}점)` : "기본 세탁비"}</span>
+                    <strong className="num" data-testid="text-estimate-base-total">
+                      {won(state.totalBasePrice)}
+                    </strong>
+                  </div>
+                )}
 
                 {/* ★ 신고가격 관리비 — 진한 빨간색(#dc2626) 강조 표시 유지 */}
                 <div

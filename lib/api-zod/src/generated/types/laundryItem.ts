@@ -30,4 +30,6 @@ export interface LaundryItem {
   color: string;
   storageZone?: LaundryItemStorageZone;
   storageZoneUpdatedAt?: string;
+  /** @maxLength 20 */
+  storageLocation?: string;
 }

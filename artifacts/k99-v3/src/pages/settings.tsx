@@ -390,11 +390,12 @@ function PrinterSec({
         }}
         opts={[
           { v: "TSC", l: "TSC" },
-          { v: "Xprinter XP-TT374B", l: "Xprinter XP-TT374B" },
+          // 화면 표기만 XP-TT434B. 저장값은 기존 매장 설정·인쇄 경로와 같게 유지한다.
+          { v: "Xprinter XP-TT374B", l: "Xprinter XP-TT434B" },
           { v: "Xprinter XP-424B", l: "Xprinter XP-424B" },
         ]}
       />
-      <Hint>프린터를 선택하면 기본 Windows 인쇄 경로로 저장합니다. 기존 434B·TSC·XP-TT374B 정상 매장의 인쇄 경로와 용지·DPI 설정은 자동 변경하지 않습니다.</Hint>
+      <Hint>프린터를 선택하면 기본 Windows 인쇄 경로로 저장합니다. 기존 TSC·XP-TT434B 정상 매장의 인쇄 경로와 용지·DPI 설정은 자동 변경하지 않습니다.</Hint>
       {is424b && (
         <div className="space-y-3 rounded-lg border-2 border-primary/30 bg-primary/5 p-4" data-testid="panel-xprinter-424b">
           <div className="flex flex-wrap items-center justify-between gap-2">

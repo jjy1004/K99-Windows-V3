@@ -120,3 +120,15 @@ export async function issueTagUnits(root: string, state: PreviewState, order: Or
     for (const [file, descriptor] of locks) { fs.closeSync(descriptor); fs.unlinkSync(file); }
   }
 }
+
+/** 재출력 전용: 일반 발행이 지금 같은 수량을 처리 중인지 확인한다. 3분이 지난 잠금은 중단 흔적으로 본다. */
+export function unitIssueInProgress(root: string, orderId: string, itemId: string, unit: number) {
+  try { return Date.now() - fs.statSync(unitFile(root, orderId, itemId, unit) + ".lock").mtimeMs < 180000; }
+  catch { return false; }
+}
+/** 재출력 전용: 대기열 전달에 성공한 수량을 기록해 자동 발행이 한 장을 더 보내지 않게 한다. */
+export function recordReissuedUnit(root: string, orderId: string, itemId: string, unit: number, document: string) {
+  fs.mkdirSync(folder(root), { recursive: true, mode: 0o700 });
+  fs.writeFileSync(unitFile(root, orderId, itemId, unit),
+    JSON.stringify({ orderId, itemId, unitIndex: unit, state: "submitted", source: "직원 재출력", document, at: new Date().toISOString() }), { mode: 0o600 });
+}

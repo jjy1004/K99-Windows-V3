@@ -1,11 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { elapsedDays, messageTitle } from "@workspace/k99-core/policies";
 import { useMessageTemplates, useMessageDrafts } from "@/hooks/use-message-templates";
 import { MessageActions } from "./message-actions";
 import { PackageCheck, Truck, Clock3, Landmark } from "lucide-react";
 import { MessageHistoryPanel } from "./management/message-history";
 type Key = "collection" | "deliveryPlan" | "storage7" | "storage12" | "storage16" | "bankTransfer";
-export function DeliveryMessageComposer({ name, recipient, number, amount, createdAt, orderId, onTitleChange }: { name: string; recipient: string; number: string; amount: number; createdAt: string; orderId?: string; onTitleChange?: (title: string) => void }) {
+export function DeliveryMessageComposer({ name, recipient, number, amount, createdAt, orderId, onTitleChange, photoShare }: { name: string; recipient: string; number: string; amount: number; createdAt: string; orderId?: string; onTitleChange?: (title: string) => void; photoShare?: (text: string, textBlocked: boolean) => ReactNode }) {
   const messages = useMessageTemplates({ orderId, name, recipient, number, amount, createdAt }), settings = messages.settings;
   const [group, setGroup] = useState<"collection" | "deliveryPlan" | "storage" | "bankTransfer" | null>(null);
   const [key, setKey] = useState<Key | null>(null);
@@ -38,7 +38,7 @@ export function DeliveryMessageComposer({ name, recipient, number, amount, creat
     <textarea className="field w-full min-h-36 text-sm" aria-label="완성 출고 안내 보낼 글" value={text} placeholder="직접 입력하거나 위 안내 종류를 선택해 내용을 수정하세요." onChange={e => drafts.set(key ?? "custom", source, e.target.value)} maxLength={5000} data-testid="input-delivery-message" />
     <div className="space-y-2 rounded-lg border border-emerald-200 bg-emerald-50/35 p-2.5" data-testid="box-delivery-send-copy">
       <p className="text-[12px] font-bold text-emerald-950">전송·복사</p>
-      <MessageActions recipient={recipient} text={text} pricingWarnings={messages.validateText(text)} draftActions />
+      <MessageActions recipient={recipient} text={text} pricingWarnings={messages.validateText(text)} draftActions extraAction={photoShare?.(text, messages.validateText(text).length > 0)} />
     </div>
     {orderId && <MessageHistoryPanel orderId={orderId} kind={key} text={text} recipient={recipient} />}
   </section>;

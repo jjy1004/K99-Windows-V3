@@ -29,7 +29,8 @@ function publicTag(tag: AutoTagRecord) {
 export function pendingAutoTags() {
   const state = readState();
   if (!state.settings.tagEnabled || (state.settings.laundryTagMode && state.settings.laundryTagMode !== "label")) return [];
-  return (state.autoTags ?? []).filter(t => !t.autoRequestedAt).slice(0, 50).map(publicTag);
+  // 최신 촬영부터 보낸다. 출력에 실패해 남은 옛 태그가 50건을 넘어도 새 태그가 밀려나지 않는다.
+  return (state.autoTags ?? []).filter(t => !t.autoRequestedAt).reverse().slice(0, 50).map(publicTag);
 }
 export function orderAutoTags(orderId: string) {
   const state = readState();

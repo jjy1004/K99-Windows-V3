@@ -12,6 +12,7 @@ import { useCaptureFootswitch } from "@/hooks/use-capture-footswitch";
 import { CaptureInputSignal } from "./capture-input-signal";
 import { CaptureTroubleshooting } from "@/components/capture-troubleshooting";
 import { AutoTagHistory } from "@/components/auto-tag-delivery";
+import { TagRecoveryButton } from "@/components/tag-recovery";
 import { CaptureCompletionControl } from "@/components/capture-completion-control";
 import { MobileQrDoctorSidecar } from "@/components/mobile-qr-doctor-sidecar";
 import { photoSrc } from "@/components/photo-manager";
@@ -441,9 +442,12 @@ export function CaptureStudio({ order, initial, footKey, open, onClose, onComple
   // 사람이 직접 촬영하면 대기 중인 자동 촬영은 취소한다.
   const manualShoot = () => { cancelAutoShot(); shoot(); };
 
-  useCaptureFootswitch(open, "shoot", footKey, manualShoot);
-  useCaptureFootswitch(open, "zoom", preferences?.captureZoomKey ?? "F6", zoomIn);
-  useCaptureFootswitch(open, "next", preferences?.captureNextKey ?? "F7", () => { cancelAutoShot(); next(); });
+  // 조치 창이 떠 있는 동안에는 페달·단축키로 촬영하지 않는다.
+  const [recoveryOpen, setRecoveryOpen] = useState(false);
+  const footActive = open && !recoveryOpen;
+  useCaptureFootswitch(footActive, "shoot", footKey, manualShoot);
+  useCaptureFootswitch(footActive, "zoom", preferences?.captureZoomKey ?? "F6", zoomIn);
+  useCaptureFootswitch(footActive, "next", preferences?.captureNextKey ?? "F7", () => { cancelAutoShot(); next(); });
 
   // 첫 프레임 뒤에도 검지 않은 프레임이 끊김 없이 이어져야 안정된 영상으로 본다.
   useEffect(() => {
@@ -654,6 +658,8 @@ export function CaptureStudio({ order, initial, footKey, open, onClose, onComple
               <MaterialColorPicker material={target.material} color={target.color} onMaterial={(m) => changeMetadata({ material: m === targetRef.current.material ? "" : m })} onColor={(c) => changeMetadata({ color: c === targetRef.current.color ? "" : c })} />
             </div>
             <AutoTagHistory orderId={order.id} itemId={target.itemId} open={open} />
+            <TagRecoveryButton orderId={order.id} className="rounded-md border-2 border-white/40 px-3 py-3 text-[14px] hover:bg-white/10"
+              onOpenChange={next => { if (next) cancelAutoShot(); setRecoveryOpen(next); }} />
             {qr && (
               <div className="rounded-md bg-[hsl(42_33%_98%)] text-[hsl(222_32%_15%)] p-3 text-center rise">
                 <img src={qr.img} alt="휴대폰 연결 QR" className="mx-auto w-32 h-32" data-testid="img-qr" />

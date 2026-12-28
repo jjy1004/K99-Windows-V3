@@ -159,6 +159,11 @@ export function safeHttps(url?: string) {
 
 const h = (s: string) => s.replace(/[&<>"']/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[m]!);
 
+export const CARD_TITLE = { receipt: "접수증", estimate: "세탁비 견적 안내" } as const;
+export type CardKind = keyof typeof CARD_TITLE;
+export const ESTIMATE_NOTICE = "예상 견적이며 검품·소재 확인 후 변동될 수 있습니다.";
+
+/** 접수증과 수거 견적 안내가 함께 쓰는 카드. 종류에 따라 제목·안내 문구가 달라지고, 견적에는 접수번호·상태·결제를 싣지 않는다. */
 export function receiptHtml(o: {
   number: string;
   customerName: string;
@@ -172,32 +177,33 @@ export function receiptHtml(o: {
   status: string;
   createdAt: string;
   note: string;
-}, settings: StoreSettings, unsaved = false) {
+}, settings: StoreSettings, unsaved = false, kind: CardKind = "receipt") {
+  const estimate = kind === "estimate";
   const rows = o.items
     .map(
       (i, n) =>
         `<tr><td>${n + 1}</td><td>${h(i.name)}<div class="sub">${h([i.category, i.material, i.color].filter(Boolean).join(" · "))}${i.note ? `<br>특이: ${h(i.note)}` : ""}</div></td><td class="r">${i.quantity}</td><td class="r">${(i.price * i.quantity).toLocaleString("ko-KR")}</td></tr>`,
     )
     .join("");
-  return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>접수증 ${h(o.number)}</title>
+  return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>${CARD_TITLE[kind]} ${h(estimate ? o.customerName : o.number)}</title>
 <style>body{font-family:'IBM Plex Sans KR','Apple SD Gothic Neo',sans-serif;background:#efebe3;margin:0;padding:24px;color:#1c2333}
 .p{max-width:360px;margin:auto;background:#fcfbf7;padding:24px 22px;border:1px solid #d9d2c3}
-h1{font-size:18px;margin:0}.m{font-size:12px;color:#666}.no{font-family:monospace;font-size:20px;letter-spacing:.05em;margin:12px 0;border-top:1px dashed #999;border-bottom:1px dashed #999;padding:8px 0;text-align:center}
+h1{font-size:18px;margin:0}h2{font-size:24px;text-align:center;margin:0 0 14px;padding-bottom:10px;border-bottom:3px solid #1c2a4a}.m{font-size:12px;color:#666}.no{font-family:monospace;font-size:20px;letter-spacing:.05em;margin:12px 0;border-top:1px dashed #999;border-bottom:1px dashed #999;padding:8px 0;text-align:center}
 table{width:100%;border-collapse:collapse;font-size:12px}td{padding:6px 2px;border-bottom:1px solid #eee;vertical-align:top}.r{text-align:right;font-family:monospace}.sub{color:#777;font-size:11px}
 .t{display:flex;justify-content:space-between;font-weight:700;font-size:15px;margin-top:10px}.warn{background:#f6e7c8;padding:6px 8px;font-size:11px;margin-bottom:10px}
 .bar{max-width:360px;margin:0 auto 12px;text-align:right}button{font:inherit;font-size:12px;padding:6px 12px;border:1px solid #1c2a4a;background:#1c2a4a;color:#fff;border-radius:4px;cursor:pointer}
 @media print{body{background:#fff;padding:0}.bar{display:none}.p{border:0}}</style></head><body>
 <div class="bar"><button onclick="window.print()">인쇄 대화상자 열기</button></div>
 <div class="p">${unsaved ? '<div class="warn">저장 전 미리보기입니다. 장부에 기록되지 않았습니다.</div>' : ""}
+<h2>${CARD_TITLE[kind]}</h2>
 <h1>${h(settings.storeName)}</h1><div class="m">${h(settings.phone || "")} · K99 스마트 접수 V3</div>
-<div class="no">${h(o.number)}</div>
-<div class="m">고객 ${h(o.customerName)} (${h(o.customerPhone)})<br>일시 ${h(fmtDate(o.createdAt))} · 상태 ${h(STATUS_LABEL[o.status] ?? "상태 확인 필요")}</div>
+${estimate ? "" : `<div class="no">${h(o.number)}</div>\n`}<div class="m">고객 ${h(o.customerName)} (${h(o.customerPhone)})<br>일시 ${h(fmtDate(o.createdAt))}${estimate ? "" : ` · 상태 ${h(STATUS_LABEL[o.status] ?? "상태 확인 필요")}`}</div>
 <table style="margin-top:10px"><tr><td>#</td><td>품목</td><td class="r">수량</td><td class="r">금액</td></tr>${rows}</table>
 ${o.discountAmount ? `<div class="m">할인 전 ${(o.subtotal ?? o.total + o.discountAmount).toLocaleString("ko-KR")}원 · 정책 할인${o.discountRate !== undefined ? ` ${o.discountRate}%` : ""} −${o.discountAmount.toLocaleString("ko-KR")}원</div>` : ""}
 <div class="t"><span>합계</span><span class="r">${o.total.toLocaleString("ko-KR")}원</span></div>
-<div class="m" style="margin-top:4px">결제 ${h(PAY_LABEL[o.paymentMethod] ?? "결제 방식 확인 필요")}</div>
+${estimate ? "" : `<div class="m" style="margin-top:4px">결제 ${h(PAY_LABEL[o.paymentMethod] ?? "결제 방식 확인 필요")}</div>`}
 ${o.note ? `<div class="m" style="margin-top:8px">메모: ${h(o.note)}</div>` : ""}
-<div class="m" style="margin-top:14px;text-align:center">세탁물은 완성 후 보관 기간 안에 찾아가 주세요.</div></div></body></html>`;
+<div class="m" style="margin-top:14px;text-align:center">${estimate ? ESTIMATE_NOTICE : "세탁물은 완성 후 보관 기간 안에 찾아가 주세요."}</div></div></body></html>`;
 }
 
 export function openHtml(html: string) {

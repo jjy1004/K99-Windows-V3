@@ -180,7 +180,7 @@ export default function HelpPage() {
               </div>
               <ol className="space-y-1.5 text-[15px] leading-snug text-foreground/90 list-decimal pl-5">
                 <li>오른쪽 위 <b>매장 맞춤 설정</b> → 왼쪽 <b>02 라벨프린터</b>를 누릅니다.</li>
-                <li><b>사용 프린터</b>(TSC 또는 Xprinter XP-TT374B)를 선택합니다.</li>
+                <li><b>사용 프린터</b>(TSC 또는 Xprinter XP-TT434B)를 선택합니다.</li>
                 <li>세탁물 태그 방식에서 <b>수기택</b> 글씨 버튼을 눌러 진하게 선택합니다.</li>
                 <li><b>다음 접수 시작 번호 (1~10000)</b>를 확인한 뒤 맨 아래 <b>택 설정 저장</b>을 눌러 <b>저장된 상태입니다</b>를 확인합니다.</li>
               </ol>

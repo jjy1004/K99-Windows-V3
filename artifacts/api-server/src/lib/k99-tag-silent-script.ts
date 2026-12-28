@@ -1,7 +1,7 @@
 /** 라벨 전용 Windows 인쇄. 표준 인쇄 대화상자·기본 프린터 변경·키 입력은 사용하지 않는다. */
 export const INTERACTIVE_TAG_PORT = String.raw`(?:^|,)\s*(?:FILE|PORTPROMPT|PROMPT|XPSPort|NUL|SHRFAX):?\s*(?:,|$)`;
 export const VIRTUAL_TAG_DRIVER = String.raw`PDF|XPS|OneNote|Fax`;
-export const XPRINTER_TAG_PRINTER = String.raw`Xprinter|XP[\s_-]*TT(?:374|434)B`;
+export const XPRINTER_TAG_PRINTER = String.raw`Xprinter|XP[\s_-]*(?:TT)?(?:374|434)B`;
 export const TSC_TAG_PRINTER = String.raw`TSC|TTP[\s_-]*\d|TDP[\s_-]*\d|TE[\s_-]*2\d{2}|TC[\s_-]*2\d{2}|DA[\s_-]*2\d{2}`;
 export const SUPPORTED_TAG_PRINTER = `${XPRINTER_TAG_PRINTER}|${TSC_TAG_PRINTER}`;
 export const SILENT_TAG_SCRIPT = String.raw`$ErrorActionPreference="Stop"

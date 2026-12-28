@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { koreanSystemMessage } from "@/lib/korean-system-message";
 import { useOpenLocalKakao, usePrepareLocalMessage } from "@workspace/api-client-react";
 import { Copy, MessageCircle, MessageSquare, Image } from "lucide-react";
@@ -6,13 +6,17 @@ import { errMsg } from "@/lib/k99";
 import { copyCardPng, prepareCardMms } from "@/lib/card-mms";
 import { hasMessagePlaceholders } from "@workspace/k99-core/policies";
 
-export function MessageActions({ recipient, text, image, disabled = false, hideCopyButtons = false, cardMms = false, kakaoCardImage = false, draftActions = false, pricingWarnings = [], compact = false }: {
+export function MessageActions({ recipient, text, image, disabled = false, hideCopyButtons = false, cardMms = false, kakaoCardImage = false, draftActions = false, pricingWarnings = [], compact = false, cardLabel = "접수증", extraAction }: {
   recipient: string; text: string; image?: () => Promise<Blob>; disabled?: boolean; hideCopyButtons?: boolean; cardMms?: boolean; kakaoCardImage?: boolean;
   /** 고객 카드·검수 작성창만 초안 복사·문자 작성·본문 없는 카카오톡 실행을 허용한다. */
   draftActions?: boolean;
   pricingWarnings?: string[];
+  /** 카드 이미지 안내에 표시할 카드 이름 */
+  cardLabel?: string;
   /** 1/3 좁은 섹터용 콤팩트 2열 타일 모드 */
   compact?: boolean;
+  /** 버튼 묶음의 마지막 칸에 놓는 화면별 추가 버튼 */
+  extraAction?: ReactNode;
 }) {
   const prepare = usePrepareLocalMessage(), kakao = useOpenLocalKakao();
   const [working, setWorking] = useState(false);
@@ -46,9 +50,9 @@ export function MessageActions({ recipient, text, image, disabled = false, hideC
     setWorking(true); setStatus(""); setStatusKind("info");
     try {
       if (action === "kakao" && kakaoCardImage) {
-        if (!image) throw new Error("접수증 카드가 준비되지 않았습니다. 문서가 표시된 뒤 다시 시도해 주세요.");
+        if (!image) throw new Error(cardLabel + " 카드가 준비되지 않았습니다. 문서가 표시된 뒤 다시 시도해 주세요.");
         await copyCardPng(image);
-        await openCopiedImage("접수증 카드 전체를 가로 640px PNG로 복사했습니다. 고객 대화창에서 Ctrl+V로 붙여넣고 전송은 직접 확인해 주세요.");
+        await openCopiedImage(cardLabel + " 카드 전체를 가로 640px PNG로 복사했습니다. 고객 대화창에서 Ctrl+V로 붙여넣고 전송은 직접 확인해 주세요.");
       } else if (action === "copy" || action === "kakao") {
         const hasText = !!text.trim();
         if (hasText) await navigator.clipboard.writeText(text);
@@ -90,6 +94,7 @@ export function MessageActions({ recipient, text, image, disabled = false, hideC
       <button type="button" className="chip inline-flex items-center justify-center gap-1" disabled={kakaoBlocked} onClick={() => void run("kakao")} data-testid="button-open-kakao"><MessageCircle className={`${compact ? "h-3.5 w-3.5" : "h-5 w-5"} shrink-0 text-amber-600`} /><span>{kakaoCardImage ? "카카오톡 열기·이미지 복사" : "카카오톡 열기·문구 복사"}</span></button>
       {!hideCopyButtons && <button type="button" className="chip inline-flex justify-center items-center gap-1" disabled={copyBlocked} onClick={() => void run("copy")} data-testid="button-copy-message"><Copy className={`${compact ? "h-3.5 w-3.5" : "h-5 w-5"} shrink-0 text-slate-600`} /><span>문구 복사</span></button>}
       {!hideCopyButtons && image && <button type="button" className="chip inline-flex justify-center items-center gap-1" disabled={imageBlocked} onClick={() => void run("image")} data-testid="button-copy-message-image"><Image className={`${compact ? "h-3.5 w-3.5" : "h-5 w-5"} shrink-0 text-indigo-600`} /><span>첨부 이미지 복사</span></button>}
+      {extraAction}
     </div>
     {compact ? (
       <p className="text-[10.5px] leading-snug text-muted-foreground">수신: {recipient || "번호 확인 필요"} · 자동 전송 안 함(대화창 준비만)</p>

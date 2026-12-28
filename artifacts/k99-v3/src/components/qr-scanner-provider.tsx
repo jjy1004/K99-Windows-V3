@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { useLocation } from "wouter";
-import { useAssignStorageZones, useOpenOrderPhotoFolder, useUpdateOrder, type Order } from "@workspace/api-client-react";
+import { useAssignStorageLocation, useOpenOrderPhotoFolder, useUpdateOrder, type Order } from "@workspace/api-client-react";
 import { useRefresh, useWorkspace } from "@/hooks/use-k99";
 import { useToast } from "@/hooks/use-toast";
 import { errMsg } from "@/lib/k99";
@@ -13,10 +13,9 @@ import {
   QR_FOCUS_READY_CUSTOMER_EVENT,
   QR_READY_FOCUS_STORAGE_KEY,
   restoreEditableValue,
-  ZONE_STYLE,
   type QrScanEvent,
-  type StorageZone,
 } from "@/lib/qr-scanner";
+import { itemLocation, locationLabel, locationTone } from "@/lib/storage-location";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { ArrowRight, FolderOpen, Images, PackageCheck, Trash2 } from "lucide-react";
 
@@ -29,7 +28,7 @@ export interface PendingZoneScan {
   orderId?: string;
   customerName?: string;
   itemName?: string;
-  currentZone?: StorageZone;
+  currentLocation?: string;
 }
 
 export interface OrderScanCheck {
@@ -42,6 +41,8 @@ interface QrScannerContextValue {
   clearPendingBatch: () => void;
   registerLookupDialog: (closeFn: () => void) => () => void;
   registerActiveOrderDialog: (orderId: string) => () => void;
+  /** 고객 카드의 위치 지정 모드. 켜져 있는 동안 모든 스캔을 넘겨받는다. */
+  registerLocationMode: (handler: (event: QrScanEvent) => void) => () => void;
   getOrderScanCheck: (orderId: string) => OrderScanCheck | undefined;
   clearOrderScanCheck: (orderId: string) => void;
   processScanPayload: (raw: string, allowBareZone?: boolean) => void;
@@ -71,7 +72,8 @@ export function QrScannerProvider({ children }: { children: ReactNode }) {
   const ws = useWorkspace();
   const refresh = useRefresh();
   const [, setLocation] = useLocation();
-  const assignZones = useAssignStorageZones();
+  const assignLocation = useAssignStorageLocation();
+  const locationModeRef = useRef<((event: QrScanEvent) => void) | null>(null);
   const updateOrder = useUpdateOrder();
   const openFolder = useOpenOrderPhotoFolder();
   const { toast } = useToast();
@@ -152,6 +154,15 @@ export function QrScannerProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  const registerLocationMode = useCallback((handler: (event: QrScanEvent) => void) => {
+    locationModeRef.current = handler;
+    setPendingBatch([]);
+    setPhotoViewer(null);
+    return () => {
+      if (locationModeRef.current === handler) locationModeRef.current = null;
+    };
+  }, []);
+
   const clearPendingBatch = useCallback(() => setPendingBatch([]), []);
   const clearOrderScanCheck = useCallback((orderId: string) => {
     setScanChecks(prev => {
@@ -193,44 +204,45 @@ export function QrScannerProvider({ children }: { children: ReactNode }) {
           ? `${order.customerName} · 전체 ${totalPieces}벌 모두 확인 완료`
           : `${order.customerName} · 전체 ${totalPieces}벌 중 ${nextTotal}벌 확인 (${remaining}벌 남음)`,
         description: matchedItem
-          ? `${matchedItem.name}${matchedItem.storageZone ? ` · ${ZONE_STYLE[matchedItem.storageZone].label}` : ""}`
+          ? `${matchedItem.name}${itemLocation(matchedItem) ? ` · ${locationLabel(itemLocation(matchedItem))}` : ""}`
           : order.number,
       });
       return { ...prev, [order.id]: { totalScanned: nextTotal, byItem: nextByItem } };
     });
   }, [toast]);
 
-  const handleZoneAssign = useCallback(async (zone: StorageZone) => {
+  const handleZoneAssign = useCallback(async (location: string) => {
+    const label = locationLabel(location);
     const batch = pendingBatchRef.current;
     if (!batch.length) {
       toast({
-        title: `${ZONE_STYLE[zone].label} 스캔됨`,
-        description: "먼저 의류 태그 QR을 1벌 이상 스캔한 뒤 구역 QR을 찍어 주세요.",
+        title: `${label} 스캔됨`,
+        description: "먼저 의류 태그를 1벌 이상 스캔한 뒤 위치 바코드를 찍어 주세요.",
       });
       return;
     }
 
     // 대기 목록 전체가 이미 같은 구역에 배정되어 있으면 불필요한 중복 저장을 막고 안내
-    const alreadySameAll = batch.every(entry => entry.currentZone === zone);
+    const alreadySameAll = batch.every(entry => entry.currentLocation === location);
     if (alreadySameAll) {
       setPendingBatch([]);
       toast({
-        title: `이미 ${ZONE_STYLE[zone].label}에 보관 중인 의류입니다`,
-        description: "다른 구역(A·B·C·D)으로 옮기려면 의류 태그 스캔 후 옮길 구역 QR을 스캔해 주세요.",
+        title: `이미 ${label}에 보관 중인 의류입니다`,
+        description: "다른 위치로 옮기려면 의류 태그 스캔 후 옮길 위치 바코드를 스캔해 주세요.",
       });
       return;
     }
 
-    const movedEntries = batch.filter(entry => entry.currentZone && entry.currentZone !== zone);
+    const movedEntries = batch.filter(entry => entry.currentLocation && entry.currentLocation !== location);
     // 장소 QR 저장 중 4초 완성 전환 타이머와 동시 쓰기 충돌을 막기 위해 해당 주문 타이머를 잠시 정지
     const affectedOrderIds = [...new Set(batch.map(entry => entry.orderId).filter((id): id is string => Boolean(id)))];
     const pausedAutoReadyIds = affectedOrderIds.filter(id => autoReadyTimersRef.current.has(id));
     pausedAutoReadyIds.forEach(cancelAutoReadyTimer);
     zoneAssigningRef.current = true;
     try {
-      const result = await assignZones.mutateAsync({
+      const result = await assignLocation.mutateAsync({
         data: {
-          zone,
+          location,
           items: batch.map(entry => ({ receipt: entry.receipt, item: entry.item })),
         },
       });
@@ -238,30 +250,30 @@ export function QrScannerProvider({ children }: { children: ReactNode }) {
       setPendingBatch([]);
 
       if (movedEntries.length > 0) {
-        const prevLabels = [...new Set(movedEntries.map(e => ZONE_STYLE[e.currentZone!].label))].join("·");
+        const prevLabels = [...new Set(movedEntries.map(e => locationLabel(e.currentLocation!)))].join("·");
         toast({
-          title: `보관 구역 이동 완료 (${prevLabels} → ${ZONE_STYLE[zone].label} · ${result.updatedCount}벌)`,
+          title: `보관 위치 이동 완료 (${prevLabels} → ${label} · ${result.updatedCount}벌)`,
           description: result.notFound.length
             ? `${result.updatedCount}벌 변경됨 · 미일치 ${result.notFound.length}건 제외`
-            : `${prevLabels}에서 ${ZONE_STYLE[zone].label}으로 보관 위치가 변경되었습니다.`,
+            : `${prevLabels}에서 ${label} 위치로 보관 위치가 변경되었습니다.`,
         });
       } else {
         toast({
-          title: `${ZONE_STYLE[zone].label} 일괄 저장 완료 (${result.updatedCount}벌)`,
+          title: `${label} 일괄 저장 완료 (${result.updatedCount}벌)`,
           description: result.notFound.length
             ? `${result.updatedCount}벌 저장됨 · 미일치 ${result.notFound.length}건 제외`
-            : `대기 목록 ${result.updatedCount}벌이 모두 ${ZONE_STYLE[zone].label}에 저장되었습니다.`,
+            : `대기 목록 ${result.updatedCount}벌이 모두 ${label}에 저장되었습니다.`,
         });
       }
     } catch (error) {
       toast({
         variant: "destructive",
-        title: `${ZONE_STYLE[zone].label} 저장 실패`,
+        title: `${label} 저장 실패`,
         description: errMsg(error),
       });
     } finally {
       zoneAssigningRef.current = false;
-      // 보관 구역 저장 완료 후 세탁·검수 상태인 주문들의 4초 완성 전환 타이머를 안전하게 재가동
+      // 보관 위치 저장 완료 후 세탁·검수 상태인 주문들의 4초 완성 전환 타이머를 안전하게 재가동
       for (const orderId of pausedAutoReadyIds) {
         const current = ordersRef.current.find(o => o.id === orderId);
         if (current && classifyGarmentScanAction(current) === "auto-ready") {
@@ -269,11 +281,15 @@ export function QrScannerProvider({ children }: { children: ReactNode }) {
         }
       }
     }
-  }, [assignZones, cancelAutoReadyTimer, refresh, scheduleAutoReady, toast]);
+  }, [assignLocation, cancelAutoReadyTimer, refresh, scheduleAutoReady, toast]);
 
   const handleParsedEvent = useCallback((event: QrScanEvent) => {
-    if (event.kind === "zone") {
-      void handleZoneAssign(event.zone);
+    if (locationModeRef.current) {
+      locationModeRef.current(event);
+      return;
+    }
+    if (event.kind !== "garment") {
+      void handleZoneAssign(event.kind === "zone" ? event.zone : event.location);
       return;
     }
 
@@ -325,7 +341,7 @@ export function QrScannerProvider({ children }: { children: ReactNode }) {
       orderId: matchedOrder.id,
       customerName: matchedOrder.customerName,
       itemName: matchedItem?.name ?? itemKey,
-      currentZone: matchedItem?.storageZone,
+      currentLocation: matchedItem ? itemLocation(matchedItem) || undefined : undefined,
     };
 
     setPendingBatch(prev => {
@@ -334,21 +350,21 @@ export function QrScannerProvider({ children }: { children: ReactNode }) {
       );
       if (duplicated) {
         toast({
-          title: "이미 보관 구역 대기 목록에 있습니다",
-          description: `${entry.customerName ? `${entry.customerName} · ` : ""}${entry.itemName}${entry.currentZone ? ` (현재 ${ZONE_STYLE[entry.currentZone].label})` : ""} — 옮길 구역 QR을 스캔해 주세요.`,
+          title: "이미 보관 위치 대기 목록에 있습니다",
+          description: `${entry.customerName ? `${entry.customerName} · ` : ""}${entry.itemName}${entry.currentLocation ? ` (현재 ${locationLabel(entry.currentLocation)})` : ""} — 옮길 위치 바코드를 스캔해 주세요.`,
         });
         return prev;
       }
       const next = [...prev, entry];
       toast({
-        title: entry.currentZone
-          ? `보관 구역 이동 대기 · ${next.length}벌 (현재 ${ZONE_STYLE[entry.currentZone].label})`
-          : `보관 구역 대기 · ${next.length}벌 스캔됨`,
+        title: entry.currentLocation
+          ? `보관 위치 이동 대기 · ${next.length}벌 (현재 ${locationLabel(entry.currentLocation)})`
+          : `보관 위치 대기 · ${next.length}벌 스캔됨`,
         description: action === "auto-ready"
-          ? `${entry.customerName ? `${entry.customerName} · ` : ""}${entry.itemName} — A·B·C·D 구역 QR로 일괄 저장 가능 · 4초 후 완성 출고 대기로 자동 전환`
+          ? `${entry.customerName ? `${entry.customerName} · ` : ""}${entry.itemName} — 위치 바코드로 일괄 저장 가능 · 4초 후 완성 출고 대기로 자동 전환`
           : action === "open-ready-intake"
             ? `${entry.customerName ? `${entry.customerName} · ` : ""}${entry.itemName} — 완성 출고 대기 고객 카드를 접수창에 열었습니다.`
-            : `${entry.customerName ? `${entry.customerName} · ` : ""}${entry.itemName} — A·B·C·D 구역 QR을 스캔하면 ${entry.currentZone ? "새 구역으로 변경" : "일괄 저장"}됩니다.`,
+            : `${entry.customerName ? `${entry.customerName} · ` : ""}${entry.itemName} — 위치 바코드를 스캔하면 ${entry.currentLocation ? "새 위치로 변경" : "일괄 저장"}됩니다.`,
       });
       return next;
     });
@@ -501,6 +517,7 @@ export function QrScannerProvider({ children }: { children: ReactNode }) {
         clearPendingBatch,
         registerLookupDialog,
         registerActiveOrderDialog,
+        registerLocationMode,
         getOrderScanCheck,
         clearOrderScanCheck,
         processScanPayload,
@@ -521,18 +538,18 @@ export function QrScannerProvider({ children }: { children: ReactNode }) {
                   <Images className="h-5 w-5 text-blue-800" />
                   <span>{viewerOrder.customerName} 님 세탁 사진</span>
                   <span className="num text-base font-bold text-muted-foreground">({viewerOrder.number})</span>
-                  {viewerItem?.storageZone && (
+                  {viewerItem && itemLocation(viewerItem) && (
                     <span
                       data-testid="badge-viewer-storage-zone"
-                      className={`inline-flex items-center rounded border px-2 py-0.5 text-sm font-black ${ZONE_STYLE[viewerItem.storageZone].badge}`}
+                      className={`inline-flex items-center rounded border px-2 py-0.5 text-sm font-black ${locationTone(itemLocation(viewerItem))}`}
                     >
-                      현재 {ZONE_STYLE[viewerItem.storageZone].label}
+                      현재 {locationLabel(itemLocation(viewerItem))}
                     </span>
                   )}
                 </DialogTitle>
                 <DialogDescription className="mt-0.5 text-sm font-semibold">
                   {viewerItem ? `스캔 품목: ${viewerItem.name} · ` : ""}
-                  뒤이어 A·B·C·D 구역 QR을 스캔하면 이 창을 닫지 않고도 바로 구역이 지정·변경됩니다.
+                  뒤이어 위치 바코드(구역 QR 포함)를 스캔하면 이 창을 닫지 않고도 바로 위치가 지정·변경됩니다.
                 </DialogDescription>
               </div>
               <button
@@ -602,7 +619,7 @@ export function QrScannerProvider({ children }: { children: ReactNode }) {
           <div className="flex items-center justify-between gap-2">
             <p className="flex items-center gap-2 text-lg font-black text-blue-950">
               <PackageCheck className="h-6 w-6 shrink-0 text-blue-800" />
-              보관 구역 지정·이동 대기 · <span className="num">{pendingBatch.length}</span>벌
+              보관 위치 지정·이동 대기 · <span className="num">{pendingBatch.length}</span>벌
             </p>
             <button
               type="button"
@@ -614,7 +631,7 @@ export function QrScannerProvider({ children }: { children: ReactNode }) {
             </button>
           </div>
           <p className="mt-1 text-sm font-bold text-slate-700">
-            행거의 <strong>A · B · C · D 구역 QR</strong>을 1회 스캔하면 아래 의류가 일괄 저장·이동됩니다.
+            행거의 <strong>위치 바코드(A~D 구역 QR 포함)</strong>를 1회 스캔하면 아래 의류가 일괄 저장·이동됩니다.
           </p>
           <ul className="mt-2 max-h-40 space-y-1 overflow-y-auto rounded-lg border border-slate-200 bg-slate-50 p-2 text-sm">
             {pendingBatch.map((item, idx) => (
@@ -623,9 +640,9 @@ export function QrScannerProvider({ children }: { children: ReactNode }) {
                   <span className="truncate">
                     {idx + 1}. {item.customerName ? `${item.customerName} · ` : ""}{item.itemName}
                   </span>
-                  {item.currentZone && (
-                    <span className={`inline-flex shrink-0 items-center gap-0.5 rounded border px-1.5 py-0.5 text-[11px] font-black ${ZONE_STYLE[item.currentZone].badge}`}>
-                      {ZONE_STYLE[item.currentZone].label}
+                  {item.currentLocation && (
+                    <span className={`inline-flex shrink-0 items-center gap-0.5 rounded border px-1.5 py-0.5 text-[11px] font-black ${locationTone(item.currentLocation)}`}>
+                      {locationLabel(item.currentLocation)}
                       <ArrowRight className="h-3 w-3" />
                     </span>
                   )}

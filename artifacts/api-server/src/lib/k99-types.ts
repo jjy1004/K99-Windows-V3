@@ -26,6 +26,8 @@ export interface LaundryItem {
   color: string;
   storageZone?: "A" | "B" | "C" | "D";
   storageZoneUpdatedAt?: string;
+  /** 자유 보관 위치(예: A-03). 없으면 storageZone 을 위치로 본다. */
+  storageLocation?: string;
 }
 export interface Photo {
   id: string;

@@ -3,6 +3,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useClaimAutoTag, useGetPendingAutoTags, useGetOrderAutoTags, getGetPendingAutoTagsQueryKey, getGetCaptureCompletionQueryKey, usePrintSilentAutoTag } from "@workspace/api-client-react";
 import { errMsg } from "@/lib/k99";
 import { useWorkspace } from "@/hooks/use-k99";
+import { useToast } from "@/hooks/use-toast";
+import { POWER_RESET, SLOW_PRINT_MS } from "@/lib/tag-recovery";
 import { AUTO_TAG_READY_EVENT, isXprinterLabelPrinter, silentTagPages } from "@/lib/silent-tag-image";
 
 /** 휴대폰 촬영도 접수 PC에서 처리한다. 여러 창이 있어도 서버가 자동 저장 요청을 한 곳에만 배정한다. */
@@ -17,6 +19,8 @@ export function AutoTagDelivery() {
   const queuedDuringRun = useRef(false);
   const retryAt = useRef(new Map<string, number>());
   const issuedItemKeys = useRef(new Set<string>());
+  const warnedTags = useRef(new Set<string>());
+  const { toast } = useToast();
   const refetchRef = useRef(pending.refetch);
   refetchRef.current = pending.refetch;
 
@@ -61,7 +65,8 @@ export function AutoTagDelivery() {
             shouldRelease = true;
             if (!result.html || !result.filename) throw new Error("태그 문서 응답을 확인할 수 없습니다. 촬영창에서 문서를 다시 받아 주세요.");
             const pages = await silentTagPages(result.html, { labelPrinter });
-            const printed = await print({ id: tag.id, data: { silent: true, pages } });
+            const slow = window.setTimeout(() => toast({ variant: "destructive", title: POWER_RESET, description: `${tag.itemName} 태그 출력이 늦어지고 있습니다.` }), SLOW_PRINT_MS);
+            const printed = await print({ id: tag.id, data: { silent: true, pages } }).finally(() => window.clearTimeout(slow));
             shouldRelease = printed.state === "failed" || printed.state === "not-installed";
             if (printed.state !== "submitted" && printed.state !== "already-submitted") throw new Error(printed.message);
             retryAt.current.delete(tag.id);
@@ -76,6 +81,11 @@ export function AutoTagDelivery() {
             void fetch(`${base}api/auto-tags/${encodeURIComponent(tag.id)}/release`, { method: "POST" }).catch(() => undefined);
           }
           retryAt.current.set(tag.id, Date.now() + 60000);
+          // 60초마다 다시 시도하므로 태그 한 건당 한 번만 화면에 알린다.
+          if (!warnedTags.current.has(tag.id)) {
+            warnedTags.current.add(tag.id);
+            toast({ variant: "destructive", title: POWER_RESET, description: `${tag.itemName} 태그가 출력되지 않았습니다. ${errMsg(e)}` });
+          }
           console.warn("K99 촬영 태그 무인 출력 확인 필요", { tagId: tag.id, message: errMsg(e) });
         }
       }
@@ -89,7 +99,7 @@ export function AutoTagDelivery() {
         void qc.invalidateQueries({ queryKey: getGetPendingAutoTagsQueryKey() });
       }
     });
-  }, [pending.data, pending.dataUpdatedAt, claim, print, qc, isXprinter, labelPrinter]);
+  }, [pending.data, pending.dataUpdatedAt, claim, print, qc, isXprinter, labelPrinter, toast]);
   return null;
 }
 

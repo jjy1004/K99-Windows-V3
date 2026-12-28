@@ -31,6 +31,8 @@ export * from './accessRpcResultProtocol';
 export * from './accessState';
 export * from './accessStateMode';
 export * from './annotationInput';
+export * from './assignStorageLocationInput';
+export * from './assignStorageLocationResult';
 export * from './assignStorageZonesInput';
 export * from './assignStorageZonesInputZone';
 export * from './assignStorageZonesResult';

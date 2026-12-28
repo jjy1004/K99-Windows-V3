@@ -6,6 +6,9 @@
  * OpenAPI spec version: 3.0.0
  */
 
+/**
+ * Xprinter XP-TT374B 저장값은 화면에 XP-TT434B 로 표기
+ */
 export type StoreSettingsLabelPrinter = typeof StoreSettingsLabelPrinter[keyof typeof StoreSettingsLabelPrinter];
 
 

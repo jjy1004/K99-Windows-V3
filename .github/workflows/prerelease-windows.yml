@@ -1,0 +1,98 @@
+name: Windows 시험판(Pre-release) 게시
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "시험판에 담을 버전(숫자만)"
+        required: true
+        default: "3.2.30"
+permissions:
+  contents: write
+concurrency:
+  group: windows-prerelease-${{ inputs.version }}
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.26.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.22.3
+          cache: pnpm
+      - uses: goto-bus-stop/setup-zig@v2
+        with:
+          version: 0.11.0
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run typecheck:libs
+      - run: pnpm --filter @workspace/api-server run typecheck
+      - run: pnpm --filter @workspace/k99-v3 run typecheck
+      - run: node scripts/windows-validation/check-public-portable.mjs
+      - run: node scripts/manuals/pdf-from-help.mjs
+      - run: node scripts/windows-validation/build-public-portable.mjs
+        env:
+          K99_RELEASE_VERSION: ${{ inputs.version }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: public-portable
+          path: |
+            generated-artifacts/windows-validation/release/K99-V3-Verification.exe
+            generated-artifacts/windows-validation/release/K99-V3-Portable-win-x64-*.zip
+            generated-artifacts/windows-validation/release/build-info.json
+  verify-and-publish:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: public-portable
+          path: generated-artifacts/windows-validation/release
+      - name: "GUI 실행 형식·한글 경로·바로가기 격리 검사"
+        shell: pwsh
+        run: ./scripts/windows-validation/check-windows-launcher.ps1
+      - name: "시험판(Pre-release) 게시 · 업데이트 명세는 첨부하지 않음"
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
+          tag="v$VERSION-test"
+          release=generated-artifacts/windows-validation/release
+          package="K99-V3-Portable-win-x64-v$VERSION-test.zip"
+          mv "$release/K99-V3-Portable-win-x64-v$VERSION.zip" "$release/$package"
+          (cd "$release" && sha256sum K99-V3-Verification.exe "$package" > SHA256SUMS.txt)
+          printf '%s\n' \
+            "# 과천 매장 PC 검증용 시험판 $tag (정식판 아님)" \
+            '' \
+            "$package 을 새 폴더에 모두 풀고 K99-V3-Verification.exe를 실행하세요. 별도 설치기는 없습니다." \
+            '' \
+            '## 실행 전 주의' \
+            '- 업무를 저장하고 기존 V3를 종료하세요(남아 있으면 PC 재시작).' \
+            '- 실행하면 프로그램 고정 폴더의 실행 파일이 이 시험판으로 바뀝니다. 이전 ZIP을 다시 실행해도 낮은 버전으로 돌아가지 않습니다.' \
+            '- 매장 DB·사진·설정 폴더는 지우거나 옮기지 마세요.' \
+            '' \
+            '## 검증 항목' \
+            "- [ ] 전송·복사 구역 '전후 사진 카톡 보내기' (사진 있음 / 없음)" \
+            '- [ ] XP-TT434B 실물 출력, 완료 태그 별도 재발행' \
+            '- [ ] 프린터 전원 10초 리셋 안내, 스풀러 리셋 파일 관리자 권한 실행 (이 PC의 모든 인쇄 대기 작업이 지워짐)' \
+            '- [ ] 검색 카드 굵은 빨간 점멸 (가장자리 비잘림, 클릭한 카드만 해제)' \
+            '' \
+            'v3.2.29 이후의 다른 변경(명품 세탁비, 접수증·견적 카드, 보관 위치 기능 등)도 포함됩니다.' \
+            '실제 매장 장비 검증 전입니다. 전체 자동 테스트 중 일부는 이전부터 실패하는 상태입니다.' \
+            > "$RUNNER_TEMP/notes.md"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "이미 있는 시험판은 덮어쓰지 않습니다."; exit 1
+          fi
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --prerelease --latest=false \
+            --title "[시험판] K99 스마트 접수 V3 · $tag" --notes-file "$RUNNER_TEMP/notes.md"
+          gh release upload "$tag" --repo "$GITHUB_REPOSITORY" \
+            "$release/K99-V3-Verification.exe" "$release/$package" "$release/SHA256SUMS.txt"
+          gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease --latest=false

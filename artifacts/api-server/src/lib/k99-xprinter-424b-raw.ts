@@ -328,7 +328,7 @@ try {
       ($_.PortName -inotmatch '${INTERACTIVE_TAG_PORT}') -and
       ($_.DriverName -inotmatch '${VIRTUAL_TAG_DRIVER}')
     } | Sort-Object Name)
-    if($candidates.Count -eq 0){@{state="not-installed";message="설치된 Xprinter 424B 프린터 큐를 찾지 못했습니다. 기존 434B·TSC·374B 프린터는 보호를 위해 건드리지 않았습니다.";pagesSent=0}|ConvertTo-Json -Compress;exit}
+    if($candidates.Count -eq 0){@{state="not-installed";message="설치된 Xprinter 424B 프린터 큐를 찾지 못했습니다. 기존 TSC·XP-TT434B 프린터는 보호를 위해 건드리지 않았습니다.";pagesSent=0}|ConvertTo-Json -Compress;exit}
     if($candidates.Count -gt 1){@{state="failed";message="424B 프린터 큐가 여러 대 감지되었습니다. 설정에서 424B 큐 이름을 직접 지정해 주세요.";pagesSent=0}|ConvertTo-Json -Compress;exit}
     $target=$candidates[0]
   }

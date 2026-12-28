@@ -9,6 +9,7 @@ import { CustomerOrderDialog } from "@/components/customer-order-dialog";
 import { BackButton, GridToolbar, OrderGrid, OrderGridCard, PAGE_SIZE, Pager, matchOrder, sortOrders, type SortKey } from "@/components/order-grid";
 import { useAppBack, usePageState, useScrollRestore } from "@/hooks/use-k99-nav";
 import { useCardMutation } from "@/hooks/use-card-mutation";
+import { useSearchHighlight } from "@/hooks/use-search-highlight";
 import { STATUS_LABEL } from "@/lib/k99";
 
 type Tab = "active" | "error" | "archive";
@@ -25,6 +26,7 @@ export default function InspectionPage() {
   const { run, isBusy } = useCardMutation();
   const [st, patch] = usePageState<{ tab: Tab; sort: SortKey; search: string; page: number }>("inspection", { tab: "active", sort: "date", search: "", page: 0 });
   const [selected, setSelected] = useState<string | null>(null);
+  const highlight = useSearchHighlight("inspection", st.search);
   const [archiveNow, setArchiveNow] = useState(Date.now);
   const query = useSearch(), focused = useRef("");
   useEffect(() => {
@@ -96,7 +98,7 @@ export default function InspectionPage() {
     <div className="kg-tabs mb-3">{TABS.map(t => <button key={t.id} className="chip inline-flex items-center gap-1.5" data-on={st.tab === t.id} onClick={() => patch({ tab: t.id, page: 0 })} data-testid={`tab-inspection-${t.id}`}><t.I aria-hidden="true" className={`w-4 h-4 shrink-0 ${st.tab === t.id ? "" : t.tone}`} />{t.label} <span className="num">{lists[t.id].length}</span></button>)}</div>
     <GridToolbar idPrefix="inspection" search={st.search} onSearch={v => patch({ search: v })} sort={st.sort} onSort={s => patch({ sort: s, page: 0 })} />
     <OrderGrid orders={sorted} page={Math.min(st.page, pages - 1)} emptyText={st.tab === "active" ? "검수할 세탁물이 없습니다." : st.tab === "error" ? "오류보관함이 비어 있습니다." : "삭제보관함이 비어 있습니다."}
-      render={o => <OrderGridCard order={o} paymentColors emphasize flash={matchOrder(o, st.search)} busy={isBusy(o.id)} onOpen={() => setSelected(o.id)} onDelete={st.tab !== "archive" ? () => del(o) : undefined}
+      render={o => <OrderGridCard order={o} paymentColors emphasize flash={false} highlight={highlight.isHit(o)} onPick={() => highlight.dismiss(o.id)} busy={isBusy(o.id)} onOpen={() => setSelected(o.id)} onDelete={st.tab !== "archive" ? () => del(o) : undefined}
         sub={<>{STATUS_LABEL[o.status]} · 사진 {o.photos.length}</>} actions={actions(o)} />} />
     <Pager idPrefix="inspection" page={Math.min(st.page, pages - 1)} total={sorted.length} onPage={p => { patch({ page: p }); window.scrollTo(0, 0); }} />
     {selected && <CustomerOrderDialog key={selected} orderId={selected} inspection allowPaymentChange onClose={() => { setSelected(null); focused.current = ""; }} />}

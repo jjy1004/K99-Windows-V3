@@ -439,6 +439,20 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/AssignStorageZonesResult" }
+  /orders/storage-location:
+    post:
+      operationId: assignStorageLocation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AssignStorageLocationInput" }
+      responses:
+        "200":
+          description: 보관 구역 일괄 저장
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AssignStorageLocationResult" }
   /orders/{id}:
     patch:
       operationId: updateOrder
@@ -558,6 +572,23 @@ paths:
       responses:
         "200":
           description: 사진 없는 선택 품목 1장의 Windows 무인 출력 결과
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SilentTagResult" }
+  /local/orders/{id}/items/{itemId}/reprint-tag:
+    post:
+      operationId: reprintSilentItemTag
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ItemTagPrintInput" }
+      responses:
+        "200":
+          description: 실물이 나오지 않은 태그 1장을 직원 확인 후 다시 출력한 결과
           content:
             application/json:
               schema: { $ref: "#/components/schemas/SilentTagResult" }
@@ -1601,6 +1632,7 @@ components:
         color: { type: string }
         storageZone: { type: string, enum: [A, B, C, D] }
         storageZoneUpdatedAt: { type: string }
+        storageLocation: { type: string, maxLength: 20 }
     StorageZoneTarget:
       type: object
       required: [receipt, item]
@@ -1616,6 +1648,28 @@ components:
           type: array
           minItems: 1
           maxItems: 200
+          items: { $ref: "#/components/schemas/StorageZoneTarget" }
+    AssignStorageLocationInput:
+      type: object
+      required: [location, items]
+      properties:
+        location: { type: string, maxLength: 20, description: 빈 문자열은 위치 해제 }
+        items:
+          type: array
+          minItems: 1
+          maxItems: 200
+          items: { $ref: "#/components/schemas/StorageZoneTarget" }
+    AssignStorageLocationResult:
+      type: object
+      required: [location, updatedCount, updatedOrders, notFound]
+      properties:
+        location: { type: string }
+        updatedCount: { type: integer }
+        updatedOrders:
+          type: array
+          items: { $ref: "#/components/schemas/Order" }
+        notFound:
+          type: array
           items: { $ref: "#/components/schemas/StorageZoneTarget" }
     AssignStorageZonesResult:
       type: object
@@ -2021,7 +2075,7 @@ components:
         bandUrl: { type: string, maxLength: 1000 }
         kakaoExecutablePath: { type: string, maxLength: 1000, description: "자동 탐색 실패 시 사용할 매장 PC KakaoTalk.exe의 로컬 절대 경로" }
         videos: { $ref: "#/components/schemas/VideoSettings" }
-        labelPrinter: { type: string, enum: [TSC, Xprinter XP-TT374B, Xprinter XP-424B] }
+        labelPrinter: { type: string, enum: [TSC, Xprinter XP-TT374B, Xprinter XP-424B], description: "Xprinter XP-TT374B 저장값은 화면에 XP-TT434B 로 표기" }
         xprinter424bTransport: { type: string, enum: [windows-spooler, raw-tspl], description: "Xprinter XP-424B 전용 전송 방식(기본 windows-spooler, 수동 테스트 성공 후 저장 시에만 raw-tspl 고정)" }
         xprinter424bAutoFallback: { type: boolean, description: "Xprinter XP-424B 자동 전환 여부(기본 false=OFF)" }
         xprinter424bDpi: { type: integer, enum: [203, 300], description: "Xprinter XP-424B 전용 DPI(434B 300 DPI와 분리)" }

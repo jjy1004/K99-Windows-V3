@@ -150,7 +150,7 @@ function Intake({ ws, unavailable = false }: { ws: Workspace; unavailable?: bool
   const [pickerOpen, setPickerOpen] = useState(false);
   const [customerLookupOpen, setCustomerLookupOpen] = useState(false);
   const [sendOpen, setSendOpen] = useState(false);
-  const [pickupText, setPickupText] = useState<string | null>(null);
+  const [pickupOpenedAt, setPickupOpenedAt] = useState<string | null>(null);
   const [balanceOpen, setBalanceOpen] = useState(false);
   const [viewOrder, setViewOrder] = useState<Order | null>(null);
   const [setupOpen, setSetupOpen] = useState(false);
@@ -425,7 +425,7 @@ function Intake({ ws, unavailable = false }: { ws: Workspace; unavailable?: bool
     setMode("general"); setItems([]); setPay("card"); setDelivery(false); setNote(""); setCommonNoteState({ dirty: false, saving: false }); setEditingId(null); setSelItem(null);
     setVoucherAmt(""); setShoe({ id: "", qty: "1" }); setFree({ name: "", price: "", qty: "1", cls: "general" });
     setViewOrder(null); setSetupOpen(false); setStudio(null); setDisplayVideo(null);
-    setNewOpen(false); setReceiptPreview(null); setPickerOpen(false); setSendOpen(false); setPickupText(null); setBalanceOpen(false);
+    setNewOpen(false); setReceiptPreview(null); setPickerOpen(false); setSendOpen(false); setPickupOpenedAt(null); setBalanceOpen(false);
     setResetVersion(v => v + 1);
     composing.current = false;
     requestIdRef.current = null;
@@ -1302,7 +1302,7 @@ function Intake({ ws, unavailable = false }: { ws: Workspace; unavailable?: bool
               <div className="grid grid-cols-3 gap-1.5 mt-1.5 [&>button]:!h-10 [&>button]:!min-h-10 [&>button]:!whitespace-normal [&>button]:!px-1.5 [&>button]:!py-1 [&>button]:!text-[12px] [&>button]:!leading-tight [&>button>svg]:shrink-0" data-testid="intake-priority-actions">
                 <button type="button" className="ki-tool ki-tool-brass" onClick={() => { if (guard()) setSendOpen(true); }} data-testid="button-send-receipt"><Send aria-hidden="true" className="w-3.5 h-3.5" />접수증 보내기</button>
                 <Act icon={Ticket} label="정액권" on={pay === "voucher"} onClick={() => setPay("voucher")} testid="button-pay-voucher" />
-                <button type="button" className="ki-tool" disabled={!customer} onClick={() => { pickupDrafts.set("pickupEstimate", pickupTemplate.text, pickupTemplate.text); setPickupText(pickupTemplate.text); }} data-testid="button-send-pickup"><MessageSquareText className="w-3.5 h-3.5" />수거 세탁비 견적 안내</button>
+                <button type="button" className="ki-tool" disabled={!customer} onClick={() => { pickupDrafts.set("pickupEstimate", pickupTemplate.text, pickupTemplate.text); setPickupOpenedAt(new Date().toISOString()); }} data-testid="button-send-pickup"><MessageSquareText className="w-3.5 h-3.5" />수거 세탁비 견적 안내</button>
               </div>
               {pay === "voucher" && customer && quoteComplete && (
                 <p className={`text-[12px] mt-1.5 ${voucherAvailable < total ? "text-destructive" : "text-muted-foreground"}`} data-testid="text-voucher-draft-payment">
@@ -1363,21 +1363,15 @@ function Intake({ ws, unavailable = false }: { ws: Workspace; unavailable?: bool
         </div>
       </fieldset>
 
-      <Dialog open={pickupText !== null} onOpenChange={v => { if (!v) setPickupText(null); }}>
-        <DialogContent className="max-w-lg bg-card">
-          <DialogTitle>{pickupTemplate.label}</DialogTitle>
-          <DialogDescription>견적 문구 작성·복사 전용입니다. 문자·카카오 자동 발송은 연결되지 않았습니다.</DialogDescription>
-          <textarea aria-label="방문 수거 견적 문구" className="field text-[13px]" rows={9} value={pickupBody} onChange={e => pickupDrafts.set("pickupEstimate", pickupTemplate.text, e.target.value)} data-testid="input-pickup-quote" />
-          {!quoteComplete && <p role="alert" className="text-sm font-bold text-destructive">품목 금액을 입력한 뒤 견적을 복사해 주세요. 미입력 금액을 0원으로 안내하지 않습니다.</p>}
-          {pickupPricingWarnings.length > 0 && <p role="alert" className="text-sm font-bold text-destructive">{pickupPricingWarnings.join(" ")} 저장 원문은 보존했습니다. 이 초안의 할인 조건·금액을 수정하면 복사할 수 있습니다.</p>}
-          {hasMessagePlaceholders(pickupBody) && <p role="alert" className="text-xs text-destructive">남은 변수·입력란을 실제 내용으로 바꾼 뒤 복사하세요.</p>}
-          <button type="button" className="ki-tool" disabled={!quoteComplete || pickupPricingWarnings.length > 0 || hasMessagePlaceholders(pickupBody) || !pickupBody.trim()} onClick={async () => {
-            if (!quoteComplete || pickupPricingWarnings.length > 0 || hasMessagePlaceholders(pickupBody) || !pickupBody.trim()) return;
-            try { await navigator.clipboard.writeText(pickupBody); toast({ title: "견적 문구를 복사했습니다", description: "문자·카카오 앱에 붙여넣어 직접 보내세요. 자동 발송되지 않았습니다." }); }
-            catch { toast({ variant: "destructive", title: "복사하지 못했습니다", description: "문구를 직접 선택해 복사하세요." }); }
-          }} data-testid="button-copy-pickup-quote">견적 문구 복사</button>
-        </DialogContent>
-      </Dialog>
+      {pickupOpenedAt && customer && <ReceiptDialog
+        order={{ number: "방문 수거 견적", customerName: customer.name, customerPhone: customer.phone, items: quoteItems.map((item, n) => ({ id: `estimate-${n}`, material: "", color: "", note: "", ...item })) as ReceiptData["items"], ...pricing, paymentMethod: pay, status: "draft", createdAt: pickupOpenedAt, note }}
+        settings={ws.settings} onClose={() => setPickupOpenedAt(null)}
+        estimate={{
+          heading: pickupTemplate.label, text: pickupBody, pricingWarnings: pickupPricingWarnings,
+          onTextChange: value => pickupDrafts.set("pickupEstimate", pickupTemplate.text, value),
+          blocked: !quoteItems.length ? "품목을 담은 뒤 견적을 안내해 주세요."
+            : !quoteComplete ? "품목 금액을 입력한 뒤 견적을 안내해 주세요. 미입력 금액을 0원으로 안내하지 않습니다." : undefined,
+        }} />}
       <Dialog open={sendOpen} onOpenChange={setSendOpen}>
         <DialogContent className="max-w-md bg-card">
           <DialogTitle className="text-[16px]">접수증 보내기</DialogTitle>

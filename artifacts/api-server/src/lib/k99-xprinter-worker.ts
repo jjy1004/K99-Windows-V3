@@ -9,7 +9,7 @@ import {
 
 const XPRINTER_RE = new RegExp(XPRINTER_TAG_PRINTER, "i");
 
-/** Xprinter(XP-TT374B / XP-TT434B 등) 선택 여부. TSC나 빈 설정은 항상 false를 반환한다. */
+/** Xprinter(XP-434B / XP-TT374B 등) 선택 여부. TSC나 빈 설정은 항상 false를 반환한다. */
 export function isXprinterPrinter(labelPrinter: string | undefined): boolean {
   return typeof labelPrinter === "string" && XPRINTER_RE.test(labelPrinter.trim());
 }

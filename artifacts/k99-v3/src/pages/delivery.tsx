@@ -12,6 +12,7 @@ import { BackButton, GridToolbar, OrderGrid, OrderGridCard, PAGE_SIZE, Pager, ma
 import { photoSrc } from "@/components/photo-manager";
 import { useAppBack, usePageState, useScrollRestore } from "@/hooks/use-k99-nav";
 import { useCardMutation } from "@/hooks/use-card-mutation";
+import { useSearchHighlight } from "@/hooks/use-search-highlight";
 import { useToast } from "@/hooks/use-toast";
 import { openCustomerComparison } from "@/lib/customer-display";
 import { errMsg } from "@/lib/k99";
@@ -26,6 +27,7 @@ export default function DeliveryPage() {
   const [folderBusy, setFolderBusy] = useState<string | null>(null);
   const [st, patch] = usePageState<St>("delivery", { view: "recent", sort: "date", search: "", page: 0, bucket: null, bpage: 0 });
   const [selected, setSelected] = useState<string | null>(null);
+  const highlight = useSearchHighlight("delivery", st.search);
   const [message, setMessage] = useState<Order | null>(null);
   const [now, setNow] = useState(Date.now());
   const searched = useRef(JSON.stringify([st.search, st.sort, st.view, st.bucket]));
@@ -138,7 +140,7 @@ export default function DeliveryPage() {
   const card = (o: Order) => {
     const b = isBusy(o.id), archived = !!o.archivedAt;
     const comparisonCount = o.photos.filter(p => Boolean(p.comparisonDraft) && !p.quarantinedAt).length;
-    return <OrderGridCard order={o} paymentColors emphasize subFullWidth flash={matchOrder(o, st.search)} busy={b} onOpen={() => setSelected(o.id)} onDelete={archived ? undefined : () => del(o)}
+    return <OrderGridCard order={o} paymentColors emphasize subFullWidth flash={false} highlight={highlight.isHit(o)} onPick={() => highlight.dismiss(o.id)} busy={b} onOpen={() => setSelected(o.id)} onDelete={archived ? undefined : () => del(o)}
       sub={<span className="flex min-w-0 items-center justify-between gap-1 whitespace-nowrap overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         <span className="truncate" title={o.status === "delivered" ? "출고 완료" : `보관 ${age(o)}일 · ${o.readyAt ? "완성일" : "접수일"} 기준`}>{o.status === "delivered" ? "출고 완료" : <>보관 <span className="num">{age(o)}</span>일 · {o.readyAt ? "완성일" : "접수일"} 기준</>}</span>
         <strong className="num shrink-0" title="총 세탁비" aria-label={`총 세탁비 ${o.total.toLocaleString("ko-KR")}원`} data-testid={`card-total-${o.id}`}>총 {o.total.toLocaleString("ko-KR")}원</strong>

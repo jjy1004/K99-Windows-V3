@@ -7,6 +7,8 @@ import { silentTagPages } from "@/lib/silent-tag-image";
 import { singleItemTagHtml, tagItemStamp } from "@/lib/single-item-tag";
 import { Check } from "lucide-react";
 import { TAG_COLORS, TAG_MATERIALS, tagItemOptions, validTagOptions, tagItemCardColors } from "@/lib/single-item-tag-options";
+import { TagRecoveryButton } from "@/components/tag-recovery";
+import { POWER_RESET, SLOW_PRINT_MS } from "@/lib/tag-recovery";
 import "./single-item-tag-dialog.css";
 
 const printable = (order: Order) => !order.archivedAt && !order.inspectionErrorAt && ["draft", "received", "washing"].includes(order.status);
@@ -62,6 +64,9 @@ export function SingleItemTagDialog({ initial, onUpdated, onComplete, onClose }:
     if (lock.current || locked || !item || selectedUnit?.state !== "available") return;
     if (!validSelection) { setError("표시된 색상·소재 중에서 선택하거나 선택을 해제해 주세요."); return; }
     lock.current = true; setBusy(true); setError(""); setNotice("");
+    const slow = window.setTimeout(() => setError(`${POWER_RESET} 출력 응답이 늦어지고 있습니다.`), SLOW_PRINT_MS);
+    // 발행 단계의 실패만 전원 리셋을 먼저 안내한다.
+    let sending = false;
     try {
       const { workspace, current } = await currentOrder();
       const source = current.items.find(candidate => candidate.id === selected);
@@ -73,8 +78,12 @@ export function SingleItemTagDialog({ initial, onUpdated, onComplete, onClose }:
       adopt(saved);
       const pages = await silentTagPages(singleItemTagHtml(saved, selected, workspace.settings), { labelPrinter: workspace.settings.labelPrinter });
       if (pages.length !== 1) throw new Error("세로 태그 한 장을 준비하지 못했습니다. 출력하지 않았습니다.");
+      sending = true;
       const printed = await print.mutateAsync({ id: saved.id, itemId: selected, data: { silent: true, pages, itemStamp: tagItemStamp(saved.items.find(i => i.id === selected)!), unitIndex } });
       if (!["submitted", "already-submitted"].includes(printed.state)) throw new Error(printed.message);
+      sending = false;
+      window.clearTimeout(slow);
+      setError("");
       setTouched({ material: false, color: false });
       // 인쇄 성공 확인 후 서버의 전체 발행 상태를 검증하고, 전량 발행이 끝났으면 기존 보안 가드(completeCaptureIntake)를 거쳐 자동 접수 완료·세탁 검수 이관
       const status = await getCaptureCompletion(saved.id);
@@ -104,8 +113,8 @@ export function SingleItemTagDialog({ initial, onUpdated, onComplete, onClose }:
         }
       }
       setNotice(`${unitIndex}번 태그를 발행했습니다. 남은 수량 발행을 마치면 자동으로 접수 완료·세탁 검수로 이관됩니다.`);
-    } catch (e) { setError(errMsg(e)); }
-    finally { void completion.refetch(); lock.current = false; setBusy(false); }
+    } catch (e) { setError(sending ? `${POWER_RESET} ${errMsg(e)}` : errMsg(e)); }
+    finally { window.clearTimeout(slow); void completion.refetch(); lock.current = false; setBusy(false); }
   };
   const retryTransfer = async () => {
     if (lock.current || locked || !complete) return;
@@ -177,6 +186,7 @@ export function SingleItemTagDialog({ initial, onUpdated, onComplete, onClose }:
         </div>
       </div>
       <button type="button" className="flex min-h-16 w-full items-center justify-center gap-3 rounded-xl bg-emerald-700 p-4 text-2xl font-black text-white disabled:opacity-40" disabled={locked || !complete} onClick={() => void retryTransfer()} data-testid="button-retry-tag-transfer"><Check className="h-8 w-8" />접수 완료</button>
+      <TagRecoveryButton orderId={order.id} />
       {!loaded && <button type="button" className="chip" onClick={loadConfirmations}>발행 확인 기록 다시 읽기</button>}
       {error && <p role="alert" className="text-destructive" data-testid="text-single-tag-error">{error}</p>}
       {notice && <p role="status">{notice}</p>}

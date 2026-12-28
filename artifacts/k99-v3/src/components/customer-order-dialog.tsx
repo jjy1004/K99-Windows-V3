@@ -11,10 +11,12 @@ import { InspectionMessageComposer } from "@/components/inspection-message-compo
 import { DeliveryMessageComposer } from "@/components/delivery-message-composer";
 import { Camera, CheckCircle2, FolderOpen, Save } from "lucide-react";
 import { ComparisonDialog } from "@/components/comparison-dialog";
+import { BeforeAfterShare } from "@/components/before-after-share";
 import { ManualTagNumbers, manualTagHeaderLabel } from "@/components/manual-tag-numbers";
 import { OrderPaymentEditor } from "@/components/order-payment-editor";
 import { useQrScanner } from "@/components/qr-scanner-provider";
-import { ZONE_STYLE } from "@/lib/qr-scanner";
+import { ItemLocationField, LocationControls, useLocationEditor } from "@/components/storage-location";
+import { StorageLocationBadge } from "@/components/storage-location-badge";
 
 export function CustomerCaution({ note, testId = "customer-card-caution" }: { note: string; testId?: string }) {
   return <div className="rounded-md border border-[hsl(var(--brass))] bg-accent p-3 text-[hsl(30_60%_24%)]" data-testid={testId}>
@@ -44,6 +46,7 @@ export function CustomerOrderDialog({ orderId, onClose, inspection = false, allo
   const scanCheck = getOrderScanCheck(orderId);
   const totalPieces = order ? order.items.reduce((sum, i) => sum + i.quantity, 0) : 0;
   const remainingPieces = scanCheck ? Math.max(0, totalPieces - scanCheck.totalScanned) : totalPieces;
+  const location = useLocationEditor(order, !comparison && !setup && !studio);
   const workflowMessage = inspection || order?.status === "ready" || order?.status === "delivered";
 
   const resolvedItemPrices = useMemo(() => {
@@ -123,9 +126,11 @@ export function CustomerOrderDialog({ orderId, onClose, inspection = false, allo
   };
   if (comparison && order) return <ComparisonDialog order={order} onClose={() => setComparison(false)} />;
   return <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
-    <DialogContent className="w-[96vw] max-w-[1080px] max-h-[90dvh] gap-3 overflow-y-auto bg-card p-4 sm:p-5">
-      <div className="flex items-center gap-3"><DialogTitle className="text-[17px]">고객 카드 · {order?.customerName ?? "불러오는 중"}</DialogTitle></div>
+    {/* 열자마자 입력칸에 커서가 놓이면 스캔한 위치 바코드가 접수 전체에 저장될 수 있어 자동 커서를 막는다. */}
+    <DialogContent className="w-[96vw] max-w-[1080px] max-h-[90dvh] gap-3 overflow-y-auto bg-card p-4 sm:p-5" onOpenAutoFocus={event => { event.preventDefault(); (event.currentTarget as HTMLElement | null)?.focus(); }}>
+      <div className="flex items-center gap-3"><DialogTitle className="text-[17px]">고객 카드 · {order?.customerName ?? "불러오는 중"}</DialogTitle>{order && <StorageLocationBadge order={order} className="text-[16px]" />}</div>
       <DialogDescription className="text-[12px]">왼쪽 특이사항은 접수 당시 문구가 아닌 고객 정보의 최신 기록입니다.</DialogDescription>
+      {order && customer && <LocationControls key={order.id} editor={location} />}
       {q.isError ? <div role="alert" className="text-[13px]">고객 정보를 불러오지 못했습니다. <button className="chip" onClick={() => q.refetch()}>다시 시도</button></div>
         : !order || !customer ? <p className="text-[13px]">{q.isFetching ? "고객 정보를 불러오고 있습니다." : "해당 고객 또는 접수 정보를 찾을 수 없습니다."}</p>
           : <div className="grid items-start gap-4 md:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]" data-testid="customer-order-card">
@@ -135,7 +140,8 @@ export function CustomerOrderDialog({ orderId, onClose, inspection = false, allo
               {customer.address && <p className="text-[12px] break-words text-muted-foreground">{customer.address}</p>}
               <CustomerCaution note={customer.note} />
               {inspection && <InspectionMessageComposer key={order.id} orderId={order.id} name={order.customerName} recipient={order.customerPhone} number={order.number} amount={order.total} />}
-              {!inspection && (order.status === "ready" || order.status === "delivered") && <DeliveryMessageComposer key={order.id} orderId={order.id} name={order.customerName} recipient={order.customerPhone} number={order.number} amount={order.total} createdAt={order.createdAt} />}
+              {!inspection && (order.status === "ready" || order.status === "delivered") && <DeliveryMessageComposer key={order.id} orderId={order.id} name={order.customerName} recipient={order.customerPhone} number={order.number} amount={order.total} createdAt={order.createdAt}
+                photoShare={order.status === "ready" ? (text, textBlocked) => <BeforeAfterShare order={order} text={text} textBlocked={textBlocked} onCapture={() => setComparison(true)} /> : undefined} />}
             </aside>
             <section className="min-w-0 space-y-3">
               <div><p className="text-[12px] text-muted-foreground">접수번호 · {STATUS_LABEL[order.status]}</p><p className="num text-[14px] font-semibold">{manualTagHeaderLabel(order) ?? order.number}</p></div>
@@ -160,7 +166,6 @@ export function CustomerOrderDialog({ orderId, onClose, inspection = false, allo
               )}
               <table className="kg-price w-full" data-testid="table-item-prices"><thead><tr className="text-muted-foreground border-b"><th className="text-left font-medium">품목</th><th className="text-right font-medium">단가(원)</th><th className="text-right font-medium">수량</th><th className="text-right font-medium">소계</th></tr></thead>
                 <tbody className="divide-y">{order.items.map(item => {
-                  const zoneStyle = item.storageZone ? ZONE_STYLE[item.storageZone] : null;
                   const scannedForItem = scanCheck?.byItem[item.id] ?? 0;
                   const currentPrice = resolvedItemPrices[item.id] ?? item.price;
                   const isFocused = focusedPriceId === item.id;
@@ -172,9 +177,9 @@ export function CustomerOrderDialog({ orderId, onClose, inspection = false, allo
                   <td className="break-words">
                     <span className="inline-flex flex-wrap items-center gap-1.5">
                       <span>{item.name}</span>
-                      {zoneStyle && <span data-testid={`badge-zone-${item.id}`} className={`inline-flex items-center rounded border px-1.5 py-0.5 text-[11px] font-extrabold ${zoneStyle.badge}`}>{zoneStyle.label}</span>}
                       {scannedForItem > 0 && <span className="inline-flex items-center rounded bg-emerald-700 px-1.5 py-0.5 text-[11px] font-bold text-white">확인 {scannedForItem}/{item.quantity}</span>}
                     </span>
+                    <ItemLocationField key={`${order.id}-${item.id}`} editor={location} item={item} />
                     <ManualTagNumbers order={order} item={item} />{item.note && <span className="block text-[11.5px] text-muted-foreground">{item.note}</span>}
                   </td>
                   <td className="text-right num">
@@ -209,7 +214,7 @@ export function CustomerOrderDialog({ orderId, onClose, inspection = false, allo
                     ) : won(item.price)}
                   </td>
                   <td className="text-right num">{item.quantity}</td>
-                  <td className="text-right num font-semibold" data-testid={`text-item-subtotal-${item.id}`}>{won(currentPrice * item.quantity)}</td>
+                  <td className="whitespace-nowrap text-right num font-semibold" data-testid={`text-item-subtotal-${item.id}`}>{won(currentPrice * item.quantity)}</td>
                 </tr>; })}</tbody></table>
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-slate-200 bg-slate-50/80 px-2.5 py-2" data-testid="box-item-price-actions">
                 <div className="flex flex-wrap items-center gap-1.5">

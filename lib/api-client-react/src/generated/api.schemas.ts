@@ -587,6 +587,8 @@ export interface LaundryItem {
   color: string;
   storageZone?: LaundryItemStorageZone;
   storageZoneUpdatedAt?: string;
+  /** @maxLength 20 */
+  storageLocation?: string;
 }
 
 export type OrderStatus = typeof OrderStatus[keyof typeof OrderStatus];
@@ -1339,6 +1341,26 @@ export interface AssignStorageZonesInput {
   items: StorageZoneTarget[];
 }
 
+export interface AssignStorageLocationInput {
+  /**
+     * 빈 문자열은 위치 해제
+     * @maxLength 20
+     */
+  location: string;
+  /**
+     * @minItems 1
+     * @maxItems 200
+     */
+  items: StorageZoneTarget[];
+}
+
+export interface AssignStorageLocationResult {
+  location: string;
+  updatedCount: number;
+  updatedOrders: Order[];
+  notFound: StorageZoneTarget[];
+}
+
 export type AssignStorageZonesResultZone = typeof AssignStorageZonesResultZone[keyof typeof AssignStorageZonesResultZone];
 
 
@@ -1935,6 +1957,9 @@ export const StoreSettingsFootswitchKey = {
   Space: 'Space',
 } as const;
 
+/**
+ * Xprinter XP-TT374B 저장값은 화면에 XP-TT434B 로 표기
+ */
 export type StoreSettingsLabelPrinter = typeof StoreSettingsLabelPrinter[keyof typeof StoreSettingsLabelPrinter];
 
 
@@ -2117,6 +2142,7 @@ export interface StoreSettings {
      */
   kakaoExecutablePath?: string;
   videos?: VideoSettings;
+  /** Xprinter XP-TT374B 저장값은 화면에 XP-TT434B 로 표기 */
   labelPrinter?: StoreSettingsLabelPrinter;
   /** Xprinter XP-424B 전용 전송 방식(기본 windows-spooler, 수동 테스트 성공 후 저장 시에만 raw-tspl 고정) */
   xprinter424bTransport?: StoreSettingsXprinter424bTransport;

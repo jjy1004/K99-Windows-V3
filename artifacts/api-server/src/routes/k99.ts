@@ -16,14 +16,14 @@ import {
   GetPhotoLibraryResponse, SavePhotoAnnotationsBody, SavePhotoAnnotationsResponse,
   QuarantinePhotoBody, QuarantinePhotoResponse, GetBackupStatusResponse, CreateBackupResponse, VerifyBackupResponse,
   PrepareLocalMessageBody, PrepareLocalMessageResponse, OpenLocalKakaoResponse, OpenOrderPhotoFolderResponse,
-  PrintSilentAutoTagBody, PrintSilentAutoTagResponse, PrintSilentItemTagBody, PrintSilentItemTagResponse,
+  PrintSilentAutoTagBody, PrintSilentAutoTagResponse, PrintSilentItemTagBody, PrintSilentItemTagResponse, ReprintSilentItemTagBody, ReprintSilentItemTagResponse,
   TestXprinter424bRawPrintBody, TestXprinter424bRawPrintResponse,
   GetCaptureCompletionResponse, CompleteCaptureIntakeBody, CompleteCaptureIntakeResponse,
   ExportLocalContactsVcfResponse,
   OpenLocalContactsVcfFolderBody, OpenLocalContactsVcfFolderResponse,
-  AssignStorageZonesBody, AssignStorageZonesResponse,
+  AssignStorageZonesBody, AssignStorageZonesResponse, AssignStorageLocationBody, AssignStorageLocationResponse,
 } from "@workspace/api-zod";
-import { workspace, createCustomer, updateCustomer, createOrder, updateOrder, assignStorageZones, restoreDelivery, adjustVoucher, saveSettings, voucherCertificate } from "../lib/k99-store";
+import { workspace, createCustomer, updateCustomer, createOrder, updateOrder, assignStorageZones, assignStorageLocation, restoreDelivery, adjustVoucher, saveSettings, voucherCertificate } from "../lib/k99-store";
 import { saveCapture, getPhoto } from "../lib/k99-photos";
 import { inspectDatabase } from "../lib/k99-compatibility";
 import { createMobileSession, authorizeMobileSession, mobilePage } from "../lib/k99-mobile";
@@ -42,6 +42,7 @@ import { backupStatus, createBackup, verifyBackup } from "../lib/k99-backups";
 import { assertDesktopCaller, prepareMessage, openKakao, openPhotoFolder, discoverKakaoPath } from "../lib/k99-desktop";
 import { printAutoTagSilently } from "../lib/k99-tag-silent";
 import { printItemTagSilently } from "../lib/k99-item-tag-silent";
+import { reprintItemTag } from "../lib/k99-tag-reissue";
 import { test424bRawPrint } from "../lib/k99-xprinter-424b-raw";
 import { ensureWindowsKoreanIme } from "../lib/k99-ime";
 import { getCaptureCompletion, completeCaptureIntake } from "../lib/k99-capture-completion";
@@ -56,6 +57,11 @@ router.post("/orders/storage-zones", (req, res) => {
   const body = AssignStorageZonesBody.safeParse(req.body);
   if (!body.success) throw fail("보관 구역(A·B·C·D)과 스캔된 의류 목록을 확인해 주세요.");
   res.json(AssignStorageZonesResponse.parse(assignStorageZones(body.data.zone, body.data.items)));
+});
+router.post("/orders/storage-location", (req, res) => {
+  const body = AssignStorageLocationBody.safeParse(req.body);
+  if (!body.success) throw fail("보관 위치(20자 이내)와 의류 목록을 확인해 주세요.");
+  res.json(AssignStorageLocationResponse.parse(assignStorageLocation(body.data.location, body.data.items)));
 });
 router.post("/orders/:id/manual-tags", (req, res) => {
   res.json(PrepareManualTagsResponse.parse(prepareManualTags(idParam(req.params.id))));
@@ -110,6 +116,11 @@ router.post("/local/orders/:id/items/:itemId/print-tag", async (req, res): Promi
   const body = PrintSilentItemTagBody.safeParse(req.body);
   if (!body.success) throw fail("선택 품목 1장의 태그 이미지와 무인 출력 요청을 확인해 주세요.");
   res.json(PrintSilentItemTagResponse.parse(await printItemTagSilently(idParam(req.params.id), idParam(req.params.itemId), body.data)));
+});
+router.post("/local/orders/:id/items/:itemId/reprint-tag", async (req, res): Promise<void> => {
+  const body = ReprintSilentItemTagBody.safeParse(req.body);
+  if (!body.success) throw fail("다시 출력할 태그 1장의 요청을 확인해 주세요.");
+  res.json(ReprintSilentItemTagResponse.parse(await reprintItemTag(idParam(req.params.id), idParam(req.params.itemId), body.data)));
 });
 router.post("/local/printers/424b/test-raw", async (req, res): Promise<void> => {
   const body = TestXprinter424bRawPrintBody.safeParse(req.body ?? {});

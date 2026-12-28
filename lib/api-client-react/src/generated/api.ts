@@ -34,6 +34,8 @@ import type {
   AccessRpcResult,
   AccessState,
   AnnotationInput,
+  AssignStorageLocationInput,
+  AssignStorageLocationResult,
   AssignStorageZonesInput,
   AssignStorageZonesResult,
   AutoTag,
@@ -3095,6 +3097,88 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       return useMutation(getAssignStorageZonesMutationOptions(options), queryClient);
     }
 
+export const getAssignStorageLocationUrl = () => {
+
+
+
+
+  return `/api/orders/storage-location`
+}
+
+export const assignStorageLocation = async (assignStorageLocationInput: AssignStorageLocationInput, options?: Parameters<typeof customFetch>[1]): Promise<AssignStorageLocationResult> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<AssignStorageLocationResult>(getAssignStorageLocationUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(assignStorageLocationInput)
+  }
+);}
+
+
+
+
+
+export const getAssignStorageLocationMutationKey = () => ['assignStorageLocation'] as const;
+
+export const getAssignStorageLocationMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof assignStorageLocation>>, TError,AssignStorageLocationMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof assignStorageLocation>>, TError,AssignStorageLocationMutationVariables, TContext> => {
+
+const mutationKey = getAssignStorageLocationMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof assignStorageLocation>>, AssignStorageLocationMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  assignStorageLocation(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AssignStorageLocationMutationResult = NonNullable<Awaited<ReturnType<typeof assignStorageLocation>>>
+    export type AssignStorageLocationMutationBody = BodyType<AssignStorageLocationInput>
+    export type AssignStorageLocationMutationError = ErrorType<unknown>
+    export type AssignStorageLocationMutationVariables = {data: BodyType<AssignStorageLocationInput>}
+
+    export const useAssignStorageLocation = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof assignStorageLocation>>, TError,AssignStorageLocationMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof assignStorageLocation>>,
+        TError,
+        AssignStorageLocationMutationVariables,
+        TContext
+      > => {
+      return useMutation(getAssignStorageLocationMutationOptions(options), queryClient);
+    }
+
 export const getUpdateOrderUrl = (id: string,) => {
 
 
@@ -3783,6 +3867,91 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getPrintSilentItemTagMutationOptions(options), queryClient);
+    }
+
+export const getReprintSilentItemTagUrl = (id: string,
+    itemId: string,) => {
+
+
+
+
+  return `/api/local/orders/${id}/items/${itemId}/reprint-tag`
+}
+
+export const reprintSilentItemTag = async (id: string,
+    itemId: string,
+    itemTagPrintInput: ItemTagPrintInput, options?: Parameters<typeof customFetch>[1]): Promise<SilentTagResult> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<SilentTagResult>(getReprintSilentItemTagUrl(id,itemId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(itemTagPrintInput)
+  }
+);}
+
+
+
+
+
+export const getReprintSilentItemTagMutationKey = () => ['reprintSilentItemTag'] as const;
+
+export const getReprintSilentItemTagMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reprintSilentItemTag>>, TError,ReprintSilentItemTagMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof reprintSilentItemTag>>, TError,ReprintSilentItemTagMutationVariables, TContext> => {
+
+const mutationKey = getReprintSilentItemTagMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof reprintSilentItemTag>>, ReprintSilentItemTagMutationVariables> = (props) => {
+          const {id,itemId,data} = props ?? {};
+
+          return  reprintSilentItemTag(id,itemId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ReprintSilentItemTagMutationResult = NonNullable<Awaited<ReturnType<typeof reprintSilentItemTag>>>
+    export type ReprintSilentItemTagMutationBody = BodyType<ItemTagPrintInput>
+    export type ReprintSilentItemTagMutationError = ErrorType<unknown>
+    export type ReprintSilentItemTagMutationVariables = {id: string;itemId: string;data: BodyType<ItemTagPrintInput>}
+
+    export const useReprintSilentItemTag = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reprintSilentItemTag>>, TError,ReprintSilentItemTagMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof reprintSilentItemTag>>,
+        TError,
+        ReprintSilentItemTagMutationVariables,
+        TContext
+      > => {
+      return useMutation(getReprintSilentItemTagMutationOptions(options), queryClient);
     }
 
 export const getTestXprinter424bRawPrintUrl = () => {

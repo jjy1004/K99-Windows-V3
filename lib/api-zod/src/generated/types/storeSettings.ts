@@ -66,6 +66,7 @@ export interface StoreSettings {
      */
   kakaoExecutablePath?: string;
   videos?: VideoSettings;
+  /** Xprinter XP-TT374B 저장값은 화면에 XP-TT434B 로 표기 */
   labelPrinter?: StoreSettingsLabelPrinter;
   /** Xprinter XP-424B 전용 전송 방식(기본 windows-spooler, 수동 테스트 성공 후 저장 시에만 raw-tspl 고정) */
   xprinter424bTransport?: StoreSettingsXprinter424bTransport;

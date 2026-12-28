@@ -2,7 +2,8 @@ export type StorageZone = "A" | "B" | "C" | "D";
 
 export type QrScanEvent =
   | { kind: "garment"; receipt: string; item: string; raw: string }
-  | { kind: "zone"; zone: StorageZone; raw: string };
+  | { kind: "zone"; zone: StorageZone; raw: string }
+  | { kind: "location"; location: string; raw: string };
 
 const CODE_TO_ASCII: Record<string, [string, string]> = {
   Digit0: ["0", ")"], Digit1: ["1", "!"], Digit2: ["2", "@"], Digit3: ["3", "#"], Digit4: ["4", "$"],
@@ -73,6 +74,12 @@ export function isZoneCode(value: string): value is StorageZone {
   return value === "A" || value === "B" || value === "C" || value === "D";
 }
 
+/** 위치 바코드 값. 20자를 넘으면 위치로 보지 않는다. */
+function locationEvent(value: string, raw: string): QrScanEvent | null {
+  const location = value.trim().toUpperCase();
+  return location && location.length <= 20 ? { kind: "location", location, raw } : null;
+}
+
 function parseNormalizedPayload(trimmed: string, raw: string, options?: { allowBareZone?: boolean }): QrScanEvent | null {
   if (!trimmed) return null;
 
@@ -97,6 +104,7 @@ function parseNormalizedPayload(trimmed: string, raw: string, options?: { allowB
           const z = record.zone.trim().toUpperCase();
           if (isZoneCode(z)) return { kind: "zone", zone: z, raw };
         }
+        if (typeof record.location === "string") return locationEvent(record.location, raw);
       }
     } catch {
       return null;
@@ -113,6 +121,9 @@ function parseNormalizedPayload(trimmed: string, raw: string, options?: { allowB
   if (koreanZone && isZoneCode(koreanZone[1]!)) {
     return { kind: "zone", zone: koreanZone[1]!, raw };
   }
+  const located = upper.match(/^(?:K99[-_:]?)?LOC[-_:](.+)$/);
+  if (located) return locationEvent(located[1]!, raw);
+  if (options?.allowBareZone && /^[A-Z]-\d{1,3}$/.test(upper)) return locationEvent(upper, raw);
   if (options?.allowBareZone && isZoneCode(upper)) {
     return { kind: "zone", zone: upper, raw };
   }
