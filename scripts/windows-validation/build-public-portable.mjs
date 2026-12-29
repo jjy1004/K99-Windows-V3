@@ -13,7 +13,7 @@ import { buildNativeShortcut } from "./build-native-shortcut.mjs";
 const root = process.cwd(), runtimeVersion = "24.22.3";
 assert.equal(process.versions.node, runtimeVersion);
 const workingVerification = process.argv.includes("--uncommitted-verification");
-const version = (process.env.K99_RELEASE_VERSION || (workingVerification ? "3.2.2" : "3.2.31")).replace(/^v/, "");
+const version = (process.env.K99_RELEASE_VERSION || (workingVerification ? "3.2.2" : "3.2.32")).replace(/^v/, "");
 assert.match(version, /^\d+\.\d+\.\d+$/);
 const sha = b => createHash("sha256").update(b).digest("hex");
 const require = createRequire(path.resolve("artifacts/api-server/package.json"));
@@ -120,6 +120,13 @@ const binary = fs.readFileSync(exe), pe = binary.readUInt32LE(60);
 assert.equal(binary.readUInt16LE(pe + 4), 0x8664);
 binary.writeUInt16LE(2, pe + 24 + 68); binary.writeUInt32LE(0, pe + 24 + 64); fs.writeFileSync(exe, binary);
 const text = s => new TextEncoder().encode(s);
+// 도움말 화면의 「PDF 받기」 점주 매뉴얼 3종. 내장 화면·ZIP·릴리스 첨부가 같은 파일이어야 한다.
+const ownerManuals = [["K99-V3-Manual-Tag-Settings.pdf", "K99-V3-태그설정.pdf"], ["K99-V3-Owner-Manual.pdf", "K99-V3-점주-이용.pdf"],
+  ["K99-V3-Customer-Excel-Sync.pdf", "K99-V3-고객엑셀-동기화.pdf"]].map(([name, zipName]) => {
+  const bytes = fs.readFileSync(path.join(payload, "public/manuals", name));
+  fs.writeFileSync(path.join(release, name), bytes);
+  return { name, zipName: "교육용매뉴얼/" + zipName, bytes };
+});
 const pdf = fs.readFileSync("generated-artifacts/education-renewal/K99-V3-Education-Complete.pdf");
 const pcPdf = fs.readFileSync("generated-artifacts/education-renewal/K99-V3-PC-Guide.pdf");
 fs.writeFileSync(path.join(release, "K99-V3-Education.pdf"), pdf);
@@ -129,6 +136,7 @@ const entries = {
   "K99-V3-Verification.exe": new Uint8Array(binary),
   "교육용매뉴얼/K99-V3-통합-교육용.pdf": new Uint8Array(pdf),
   "교육용매뉴얼/K99-V3-PC-설치실행-안내.pdf": new Uint8Array(pcPdf),
+  ...Object.fromEntries(ownerManuals.map(m => [m.zipName, new Uint8Array(m.bytes)])),
   "세탁박사.ico": new Uint8Array(fs.readFileSync("artifacts/k99-v3/public/icons/setakbaksa.ico")),
   "세탁박사 설치도우미.ico": new Uint8Array(fs.readFileSync("artifacts/k99-v3/public/icons/setakbaksa-setup-wizard.ico")),
   "launch-setup-wizard.ps1": text("\uFEFF" + fs.readFileSync("scripts/windows-validation/launch-setup-wizard.ps1", "utf8").replace(/^\uFEFF/, "").replace(/\r?\n/g, "\r\n")),
@@ -173,6 +181,7 @@ const packaged = unzipSync(fs.readFileSync(path.join(release, packageName)));
 assert.equal(sha(packaged["K99-V3-Verification.exe"]), sha(binary));
 assert.equal(sha(packaged["교육용매뉴얼/K99-V3-통합-교육용.pdf"]), sha(pdf));
 for (const n of Object.keys(entries).filter(n => /^도움말이미지\/.*\.png$/i.test(n))) assert.equal(sha(packaged[n]), sha(entries[n]));
+for (const m of ownerManuals) assert.equal(sha(packaged[m.zipName]), sha(m.bytes));
 for (const [f, value] of Object.entries(before)) assert.equal(sha(fs.readFileSync(f)), value, "빌드 도중 기존 소스 변경: " + f);
 const releasedAt = new Date().toISOString();
 const releaseRoot = `https://github.com/jjy1004/K99-Windows-V3/releases/download/v${version}/`;
@@ -195,7 +204,7 @@ const info = { version, target: "win-x64", sourceCommit, baseCommit, sourceKind:
   programAutoInstall: true, installerRequired: false, authenticationBypass: false, businessDatabaseOpenedDuringBuild: false, officialNodeSha256: official };
 fs.writeFileSync(path.join(release, "build-info.json"), JSON.stringify(info, null, 2));
 fs.writeFileSync(path.join(release, "SHA256SUMS.txt"), ["K99-V3-Verification.exe", packageName, "K99-V3-Education.pdf", "K99-V3-PC-Guide.pdf",
-  "build-info.json", "K99-update.json", "K99-auto-update.json", "latest.yml"]
+  "build-info.json", "K99-update.json", "K99-auto-update.json", "latest.yml", ...ownerManuals.map(m => m.name)]
   .map(n => sha(fs.readFileSync(path.join(release, n))) + "  " + n + "\n").join(""));
 if (snapshot) assert.equal(sourceSnapshot().sha256, snapshot.sha256, "빌드 중 작업 소스가 바뀌어 검정판 전달을 중단했습니다.");
 console.log(JSON.stringify(info, null, 2));
