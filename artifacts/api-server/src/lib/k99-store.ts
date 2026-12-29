@@ -284,7 +284,7 @@ export function createOrder(input: { customerId: string; items: LaundryItem[]; s
     return order;
   });
 }
-export function updateOrder(id: string, update: Partial<Pick<Order, "customerId" | "items" | "status" | "paymentMethod" | "note" | "delivery">> & { customerNote?: string; archived?: boolean; inspectionError?: boolean; settleVoucher?: boolean },
+export function updateOrder(id: string, update: Partial<Pick<Order, "customerId" | "items" | "status" | "paymentMethod" | "note" | "delivery">> & { customerNote?: string; archived?: boolean; inspectionError?: boolean; settleVoucher?: boolean; recalculateTotal?: boolean },
   beforeConfirmation?: (state: PreviewState, order: Order) => void | false) {
   return transaction(state => {
     const order = findOrder(state, id);
@@ -315,8 +315,10 @@ export function updateOrder(id: string, update: Partial<Pick<Order, "customerId"
       throw fail("오류 보관함에서 먼저 정상 복원해 주세요.", 409);
     if (update.inspectionError && (order.status === "draft" || order.status === "delivered" || !!update.status))
       throw fail("진행 중인 확정 접수만 오류 보관함으로 이동할 수 있습니다.", 409);
+    // 저장 총액이 품목 합계(할인 반영)와 다른 확정 접수는 결제 수단만 바꿔서는 총액을 덮어쓰지 않는다.
+    const totalMatchesItems = order.total === Math.max(0, order.items.reduce((sum, item) => sum + item.price * item.quantity, 0) - (order.discountAmount ?? 0));
     let recalculate = (previousStatus === "draft" && !!update.status && update.status !== "draft")
-      || nextPayment !== order.paymentMethod;
+      || (nextPayment !== order.paymentMethod && (previousStatus === "draft" || totalMatchesItems));
     // Confirmed history cannot be silently turned back into a provisional draft.
     if (previousStatus !== "draft" && update.status === "draft") throw fail("확정 접수는 가접수로 되돌릴 수 없습니다.", 409);
     if (update.items) {
@@ -324,7 +326,9 @@ export function updateOrder(id: string, update: Partial<Pick<Order, "customerId"
       const newSubtotal = validateItems(update.items);
       const previousSubtotal = order.items.reduce((sum, item) => sum + item.price * item.quantity, 0);
       const expectedCurrentTotal = Math.max(0, previousSubtotal - (order.discountAmount ?? 0));
-      recalculate ||= previousStatus === "draft" || newSubtotal !== previousSubtotal || order.total !== expectedCurrentTotal;
+      // 총액이 품목 합계와 다른 확정 접수는 고객 카드창에서 안내 후 명시한 경우에만 맞춘다. 소재·색상 저장은 총액을 보존한다.
+      recalculate ||= previousStatus === "draft" || newSubtotal !== previousSubtotal
+        || (update.recalculateTotal === true && order.total !== expectedCurrentTotal);
       order.items = update.items.map(item => ({
         ...order.items.find(previous => previous.id === item.id), ...item,
         amountClass: item.amountClass ?? order.items.find(previous => previous.id === item.id)?.amountClass ?? "general",

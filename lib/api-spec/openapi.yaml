@@ -1858,6 +1858,7 @@ components:
         delivery: { type: boolean }
         archived: { type: boolean }
         inspectionError: { type: boolean }
+        recalculateTotal: { type: boolean, description: "고객 카드창의 금액 저장에서만 사용. 저장 총액이 품목 합계와 다르면 안내 후 다시 계산" }
     Order:
       type: object
       required: [id, number, customerId, customerName, customerPhone, items, status, paymentMethod, total, createdAt, note, photos]

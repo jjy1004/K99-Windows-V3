@@ -13,7 +13,7 @@ import { buildNativeShortcut } from "./build-native-shortcut.mjs";
 const root = process.cwd(), runtimeVersion = "24.22.3";
 assert.equal(process.versions.node, runtimeVersion);
 const workingVerification = process.argv.includes("--uncommitted-verification");
-const version = (process.env.K99_RELEASE_VERSION || (workingVerification ? "3.2.2" : "3.2.32")).replace(/^v/, "");
+const version = (process.env.K99_RELEASE_VERSION || (workingVerification ? "3.2.2" : "3.2.33")).replace(/^v/, "");
 assert.match(version, /^\d+\.\d+\.\d+$/);
 const sha = b => createHash("sha256").update(b).digest("hex");
 const require = createRequire(path.resolve("artifacts/api-server/package.json"));

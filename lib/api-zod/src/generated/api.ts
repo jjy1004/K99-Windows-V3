@@ -2665,7 +2665,8 @@ export const UpdateOrderBody = zod.object({
   "settleVoucher": zod.boolean().optional().describe('정액권 가접수 사용 확인이며 기존 차감액과의 차액만 정산'),
   "delivery": zod.boolean().optional(),
   "archived": zod.boolean().optional(),
-  "inspectionError": zod.boolean().optional()
+  "inspectionError": zod.boolean().optional(),
+  "recalculateTotal": zod.boolean().optional().describe('고객 카드창의 금액 저장에서만 사용. 저장 총액이 품목 합계와 다르면 안내 후 다시 계산')
 })
 
 export const updateOrderResponseManualTagCustomerNumberMax = 10000;

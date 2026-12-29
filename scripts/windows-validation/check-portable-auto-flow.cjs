@@ -12,6 +12,8 @@ const sourceOf = name => fs.readFileSync(path.join(__dirname, name), "utf8");
 function load(name, processStub, overrides = {}) {
   const module = { exports: {} };
   vm.runInNewContext(sourceOf(name), { module, exports: module.exports, Buffer, process: processStub,
+    // 설치 뒤 지연 정리 타이머는 격리 검사에서 실행하지 않는다.
+    setTimeout: () => ({ unref() {} }),
     require: n => Object.hasOwn(overrides, n) ? overrides[n] : n.startsWith("./") ? require(path.join(__dirname, n)) : require(n) });
   return module.exports;
 }

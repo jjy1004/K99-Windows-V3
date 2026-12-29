@@ -15,7 +15,7 @@ async function main() {
     const image = new Image();
     image.src = page;
     await image.decode();
-    check(image.width === 354 && image.height === 709, "30×60mm 인쇄 이미지 규격");
+    check(image.width === 354 && image.height === 531, "30×45mm 인쇄 이미지 규격");
     const canvas = document.createElement("canvas");
     canvas.width = image.width; canvas.height = image.height;
     const ctx = canvas.getContext("2d")!;
@@ -27,6 +27,6 @@ async function main() {
     image.style.cssText = "width:177px;height:354.5px;border:1px solid #222;margin:12px;background:#fff";
     document.body.appendChild(image);
   }
-  document.getElementById("result")!.textContent = "통과: 기존 30mm 태그·QR·품목/소재/색상·수량/순번·354×709 PNG·포커스 유지·인쇄창 호출 없음";
+  document.getElementById("result")!.textContent = "통과: 기존 30mm 태그·QR·품목/소재/색상·수량/순번·354×531 PNG·포커스 유지·인쇄창 호출 없음";
 }
 void main().catch(error => { document.getElementById("result")!.textContent = "실패: " + String(error); console.error(error); });

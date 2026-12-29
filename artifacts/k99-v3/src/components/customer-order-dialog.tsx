@@ -96,7 +96,7 @@ export function CustomerOrderDialog({ orderId, onClose, inspection = false, allo
     savingPricesRef.current = true;
     setSavingPrices(true);
     try {
-      const updated = await update.mutateAsync({ id: order.id, data: { items: nextItems } });
+      const updated = await update.mutateAsync({ id: order.id, data: { items: nextItems, recalculateTotal: true } });
       await refresh();
       setPriceDrafts({});
       setFocusedPriceId(null);
