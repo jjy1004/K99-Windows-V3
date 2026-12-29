@@ -4,10 +4,10 @@ import { useQueryClient } from "@tanstack/react-query";
 import { getGetCaptureCompletionQueryKey, getWorkspace, useGetCaptureCompletion, usePrintSilentItemTag, useReprintSilentItemTag } from "@workspace/api-client-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
-import { download, errMsg } from "@/lib/k99";
+import { errMsg } from "@/lib/k99";
 import { silentTagPages } from "@/lib/silent-tag-image";
 import { singleItemTagHtml, tagItemStamp } from "@/lib/single-item-tag";
-import { POWER_RESET, SLOW_PRINT_MS, SPOOLER_COMMANDS, SPOOLER_RESET_CMD } from "@/lib/tag-recovery";
+import { POWER_RESET, SLOW_PRINT_MS, SPOOLER_COMMANDS } from "@/lib/tag-recovery";
 
 export function TagRecoveryButton({ orderId, onOpenChange, className = "chip" }: { orderId: string; onOpenChange?: (open: boolean) => void; className?: string }) {
   const [open, setOpen] = useState(false);
@@ -20,19 +20,16 @@ export function TagRecoveryButton({ orderId, onOpenChange, className = "chip" }:
   </>;
 }
 
-function TagRecoveryDialog({ orderId, onClose }: { orderId: string; onClose: () => void }) {
+/** 조치 팝업과 검수 카드 재발행 창이 같은 발행 규칙을 쓴다. 누를 때마다 한 장만 보낸다. */
+export function useTagUnitPrint(orderId: string) {
   const completion = useGetCaptureCompletion(orderId, { query: { queryKey: getGetCaptureCompletionQueryKey(orderId), refetchInterval: 2000, retry: false } });
-  const issue = usePrintSilentItemTag(), reprint = useReprintSilentItemTag(), queries = useQueryClient(), { toast } = useToast();
+  const issue = usePrintSilentItemTag(), reprint = useReprintSilentItemTag(), queries = useQueryClient();
   const [busy, setBusy] = useState("");
   const [message, setMessage] = useState<{ error: boolean; text: string } | null>(null);
   const lock = useRef(false);
   const order = completion.data?.order;
   const units = completion.data?.tagUnits ?? [];
 
-  const copy = async () => {
-    try { await navigator.clipboard.writeText(SPOOLER_COMMANDS); toast({ title: "스풀러 리셋 명령을 복사했습니다" }); }
-    catch { toast({ variant: "destructive", title: "복사하지 못했습니다", description: "명령을 직접 선택해 복사해 주세요." }); }
-  };
   const print = async (itemId: string, unitIndex: number, again: boolean) => {
     if (lock.current || !order) return;
     if (again && !window.confirm("이 태그의 실물이 나오지 않은 것을 확인했나요?\n이미 나왔다면 같은 태그가 2장이 됩니다.")) return;
@@ -56,25 +53,12 @@ function TagRecoveryDialog({ orderId, onClose }: { orderId: string; onClose: () 
     }
   };
 
-  return <Dialog open onOpenChange={next => { if (!next && !busy) onClose(); }}>
-    <DialogContent className="max-w-2xl max-h-[90dvh] overflow-y-auto bg-card text-foreground">
-      <DialogTitle>태그 미발행 조치</DialogTitle>
-      <DialogDescription>위에서부터 순서대로 진행해 주세요.</DialogDescription>
-      <p className="rounded-md border-2 border-red-800 bg-red-50 p-3 text-[18px] font-black text-red-900">{POWER_RESET}</p>
-      <ol className="space-y-3 text-[14px]">
-        <li className="rounded-md border p-3"><h3 className="font-bold">① 프린터 전원 10초 리셋</h3>
-          <p>전원을 끄고 10초 기다린 뒤 다시 켭니다. 용지와 USB 연결도 확인합니다.</p></li>
-        <li className="rounded-md border p-3 space-y-2"><h3 className="font-bold">② 그래도 안 나오면 인쇄 대기열(스풀러) 리셋</h3>
-          <p className="font-semibold text-red-800">이 PC의 모든 프린터 대기 작업(영수증 포함)이 지워집니다.</p>
-          <p>파일을 받아 마우스 오른쪽 버튼 → ‘관리자 권한으로 실행’하거나, 관리자 명령 프롬프트에 아래 세 줄을 차례로 입력합니다.</p>
-          <pre className="whitespace-pre-wrap break-all rounded bg-slate-900 p-2 text-[13px] text-white select-all" data-testid="text-spooler-commands">{SPOOLER_COMMANDS}</pre>
-          <div className="flex flex-wrap gap-2">
-            <button type="button" className="chip" onClick={() => download("K99_인쇄대기열_리셋.cmd", SPOOLER_RESET_CMD, "application/octet-stream")} data-testid="button-spooler-download">리셋 파일 받기</button>
-            <button type="button" className="chip" onClick={() => void copy()} data-testid="button-spooler-copy">명령 복사</button>
-          </div></li>
-        <li className="rounded-md border p-3 space-y-2"><h3 className="font-bold">③ 프린터를 켜고 10초 뒤 재발행</h3>
-          <p>밀려 있던 자동 태그가 저절로 나올 수 있으니 1분쯤 확인한 뒤, 안 나온 태그만 누르세요.</p>
-          {completion.isError ? <p role="alert" className="text-destructive">발행 상태를 불러오지 못했습니다. 창을 다시 열어 주세요.</p>
+  return { order, units, failed: completion.isError, busy, message, print };
+}
+
+export function TagUnitRows({ order, units, failed, busy, message, print }: ReturnType<typeof useTagUnitPrint>) {
+  return <>
+          {failed ? <p role="alert" className="text-destructive">발행 상태를 불러오지 못했습니다. 창을 다시 열어 주세요.</p>
             : !order ? <p>발행 상태를 불러오는 중입니다.</p>
             : <ul className="space-y-1">{units.map(unit => {
               const name = order.items.find(value => value.id === unit.itemId)?.name ?? "";
@@ -87,8 +71,32 @@ function TagRecoveryDialog({ orderId, onClose }: { orderId: string; onClose: () 
               </li>;
             })}</ul>}
           {message && <p role={message.error ? "alert" : "status"} className={`font-bold ${message.error ? "text-red-800" : "text-emerald-900"}`} data-testid="text-recovery-message">{message.text}</p>}
-        </li>
+  </>;
+}
+
+function TagRecoveryDialog({ orderId, onClose }: { orderId: string; onClose: () => void }) {
+  const tags = useTagUnitPrint(orderId), { busy } = tags, { toast } = useToast();
+  const [copyFailed, setCopyFailed] = useState(false);
+
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(SPOOLER_COMMANDS); setCopyFailed(false); toast({ title: "명령을 복사했습니다" }); }
+    catch { setCopyFailed(true); toast({ variant: "destructive", title: "복사하지 못했습니다", description: "표시된 명령을 직접 선택해 복사해 주세요." }); }
+  };
+  return <Dialog open onOpenChange={next => { if (!next && !busy) onClose(); }}>
+    <DialogContent className="max-w-2xl max-h-[90dvh] gap-2 overflow-y-auto bg-card p-4 text-foreground [word-break:keep-all] [overflow-wrap:break-word]">
+      <DialogTitle>태그 미발행 조치</DialogTitle>
+      <DialogDescription className="sr-only">프린터 전원과 인쇄 대기열을 차례로 초기화한 뒤 다시 발행합니다.</DialogDescription>
+      <p className="rounded-md border-2 border-red-800 bg-red-50 px-3 py-2 text-[18px] font-black text-red-900">{POWER_RESET}</p>
+      <ol className="space-y-1 text-[15px] font-bold ![overflow-wrap:break-word]" data-testid="list-spooler-steps">
+        <li>① [명령 복사] 버튼 클릭</li>
+        <li>② 키보드 Win + R → cmd 입력 → Ctrl + Shift + Enter (허용 창에서 ‘예’)</li>
+        <li>③ 검은 창에서 Ctrl + V → Enter</li>
+        <li>④ 10초 뒤 아래 [발행] 버튼 클릭</li>
       </ol>
+      <p className="text-[13px] font-semibold text-red-800">영수증 등 이 PC의 모든 인쇄 대기 작업이 지워집니다.</p>
+      <button type="button" className="chip font-bold" onClick={() => void copy()} data-testid="button-spooler-copy">명령 복사</button>
+      {copyFailed && <pre className="whitespace-pre-wrap break-all rounded bg-slate-900 p-2 text-[13px] text-white select-all" data-testid="text-spooler-commands">{SPOOLER_COMMANDS}</pre>}
+      <div className="max-h-[22dvh] overflow-y-auto text-[14px]" data-testid="box-recovery-units"><TagUnitRows {...tags} /></div>
       <button type="button" className="chip" disabled={!!busy} onClick={onClose}>닫기</button>
     </DialogContent>
   </Dialog>;

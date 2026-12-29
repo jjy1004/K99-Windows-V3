@@ -12,6 +12,7 @@ import { DeliveryMessageComposer } from "@/components/delivery-message-composer"
 import { Camera, CheckCircle2, FolderOpen, Save } from "lucide-react";
 import { ComparisonDialog } from "@/components/comparison-dialog";
 import { BeforeAfterShare } from "@/components/before-after-share";
+import { TagReissueButton } from "@/components/tag-reissue";
 import { ManualTagNumbers, manualTagHeaderLabel } from "@/components/manual-tag-numbers";
 import { OrderPaymentEditor } from "@/components/order-payment-editor";
 import { useQrScanner } from "@/components/qr-scanner-provider";
@@ -254,6 +255,7 @@ export function CustomerOrderDialog({ orderId, onClose, inspection = false, allo
                   {priceDirty && <span className="ml-1.5 text-[12px] font-semibold text-blue-700">(미저장)</span>}
                 </p>
               </div>
+              {inspection && (order.status === "received" || order.status === "washing") && !order.archivedAt && !order.inspectionErrorAt && <TagReissueButton key={order.id} orderId={order.id} customerName={order.customerName} />}
               <div className="space-y-2 rounded-lg border border-slate-300 bg-slate-50/70 p-2.5" data-testid="box-order-payment-category">
                 <p className="text-[12px] font-bold text-slate-900">결제 구분</p>
                 <OrderPaymentBadge order={order} />

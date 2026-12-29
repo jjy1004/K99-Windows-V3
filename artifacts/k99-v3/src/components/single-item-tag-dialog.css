@@ -10,3 +10,7 @@
 @media (prefers-reduced-motion: reduce) {
   .k99-single-item-tags .k99-tag-item-card { transition:none; }
 }
+/* 창 전체는 한 화면에 두고, 품목이 많을 때만 왼쪽 목록 안에서 넘긴다. */
+.k99-single-item-tags .k99-tag-item-list { max-height:34dvh; overflow-y:auto; }
+.k99-single-item-tags .k99-tag-item-card { padding:6px 10px !important; }
+.k99-single-item-tags :is(.k99-tag-message, button, label, legend) { word-break:keep-all; overflow-wrap:break-word !important; }
